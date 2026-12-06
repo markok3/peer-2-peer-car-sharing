@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Seeds demo data for showcasing, using the demo users of the Keycloak realms (docker-compose/keycloak/realms):
-#   host   ana.host@example.com / host     -> linked, payout account, agreement accepted, ACTIVE, three published cars
+#   host   ana.host@example.com / host     -> linked, profile photo, phone, driver's license, payout account,
+#                                             agreement accepted, ACTIVE, three published cars
 #   renter bo.renter@example.com / renter  -> linked, driver's license submitted and verified by staff
 #   staff  admin@example.com / admin      -> verifies the license
 # Tokens come from Keycloak's password grant on the public client carsharing-dev-cli (local development only;
-# the web app uses the authorization code flow). Photos are plain URLs (placeholder images from picsum.photos).
+# the web app uses the authorization code flow). Car photos are plain URLs (placeholder images from picsum.photos); the
+# host's profile photo goes through the Media module (S3Mock from docker-compose must be running).
+# The backend must run with PHONE_VERIFICATION_FIXED_CODE=000000 (or set PHONE_CODE to the code it uses), so that the
+# host's mobile number can be confirmed without reading the code from the log.
 #
 # Usage: ./scripts/seed-demo.sh [api-base-url] [keycloak-url]
 #        (defaults http://localhost:8080 and http://localhost:8180/auth). Safe to run again: it adds three more cars.
@@ -29,8 +33,41 @@ as_host=(-H "Authorization: Bearer $HOST_TOKEN")
 as_renter=(-H "Authorization: Bearer $RENTER_TOKEN")
 as_staff=(-H "Authorization: Bearer $STAFF_TOKEN")
 
-# Host: first login opens the account (ONBOARDING); payout account + current agreement, then activation.
+# Host: first login opens the account (ONBOARDING). Activation needs the host steps of listing a car: profile photo,
+# mobile number, driver's license, payout account and the current host agreement.
 HOST=$(curl -sf -X PUT "$API/hosts/me" "${as_host[@]}" | id_of)
+
+# Profile photo through Media: upload ticket, PUT the file to storage, completion, wait until processed.
+AVATAR="$(mktemp -d)/ana-host.jpg"
+curl -sfL "https://picsum.photos/seed/ana-host/600/600.jpg" -o "$AVATAR"
+TICKET=$(curl -sf -X POST "$API/media/images" "${as_host[@]}" -H "$JSON" \
+  -d '{"access":"PUBLIC","files":[{"contentType":"image/jpeg","sizeBytes":'"$(wc -c < "$AVATAR" | tr -d ' ')"'}]}')
+AVATAR_ID=$(echo "$TICKET" | grep -o '"imageId":"[^"]*"' | head -1 | cut -d'"' -f4)
+UPLOAD_URL=$(echo "$TICKET" | grep -o '"uploadUrl":"[^"]*"' | head -1 | cut -d'"' -f4)
+curl -sf -X PUT "$UPLOAD_URL" -H "Content-Type: image/jpeg" --data-binary @"$AVATAR" > /dev/null
+curl -sf -X POST "$API/media/images/$AVATAR_ID/completion" "${as_host[@]}" > /dev/null
+for _ in $(seq 30); do
+  STATUS=$(curl -sf "$API/media/images/$AVATAR_ID" "${as_host[@]}" | grep -o '"status":"[^"]*"' | cut -d'"' -f4)
+  [ "$STATUS" = READY ] && break
+  [ "$STATUS" = REJECTED ] && { echo "The profile photo was rejected by Media." >&2; exit 1; }
+  sleep 1
+done
+# Hosts learns about the processed image from an event, asynchronously: retry until it accepts the id.
+for _ in $(seq 10); do
+  curl -sf -o /dev/null -X PUT "$API/hosts/me/profile-photo" "${as_host[@]}" -H "$JSON" \
+    -d '{"imageId":"'"$AVATAR_ID"'"}' && break
+  sleep 1
+done
+
+# Mobile number: request a code, confirm it (fixed code in local development).
+PHONE="+38970123456"
+curl -sf -X POST "$API/hosts/me/phone-verification" "${as_host[@]}" -H "$JSON" -d '{"phoneNumber":"'"$PHONE"'"}' > /dev/null
+curl -sf -X PUT "$API/hosts/me/phone-number" "${as_host[@]}" -H "$JSON" \
+  -d '{"phoneNumber":"'"$PHONE"'","code":"'"${PHONE_CODE:-000000}"'"}' > /dev/null
+
+curl -sf -X PUT "$API/hosts/me/driver-license" "${as_host[@]}" -H "$JSON" \
+  -d '{"country":"MK","number":"MK1234567","firstName":"Ana","lastName":"Host","dateOfBirth":"1990-04-12","expiresOn":"2032-04-12"}' \
+  > /dev/null
 curl -sf -X PUT "$API/hosts/me/payout-account" "${as_host[@]}" -H "$JSON" \
   -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}' > /dev/null
 VERSION=$(curl -sf "$API/hosts/me" "${as_host[@]}" | grep -o '"requiredAgreementVersion":"[^"]*"' | cut -d'"' -f4)
@@ -46,9 +83,15 @@ curl -sf -X POST "$API/admin/renters/$RENTER/driver-license/verification" "${as_
 sleep 2   # Listing learns about the activated host from an event, asynchronously
 
 create_listing() {
-  local id
-  id=$(curl -sf -X POST "$API/listings" "${as_host[@]}" -H "$JSON" -d "$1" | id_of)
-  curl -sf -X POST "$API/listings/$id/publication" "${as_host[@]}" > /dev/null
+  local created id safety
+  created=$(curl -sf -X POST "$API/listings" "${as_host[@]}" -H "$JSON" -d "$1")
+  id=$(id_of <<< "$created")
+  # Publishing needs the current safety and quality standards acknowledged (wizard step SAFETY_STANDARDS).
+  safety=$(grep -o '"requiredSafetyStandardsVersion":"[^"]*"' <<< "$created" | cut -d'"' -f4)
+  curl -sf -X POST "$API/listings/$id/safety-standards-acknowledgement" "${as_host[@]}" -H "$JSON" \
+    -d '{"version":"'"$safety"'"}' > /dev/null
+  curl -sf -X POST "$API/listings/$id/publication" "${as_host[@]}" > /dev/null || {
+    echo "Publishing listing $id failed" >&2; return 1; }
   echo "$id"
 }
 
