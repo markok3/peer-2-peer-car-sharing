@@ -124,6 +124,14 @@ Use Java records for:
 Do not use records for:
 - **Aggregates and entities**: classes with private (non-final) fields, Lombok `@Getter`, no setters (never `@Setter`, `@Data` or `@Builder`), and behavior methods named in the ubiquitous language (`booking.cancel(...)`, not `booking.setStatus(CANCELLED)`). Write a getter by hand only when it must return a defensive copy (for example `Listing.getFeatures()`, `CarCalendar.getReservations()`).
 
+## 6a. Null checks
+
+- Required values in value objects and aggregates go through `Guard.notNull(x, "x")` (also `Guard.notBlank`, `Guard.isTrue`). A broken invariant is a `BusinessRuleViolationException`, which the client gets as 422.
+- Everywhere else, never write `x == null` or `x != null`. Use `java.util.Objects`:
+  - `Objects.isNull(x)` / `Objects.nonNull(x)` in conditions, and `Objects::nonNull` in streams;
+  - `Objects.requireNonNullElse(x, fallback)` instead of `x == null ? fallback : x`;
+  - `Optional` for a value a method may not return.
+
 ## 7. Mappers
 
 Mappers sit at the boundary between the API records and the domain. All mappers are **MapStruct** interfaces annotated `@Mapper(config = SharedMappingConfig.class)`:

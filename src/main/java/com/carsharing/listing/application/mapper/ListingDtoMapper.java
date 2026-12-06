@@ -23,6 +23,7 @@ import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -40,7 +41,7 @@ public interface ListingDtoMapper {
      * Money is built through its factory: MapStruct would otherwise treat {@code Money.times(..)} as a property.
      */
     default Money toMoney(MoneyDto dto) {
-        return dto == null ? null : Money.of(dto.amount(), dto.currency());
+        return Objects.isNull(dto) ? null : Money.of(dto.amount(), dto.currency());
     }
 
     ListingDetails toDetails(CreateListingRequest request);
@@ -60,10 +61,10 @@ public interface ListingDtoMapper {
     List<ListingSearchResultResponse> toSearchResponses(List<ListingMatch> matches);
 
     default DateRange toPeriod(ListingSearchRequest request) {
-        if (request.startDate() == null && request.endDate() == null) {
+        if (Objects.isNull(request.startDate()) && Objects.isNull(request.endDate())) {
             return null;
         }
-        if (request.startDate() == null || request.endDate() == null) {
+        if (Objects.isNull(request.startDate()) || Objects.isNull(request.endDate())) {
             throw new BusinessRuleViolationException("Give both startDate and endDate, or neither");
         }
         return DateRange.of(request.startDate(), request.endDate());

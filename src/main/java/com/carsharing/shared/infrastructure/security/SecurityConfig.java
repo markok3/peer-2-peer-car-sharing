@@ -4,6 +4,7 @@ import com.carsharing.shared.security.AccountKind;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -88,7 +89,7 @@ public class SecurityConfig {
         Map<String, AuthenticationManager> managers = new ConcurrentHashMap<>();
         return new JwtIssuerAuthenticationManagerResolver(issuer -> {
             AccountKind kind = trustedIssuers.get(issuer);
-            return kind == null ? null : managers.computeIfAbsent(issuer, i -> authenticationManager(i, kind));
+            return Objects.isNull(kind) ? null : managers.computeIfAbsent(issuer, i -> authenticationManager(i, kind));
         });
     }
 
@@ -96,7 +97,7 @@ public class SecurityConfig {
         // The keys come straight from Keycloak; the issuer is still checked against the public URL in the token.
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwkSetUriOf(kind)).build();
         OAuth2TokenValidator<Jwt> audience = new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
-                aud -> aud != null && aud.contains(properties.audience()));
+                aud -> Objects.nonNull(aud) && aud.contains(properties.audience()));
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
                 audience));
         JwtAuthenticationProvider provider = new JwtAuthenticationProvider(decoder);
