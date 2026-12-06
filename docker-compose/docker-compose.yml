@@ -83,6 +83,27 @@ services:
     volumes:
       - smtp4dev-data:/smtp4dev
 
+  # Local stand-in for Amazon S3 (Media module: uploaded images and their variants). Same S3 API, so the app uses the
+  # same AWS SDK code locally and in AWS; only app.media.* changes. The bucket is created on start.
+  #   S3 endpoint: http://localhost:9090  (path-style: http://localhost:9090/<bucket>/<key>)
+  #   List files:  http://localhost:9090/carsharing-media?list-type=2
+  #   Public image: http://localhost:9090/carsharing-media/public/<id>/v1/medium.webp (app.media.public-base-url)
+  # S3Mock accepts any credentials and does not check presigned URL signatures or expiry; real S3 does.
+  s3mock:
+    image: adobe/s3mock:${S3MOCK_VERSION:-5.2.3}
+    container_name: car-sharing-s3mock
+    restart: unless-stopped
+    ports:
+      - "${S3MOCK_PORT:-9090}:9090"
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: ${MEDIA_BUCKET:-carsharing-media}
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /home/cnb/data
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+    volumes:
+      # Mounted on the home of the image's user, so the volume belongs to that user (it runs as uid 1000, not root).
+      - s3mock-data:/home/cnb
+
 volumes:
   postgres-data:
   smtp4dev-data:
+  s3mock-data:
