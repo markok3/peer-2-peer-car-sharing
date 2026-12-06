@@ -32,6 +32,7 @@ docker compose -f docker-compose/docker-compose.yml up -d
 - Swagger UI: http://localhost:8080/swagger-ui.html (click "Authorize" and paste an access token)
 - Health: http://localhost:8080/actuator/health
 - Keycloak admin console: http://localhost:8180/auth/admin (admin / admin)
+- Emails (smtp4dev): http://localhost:5080
 - Keycloak for the browser: http://localhost:3000/auth (the frontend forwards `/auth` to Keycloak, so the login
   pages share the app's URL and cookies). The tokens' issuer is therefore `http://localhost:3000/auth/realms/<realm>`,
   even for tokens fetched from 8180 directly. The API checks that issuer and fetches the signing keys from
@@ -107,9 +108,13 @@ Email provider, chosen with `NOTIFICATIONS_EMAIL_PROVIDER`:
 
 | Value | Sends with | Also set |
 |---|---|---|
-| `log` (default) | nothing: the email is written to the application log | |
-| `smtp` | any SMTP server | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true` |
+| `smtp` (default) | any SMTP server; locally smtp4dev | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true` (defaults: `localhost:2525`, no login) |
+| `log` | nothing: the email is written to the application log | |
 | `sendgrid` | Twilio SendGrid's HTTP API | `SENDGRID_API_KEY` (permission "Mail Send") |
+
+**Locally every email lands in smtp4dev** (started by docker-compose): open http://localhost:5080. The Keycloak
+realms send their own emails (password reset, email verification, admin "send email" actions) there too, through
+`smtp4dev:25`.
 
 Always set `NOTIFICATIONS_EMAIL_FROM` (a verified sender or domain with SendGrid) and `APP_URL` (links in emails).
 SendGrid's SMTP relay is `smtp.sendgrid.net:587`, user `apikey`, password an API key; Keycloak's realm emails
