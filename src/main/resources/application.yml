@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: peer-2-peer-car-sharing
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing}
+    username: ${DB_USER:carsharing_app}
+    password: ${DB_PASSWORD:carsharing}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # the schema comes only from Flyway
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+      org:
+        hibernate:
+          envers:
+            default_schema: audit # change history: audit.<table>_aud
+            audit_table_suffix: _aud
+            revision_field_name: rev
+            revision_type_field_name: revtype
+            store_data_at_delete: true
+
+  flyway:
+    locations: classpath:db/migration
+
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false          # the event_publication table is created by Flyway
+      republish-outstanding-events-on-restart: true
+
+server:
+  port: ${SERVER_PORT:8080}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
