@@ -1,0 +1,18 @@
+# Build output
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE files (IntelliJ, VS Code)
+.idea/
+*.iml
+.vscode/
+
+# OS files
+.DS_Store
+
+# Local secrets and overrides
+.env
+docker-compose/.env
+
+# Scratch folder with files to be removed by hand
+_to_delete/
