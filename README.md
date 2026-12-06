@@ -1,6 +1,6 @@
 # Peer-to-Peer Car Sharing
 
-Hosts list their cars, renters book them. A Spring Modulith modular monolith with four modules:
+Hosts list their cars, renters book them. A Spring Modulith modular monolith with five modules:
 
 | Module | What it does |
 |---|---|
@@ -8,6 +8,7 @@ Hosts list their cars, renters book them. A Spring Modulith modular monolith wit
 | **Hosts** | Host accounts. Hosts are independent contractors: they add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
 | **Listing** | Hosts create, edit, price, publish and delist cars. Renters search by location, dates and car type. |
 | **Booking** | Renters book and cancel; hosts complete bookings. Each car's calendar prevents overlapping bookings. |
+| **Notifications** | Emails renters and hosts when something happens to their account or booking. Stateless: reacts to events and looks up the recipient by id. |
 
 Renters and hosts are separate accounts with separate logins (separate Keycloak realms), like a delivery app's
 customer and courier apps. A renter never becomes a host; someone who wants both signs up twice.
@@ -31,6 +32,7 @@ docker compose -f docker-compose/docker-compose.yml up -d
 - Swagger UI: http://localhost:8080/swagger-ui.html (click "Authorize" and paste an access token)
 - Health: http://localhost:8080/actuator/health
 - Keycloak admin console: http://localhost:8180/auth/admin (admin / admin)
+- Emails (smtp4dev): http://localhost:5080
 - Keycloak for the browser: http://localhost:3000/auth (the frontend forwards `/auth` to Keycloak, so the login
   pages share the app's URL and cookies). The tokens' issuer is therefore `http://localhost:3000/auth/realms/<realm>`,
   even for tokens fetched from 8180 directly. The API checks that issuer and fetches the signing keys from
@@ -76,6 +78,51 @@ A listing has a list of photo links (`photoUrls`, up to 20, http/https). They ar
 or revised, returned with the listing and in search results, and at least one is needed to publish.
 There is no upload, storage or image processing yet: the links are stored as given. The demo data uses
 placeholder images from `picsum.photos`, for example `https://picsum.photos/seed/rav4-front/1200/800`.
+
+## Notifications
+
+The Notifications module emails renters and hosts. It stores nothing: no tables and no copies of anyone's email.
+It listens to the other modules' events, which carry only ids, and when it sends it asks the owner of the account
+for the address: Renters (`RenterContacts.contactOf(renterId)`) or Hosts (`HostContacts.contactOf(hostId)`). Only one
+adapter in Notifications knows those two interfaces (an anticorruption layer); when the modules become services it
+is swapped for a REST client.
+
+| Event | Who is emailed |
+|---|---|
+| `RenterRegistered`, `HostRegistered` | the new renter or host (welcome, next onboarding step) |
+| `HostActivated` | the host (may list cars now) |
+| `DriverLicenseVerified` | the renter (may book now) |
+| `RenterSuspended`, `HostSuspended` | that account |
+| `BookingConfirmed` | the renter and the host |
+| `BookingCancelled` | the renter and the host, with who cancelled |
+| `BookingCompleted` | the renter |
+
+The texts are plain-text templates in `src/main/resources/notifications/email/` (first line `Subject: ...`,
+`{placeholders}` filled from the event, plus `{firstName}` and `{appUrl}`).
+
+Retries need no table either: every email is sent by its own event listener, so when a send fails with a temporary
+error the event publication stays incomplete and is handled again (on the next start). An error the provider calls
+permanent (rejected address, bad key) is logged and not retried.
+
+Email provider, chosen with `NOTIFICATIONS_EMAIL_PROVIDER`:
+
+| Value | Sends with | Also set |
+|---|---|---|
+| `smtp` (default) | any SMTP server; locally smtp4dev | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_SMTP_AUTH=true`, `MAIL_SMTP_STARTTLS=true` (defaults: `localhost:2525`, no login) |
+| `log` | nothing: the email is written to the application log | |
+| `sendgrid` | Twilio SendGrid's HTTP API | `SENDGRID_API_KEY` (permission "Mail Send") |
+
+**Locally every email lands in smtp4dev** (started by docker-compose): open http://localhost:5080. The Keycloak
+realms send their own emails (password reset, email verification, admin "send email" actions) there too, through
+`smtp4dev:25`.
+
+Always set `NOTIFICATIONS_EMAIL_FROM` (a verified sender or domain with SendGrid) and `APP_URL` (links in emails).
+SendGrid's SMTP relay is `smtp.sendgrid.net:587`, user `apikey`, password an API key; Keycloak's realm emails
+(verify email, reset password: Realm settings → Email) can use the same relay, so all mail comes from one provider.
+
+SMS is not sent yet. For verifying phone numbers later, Notifications offers `IPhoneVerification` (send a code,
+check a code). Its only implementation writes the code to the log (`PHONE_VERIFICATION_PROVIDER=log`); a real one
+(for example Twilio Verify) is a new class behind the same interface. Keycloak is not involved.
 
 ## Who is calling?
 

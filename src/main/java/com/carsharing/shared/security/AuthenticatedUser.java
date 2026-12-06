@@ -1,5 +1,6 @@
 package com.carsharing.shared.security;
 
+import com.carsharing.shared.security.enums.AccountKind;
 import java.util.UUID;
 
 /**

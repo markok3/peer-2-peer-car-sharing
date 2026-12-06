@@ -1,5 +1,6 @@
 package com.carsharing.booking.domain.model;
 
+import com.carsharing.booking.domain.enums.BookingStatus;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
 import com.carsharing.booking.events.BookingConfirmed;
@@ -113,8 +114,8 @@ public class Booking extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("A booking can only be cancelled before its start date");
         }
         this.status = BookingStatus.CANCELLED;
-        registerEvent(BookingCancelled.of(id.value(), listingId.value(), actor, period.startDate(),
-                period.endDate()));
+        registerEvent(BookingCancelled.of(id.value(), listingId.value(), renterId.value(), hostId.value(), actor,
+                period.startDate(), period.endDate()));
     }
 
     public void complete(UUID actor, LocalDate today) {

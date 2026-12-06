@@ -1,8 +1,8 @@
 package com.carsharing.listing.application.service;
 
-import com.carsharing.listing.domain.model.BodyType;
-import com.carsharing.listing.domain.model.FuelType;
-import com.carsharing.listing.domain.model.Transmission;
+import com.carsharing.listing.domain.enums.BodyType;
+import com.carsharing.listing.domain.enums.FuelType;
+import com.carsharing.listing.domain.enums.Transmission;
 import com.carsharing.shared.domain.DateRange;
 import java.math.BigDecimal;
 

@@ -24,7 +24,7 @@ This file is the source of truth for how code in this project is structured. Fol
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `renters`, `hosts`, `listing`, `booking`, plus the `shared` kernel.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, `notifications`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
@@ -42,8 +42,9 @@ This file is the source of truth for how code in this project is structured. Fol
 - **Dependency direction (no cycles):** `hosts` ← `listing` ← `booking`, and `renters` ← `booking`. `renters` and `hosts` never depend on each other or on anything but `shared`.
   - Listing listens to Hosts' events (`HostActivated` enrolls the host; `HostSuspended`, `HostClosed` stop listing) and ignores renters.
   - Booking listens to Renters' events (`DriverLicenseSubmitted`, `DriverLicenseVerified`, `RenterSuspended`, `RenterClosed`) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingDelisted`), and ignores hosts.
+  - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `RenterSuspended`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`) and Booking (`BookingConfirmed`, `BookingCancelled`, `BookingCompleted`), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (only from its event listeners, never to serve a request). Nothing depends on Notifications.
   - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a port in its root package and Booking implements it (dependency inversion).
-- `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, the shared value objects `Money`, `DateRange`, `Email`, `PersonName`, domain exceptions, auditing, the security setup (`shared.security`, `shared.infrastructure.security`), the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
+- `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, the shared value objects `Money`, `DateRange`, `Email`, `PersonName`, `PhoneNumber`, domain exceptions, auditing, the security setup (`shared.security`, `shared.infrastructure.security`), the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
 
 ## 4. Layers inside a module
 
@@ -102,7 +103,7 @@ peer-2-peer-car-sharing/
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
     │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
-    │   ├── renters | hosts | listing | booking
+    │   ├── renters | hosts | listing | booking | notifications
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -205,6 +206,7 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 11. Naming
 
 - Use the ubiquitous language of each module in class, method, and field names. The same word can mean different things in different modules: do not share domain classes between modules; only `shared` is common.
+- **Enums live in an `enums` package of their layer**: `<module>/domain/enums` (`BookingStatus`, `FuelType`), `<module>/application/enums` (`BookingRole`), `shared/<area>/enums` (`shared/security/enums/AccountKind`). Exception: an enum in a module's root package is part of its public API (`notifications.EmailTemplate`) and stays there. Records are not grouped by kind: value objects, DTOs and events stay with the concept they belong to.
 - Suffixes: `XxxController`, `IXxxService` / `XxxServiceImpl` (application), `XxxRequest` / `XxxResponse` / `XxxDto` (DTOs), `XxxDtoMapper`, `XxxRepository`, `XxxEventsListener`. Aggregates carry no suffix (`Booking`, not `BookingEntity`).
 - Typed IDs as records wrapping `UUID` and annotated `@Embeddable`: `RenterId`, `HostId`, `ListingId`, `BookingId`. Each module defines its own (Renters/Hosts, Listing and Booking each have their own `HostId`/`RenterId` for their own view of that account).
 - REST paths: plural nouns, kebab-case, versioned (`/api/v1/bookings`). State changes are sub-resources named as nouns: `POST /listings/{id}/publication`, `POST /bookings/{id}/cancellation`.
@@ -213,6 +215,15 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 12. Database and Docker
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`) plus `audit` (Envers history). A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`) plus `audit` (Envers history). Notifications is stateless and has no schema. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
+
+## 13. Notifications
+
+- **Stateless.** `notifications` has no tables and keeps no copy of anyone's data. Events carry ids (role-specific: `renterId`, `hostId`); when Notifications sends, it asks the owner of the account for the contact details by id.
+- **Looking up recipients (Vernon, IDDD ch. 13):** Renters and Hosts publish an open host service in their root package, `RenterContacts.contactOf(renterId)` / `HostContacts.contactOf(hostId)` returning plain records (`RenterContact`, `HostContact`). Notifications reaches them only through its own port `application.port.IRecipientDirectory`, implemented by the anticorruption layer `infrastructure.directory.AccountModulesRecipientDirectory`, which translates them into its own `Recipient` value object. When the modules are split, that adapter becomes a REST client and nothing else changes.
+- **Flow:** event listener (`application.listener`) → `INotificationService.notify(kind, accountId, template, model)` → `IRecipientDirectory` → `IEmailSender` (renders `EmailTemplate` from `resources/notifications/email/*.txt`) → `application.provider.IEmailProvider` (`log` default, `smtp`, `sendgrid`; implementations in `infrastructure.provider`, chosen by `app.notifications.email.provider`).
+- **One email per listener method** (for example `notifyRenter(BookingConfirmed)` and `notifyHost(BookingConfirmed)`), so each email is its own event publication: a temporary failure is rethrown and only that email is retried by the event publication registry; a permanent failure is logged and dropped. Emails are not deduplicated (no state), so a publication that is redelivered after its email went out sends it again.
+- **Public API (root package):** `IEmailSender` + `EmailTemplate` (send a template to an address), `IPhoneVerification` (send / check a one-time code; only a log implementation so far, `app.notifications.phone-verification.provider=log`), `NotificationDeliveryException`. Keycloak is not involved in either.
+- Enums of the module live in `domain/enums` (`RecipientKind`). Only email is sent today; SMS was left out on purpose.

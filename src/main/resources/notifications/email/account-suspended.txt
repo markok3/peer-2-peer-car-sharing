@@ -1,0 +1,7 @@
+Subject: Your account was suspended
+
+Hi {firstName},
+
+your account was suspended by our team. Please contact support if you think this is a mistake.
+
+The Car Sharing team

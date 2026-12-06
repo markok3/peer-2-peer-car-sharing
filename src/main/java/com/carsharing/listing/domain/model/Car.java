@@ -1,5 +1,8 @@
 package com.carsharing.listing.domain.model;
 
+import com.carsharing.listing.domain.enums.BodyType;
+import com.carsharing.listing.domain.enums.FuelType;
+import com.carsharing.listing.domain.enums.Transmission;
 import com.carsharing.shared.domain.Guard;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
