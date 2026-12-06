@@ -16,7 +16,6 @@ import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.booking.domain.repository.BookingRepository;
 import com.carsharing.booking.domain.repository.CarCalendarRepository;
 import com.carsharing.booking.domain.repository.RenterRepository;
-import com.carsharing.shared.application.DomainEventPublisher;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
@@ -46,7 +45,6 @@ public class BookingServiceImpl implements IBookingService {
     private final BookingRepository bookings;
     private final RenterRepository renters;
     private final BookingDtoMapper mapper;
-    private final DomainEventPublisher events;
     private final Clock clock;
 
     @Override
@@ -67,9 +65,7 @@ public class BookingServiceImpl implements IBookingService {
         Booking booking = Booking.confirm(bookingId, listingId, renterId, calendar.getHostId(), period, totalPrice);
 
         calendars.save(calendar);
-        Booking saved = bookings.save(booking);
-        events.publishEventsOf(booking);
-        return mapper.toResponse(saved);
+        return mapper.toResponse(bookings.save(booking));
     }
 
     @Override
@@ -81,18 +77,14 @@ public class BookingServiceImpl implements IBookingService {
             calendar.release(bookingId);
             calendars.save(calendar);
         });
-        Booking saved = bookings.save(booking);
-        events.publishEventsOf(booking);
-        return mapper.toResponse(saved);
+        return mapper.toResponse(bookings.save(booking));
     }
 
     @Override
     public BookingResponse complete(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
         booking.complete(actor, today());
-        Booking saved = bookings.save(booking);
-        events.publishEventsOf(booking);
-        return mapper.toResponse(saved);
+        return mapper.toResponse(bookings.save(booking));
     }
 
     @Transactional(readOnly = true)

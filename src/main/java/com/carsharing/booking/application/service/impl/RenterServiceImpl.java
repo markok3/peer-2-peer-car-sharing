@@ -26,7 +26,7 @@ public class RenterServiceImpl implements IRenterService {
                     existing.licenseVerified(validUntil);
                     return existing;
                 })
-                .orElseGet(() -> Renter.withVerifiedLicense(renterId, validUntil));
+                .orElseGet(() -> Renter.licensedUntil(renterId, validUntil));
         renters.save(renter);
     }
 

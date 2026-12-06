@@ -1,6 +1,7 @@
 package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
+import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * The host's rules for renting the car.
@@ -13,7 +14,7 @@ public record RentalTerms(
         Integer dailyMileageLimit,
         boolean smokingAllowed,
         boolean petsAllowed
-) {
+) implements ValueObject {
 
     public RentalTerms {
         Guard.isTrue(minAge >= 18 && minAge <= 99, "minAge must be between 18 and 99");

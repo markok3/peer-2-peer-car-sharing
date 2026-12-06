@@ -2,8 +2,12 @@ package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
 import java.util.UUID;
+import org.jmolecules.ddd.types.Identifier;
 
-public record HostId(UUID value) {
+/**
+ * Listing's reference to a host account, by id only.
+ */
+public record HostId(UUID value) implements Identifier {
 
     public HostId {
         Guard.notNull(value, "HostId");

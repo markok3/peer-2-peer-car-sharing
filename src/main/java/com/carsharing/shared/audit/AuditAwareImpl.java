@@ -9,7 +9,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Registers who performs each change. Spring Data auditing uses it to fill {@code createdBy} and {@code updatedBy}
- * on {@link com.carsharing.shared.infrastructure.persistence.BaseEntity}, and the Envers revision listener uses it
+ * on {@link com.carsharing.shared.domain.BaseEntity}, and the Envers revision listener uses it
  * to stamp each history revision. Enabled with {@code @EnableJpaAuditing(auditorAwareRef = "auditAwareImpl")}.
  * <p>
  * Until authentication is added, the auditor is the account in the {@code X-Account-Id} header. Changes made outside

@@ -3,31 +3,68 @@ package com.carsharing.booking.domain.model;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
 import com.carsharing.booking.events.BookingConfirmed;
-import com.carsharing.shared.domain.AggregateRoot;
+import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.ForbiddenOperationException;
 import com.carsharing.shared.domain.Guard;
 import com.carsharing.shared.domain.Money;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.Getter;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.Audited;
+import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: a renter's booking of a car for a period, with the price agreed at booking time.
  * <p>
  * Rules: only the renter or the host can see or cancel it; it can be cancelled only before it starts;
  * the host completes it once the car is back.
+ * <p>
+ * Also the persisted model (table {@code booking.bookings}, made a JPA entity by jMolecules). Listing, renter and
+ * host are other aggregates, referenced by id only.
  */
+@Table(name = "bookings", schema = "booking")
+@Audited
+@SQLDelete(sql = "UPDATE booking.bookings SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = false")
 @Getter
-public class Booking extends AggregateRoot<BookingId> {
+public class Booking extends BaseAggregateRoot implements AggregateRoot<Booking, BookingId> {
 
-    private final BookingId id;
-    private final ListingId listingId;
-    private final RenterId renterId;
-    private final HostId hostId;
-    private final DateRange period;
-    private final Money totalPrice;
+    @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "id"))
+    private BookingId id;
+
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "listing_id"))
+    private ListingId listingId;
+
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "renter_id"))
+    private RenterId renterId;
+
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "host_id"))
+    private HostId hostId;
+
+    @Embedded
+    private DateRange period;
+
+    @Embedded
+    @AttributeOverride(name = "amount", column = @Column(name = "total_price_amount"))
+    @AttributeOverride(name = "currency", column = @Column(name = "total_price_currency"))
+    private Money totalPrice;
+
+    @Enumerated(EnumType.STRING)
     private BookingStatus status;
 
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
@@ -52,10 +89,6 @@ public class Booking extends AggregateRoot<BookingId> {
         return booking;
     }
 
-    public static Booking rehydrate(BookingId id, ListingId listingId, RenterId renterId, HostId hostId,
-                                    DateRange period, Money totalPrice, BookingStatus status) {
-        return new Booking(id, listingId, renterId, hostId, period, totalPrice, status);
-    }
 
     public boolean involves(UUID accountId) {
         return renterId.value().equals(accountId) || hostId.value().equals(accountId);

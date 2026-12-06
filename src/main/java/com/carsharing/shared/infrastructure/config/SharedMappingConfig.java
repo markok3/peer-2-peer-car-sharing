@@ -1,9 +1,6 @@
 package com.carsharing.shared.infrastructure.config;
 
-import com.carsharing.shared.infrastructure.persistence.BaseEntity;
-import org.mapstruct.Mapping;
 import org.mapstruct.MapperConfig;
-import org.mapstruct.MappingInheritanceStrategy;
 import org.mapstruct.ReportingPolicy;
 
 /**
@@ -11,23 +8,13 @@ import org.mapstruct.ReportingPolicy;
  * <ul>
  *   <li>Mappers are Spring beans.</li>
  *   <li>An unmapped target property fails the build.</li>
- *   <li>Auditing, soft-delete and version columns of {@link BaseEntity} are never set by mappers;
- *       they are managed by Spring Data auditing and Hibernate.</li>
+ *   <li>Mappers only translate between request/response records and domain values or aggregates. They never
+ *       create or change aggregates: aggregates are built through their factory and business methods.</li>
  * </ul>
  */
 @MapperConfig(
         componentModel = "spring",
-        unmappedTargetPolicy = ReportingPolicy.ERROR,
-        mappingInheritanceStrategy = MappingInheritanceStrategy.AUTO_INHERIT_FROM_CONFIG
+        unmappedTargetPolicy = ReportingPolicy.ERROR
 )
 public interface SharedMappingConfig {
-
-    @Mapping(target = "createdAt", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedAt", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
-    @Mapping(target = "deleted", ignore = true)
-    @Mapping(target = "deletedAt", ignore = true)
-    @Mapping(target = "version", ignore = true)
-    BaseEntity toBaseEntity(Object source);
 }

@@ -1,8 +1,9 @@
 package com.carsharing.accounts.domain.model;
 
 import com.carsharing.shared.domain.Guard;
+import org.jmolecules.ddd.types.ValueObject;
 
-public record PersonName(String firstName, String lastName) {
+public record PersonName(String firstName, String lastName) implements ValueObject {
 
     public PersonName {
         firstName = Guard.notBlank(firstName, "firstName");

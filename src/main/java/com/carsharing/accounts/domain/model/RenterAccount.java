@@ -4,23 +4,60 @@ import com.carsharing.accounts.events.DriverLicenseSubmitted;
 import com.carsharing.accounts.events.DriverLicenseVerified;
 import com.carsharing.accounts.events.RenterDeactivated;
 import com.carsharing.accounts.events.RenterRegistered;
-import com.carsharing.shared.domain.AggregateRoot;
+import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.Guard;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
 import java.time.LocalDate;
 import lombok.Getter;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.Audited;
+import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: the account of a person who rents cars. A renter can book once their driver's license is verified.
  * Renter and host are separate accounts: a renter account can never list cars.
+ * <p>
+ * This class is also the persisted model (table {@code accounts.renter_accounts}). The jMolecules ByteBuddy plugin
+ * makes it a JPA {@code @Entity}, adds the no-arg constructor JPA needs and {@code equals}/{@code hashCode} by id,
+ * so only table and column details are written here. State changes only through the business methods below.
  */
+@Table(name = "renter_accounts", schema = "accounts")
+@Audited
+@SQLDelete(sql = "UPDATE accounts.renter_accounts SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = false")
 @Getter
-public class RenterAccount extends AggregateRoot<RenterId> {
+public class RenterAccount extends BaseAggregateRoot implements AggregateRoot<RenterAccount, RenterId> {
 
-    private final RenterId id;
+    @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "id"))
+    private RenterId id;
+
+    @Embedded
     private PersonName name;
-    private final Email email;
+
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "email"))
+    private Email email;
+
+    /**
+     * {@code null} until the renter submits a license (all {@code license_*} columns are then NULL).
+     */
+    @Embedded
+    @AttributeOverride(name = "number", column = @Column(name = "license_number"))
+    @AttributeOverride(name = "issuedOn", column = @Column(name = "license_issued_on"))
+    @AttributeOverride(name = "expiresOn", column = @Column(name = "license_expires_on"))
+    @AttributeOverride(name = "verified", column = @Column(name = "license_verified"))
     private DriverLicense driverLicense;
+
+    @Enumerated(EnumType.STRING)
     private AccountStatus status;
 
     private RenterAccount(RenterId id, PersonName name, Email email, DriverLicense driverLicense,
@@ -38,13 +75,6 @@ public class RenterAccount extends AggregateRoot<RenterId> {
         return renter;
     }
 
-    /**
-     * Rebuilds a renter account from storage. Raises no events.
-     */
-    public static RenterAccount rehydrate(RenterId id, PersonName name, Email email, DriverLicense driverLicense,
-                                          AccountStatus status) {
-        return new RenterAccount(id, name, email, driverLicense, status);
-    }
 
     public void rename(PersonName newName) {
         ensureActive();

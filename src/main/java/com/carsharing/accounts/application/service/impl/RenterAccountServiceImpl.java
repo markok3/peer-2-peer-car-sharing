@@ -12,7 +12,6 @@ import com.carsharing.accounts.domain.model.Email;
 import com.carsharing.accounts.domain.model.RenterAccount;
 import com.carsharing.accounts.domain.model.RenterId;
 import com.carsharing.accounts.domain.repository.RenterAccountRepository;
-import com.carsharing.shared.application.DomainEventPublisher;
 import com.carsharing.shared.domain.ForbiddenOperationException;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -33,7 +32,6 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
 
     private final RenterAccountRepository renters;
     private final RenterAccountDtoMapper mapper;
-    private final DomainEventPublisher events;
     private final Clock clock;
 
     @Override
@@ -42,7 +40,7 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
         if (renters.existsByEmail(email)) {
             throw new EmailAlreadyRegisteredException(email);
         }
-        return mapper.toResponse(saveAndPublish(RenterAccount.register(mapper.toPersonName(request), email)));
+        return mapper.toResponse(renters.save(RenterAccount.register(mapper.toPersonName(request), email)));
     }
 
     @Override
@@ -66,7 +64,7 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
     public RenterAccountResponse verifyDriverLicense(UUID renterId) {
         RenterAccount renter = load(mapper.toRenterId(renterId));
         renter.verifyDriverLicense(today());
-        return mapper.toResponse(saveAndPublish(renter));
+        return mapper.toResponse(renters.save(renter));
     }
 
     @Override
@@ -80,18 +78,13 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
         }
         RenterAccount renter = load(mapper.toRenterId(renterId));
         change.accept(renter);
-        return mapper.toResponse(saveAndPublish(renter));
+        return mapper.toResponse(renters.save(renter));
     }
 
     private RenterAccount load(RenterId id) {
         return renters.findById(id).orElseThrow(() -> new RenterAccountNotFoundException(id));
     }
 
-    private RenterAccount saveAndPublish(RenterAccount renter) {
-        RenterAccount saved = renters.save(renter);
-        events.publishEventsOf(renter);
-        return saved;
-    }
 
     private LocalDate today() {
         return LocalDate.now(clock);

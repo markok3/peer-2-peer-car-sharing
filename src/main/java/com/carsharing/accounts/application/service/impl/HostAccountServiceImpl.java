@@ -11,7 +11,6 @@ import com.carsharing.accounts.domain.model.Email;
 import com.carsharing.accounts.domain.model.HostAccount;
 import com.carsharing.accounts.domain.model.HostId;
 import com.carsharing.accounts.domain.repository.HostAccountRepository;
-import com.carsharing.shared.application.DomainEventPublisher;
 import com.carsharing.shared.domain.ForbiddenOperationException;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -30,7 +29,6 @@ public class HostAccountServiceImpl implements IHostAccountService {
 
     private final HostAccountRepository hosts;
     private final HostAccountDtoMapper mapper;
-    private final DomainEventPublisher events;
 
     @Override
     public HostAccountResponse register(RegisterAccountRequest request) {
@@ -38,7 +36,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
         if (hosts.existsByEmail(email)) {
             throw new EmailAlreadyRegisteredException(email);
         }
-        return mapper.toResponse(saveAndPublish(HostAccount.register(mapper.toPersonName(request), email)));
+        return mapper.toResponse(hosts.save(HostAccount.register(mapper.toPersonName(request), email)));
     }
 
     @Override
@@ -63,16 +61,11 @@ public class HostAccountServiceImpl implements IHostAccountService {
         }
         HostAccount host = load(mapper.toHostId(hostId));
         change.accept(host);
-        return mapper.toResponse(saveAndPublish(host));
+        return mapper.toResponse(hosts.save(host));
     }
 
     private HostAccount load(HostId id) {
         return hosts.findById(id).orElseThrow(() -> new HostAccountNotFoundException(id));
     }
 
-    private HostAccount saveAndPublish(HostAccount host) {
-        HostAccount saved = hosts.save(host);
-        events.publishEventsOf(host);
-        return saved;
-    }
 }

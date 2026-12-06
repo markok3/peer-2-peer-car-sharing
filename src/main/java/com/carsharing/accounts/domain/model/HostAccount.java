@@ -2,21 +2,48 @@ package com.carsharing.accounts.domain.model;
 
 import com.carsharing.accounts.events.HostDeactivated;
 import com.carsharing.accounts.events.HostRegistered;
-import com.carsharing.shared.domain.AggregateRoot;
+import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.Guard;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.Audited;
+import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: the account of a person who lists cars for rent.
  * Renter and host are separate accounts: a host account can never book cars.
+ * <p>
+ * Also the persisted model (table {@code accounts.host_accounts}); see {@link RenterAccount} for how jMolecules
+ * turns an aggregate into a JPA entity.
  */
+@Table(name = "host_accounts", schema = "accounts")
+@Audited
+@SQLDelete(sql = "UPDATE accounts.host_accounts SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = false")
 @Getter
-public class HostAccount extends AggregateRoot<HostId> {
+public class HostAccount extends BaseAggregateRoot implements AggregateRoot<HostAccount, HostId> {
 
-    private final HostId id;
+    @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "id"))
+    private HostId id;
+
+    @Embedded
     private PersonName name;
-    private final Email email;
+
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "email"))
+    private Email email;
+
+    @Enumerated(EnumType.STRING)
     private AccountStatus status;
 
     private HostAccount(HostId id, PersonName name, Email email, AccountStatus status) {
@@ -32,12 +59,6 @@ public class HostAccount extends AggregateRoot<HostId> {
         return host;
     }
 
-    /**
-     * Rebuilds a host account from storage. Raises no events.
-     */
-    public static HostAccount rehydrate(HostId id, PersonName name, Email email, AccountStatus status) {
-        return new HostAccount(id, name, email, status);
-    }
 
     public void rename(PersonName newName) {
         ensureActive();
