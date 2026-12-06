@@ -27,9 +27,7 @@ public class HostServiceImpl implements IHostService {
     @Override
     public void enroll(HostId hostId) {
         Host host = hosts.findById(hostId).orElseGet(() -> Host.enroll(hostId));
-        if (!host.isActive()) {
-            host.reactivate();
-        }
+        host.reactivate();
         hosts.save(host);
     }
 
@@ -42,10 +40,8 @@ public class HostServiceImpl implements IHostService {
             host.deactivate();
             hosts.save(host);
             for (Listing listing : listings.findByHostId(hostId)) {
-                if (listing.isActive()) {
-                    listing.delist();
-                    listings.save(listing);
-                }
+                listing.delistBecauseHostLeft();
+                listings.save(listing);
             }
         });
     }

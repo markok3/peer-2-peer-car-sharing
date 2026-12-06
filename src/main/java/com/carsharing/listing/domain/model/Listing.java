@@ -99,11 +99,13 @@ public class Listing extends BaseAggregateRoot {
     }
 
     /**
-     * A host starts a new listing. It stays a DRAFT until published.
+     * A host starts a new listing. Only an active host may; it stays a DRAFT until published.
+     * The host is passed in to check that rule; the listing keeps only the host's id.
      */
-    public static Listing draft(HostId hostId, Car car, Set<Feature> features, RentalTerms rentalTerms,
+    public static Listing draft(Host host, Car car, Set<Feature> features, RentalTerms rentalTerms,
                                 Location location, Money dailyPrice, List<String> photoUrls) {
-        return new Listing(ListingId.newId(), hostId, car, features, rentalTerms, location, dailyPrice, photoUrls,
+        host.ensureCanList();
+        return new Listing(ListingId.newId(), host.getId(), car, features, rentalTerms, location, dailyPrice, photoUrls,
                 ListingStatus.DRAFT);
     }
 
@@ -147,8 +149,11 @@ public class Listing extends BaseAggregateRoot {
 
     /**
      * Makes the listing visible and bookable. Works for drafts and for delisted cars (relisting).
+     * The owning host must still be an active host account.
      */
-    public void publish() {
+    public void publish(Host owner) {
+        ensureOwnedBy(owner.getId());
+        owner.ensureCanList();
         if (status == ListingStatus.ACTIVE) {
             throw new BusinessRuleViolationException("Listing %s is already active".formatted(id));
         }
@@ -165,6 +170,16 @@ public class Listing extends BaseAggregateRoot {
         }
         this.status = ListingStatus.DELISTED;
         registerEvent(ListingDelisted.of(id.value()));
+    }
+
+    /**
+     * The owning host account was deactivated: an active listing is delisted, anything else stays as it is.
+     * Idempotent, so a repeated event changes nothing.
+     */
+    public void delistBecauseHostLeft() {
+        if (status == ListingStatus.ACTIVE) {
+            delist();
+        }
     }
 
     public boolean isActive() {
