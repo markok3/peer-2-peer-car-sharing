@@ -26,7 +26,7 @@ This file is the source of truth for how code in this project is structured. Fol
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `renters`, `hosts`, `listing`, `booking`, `notifications`, `media`, plus the `shared` kernel.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
@@ -46,6 +46,9 @@ This file is the source of truth for how code in this project is structured. Fol
   - Booking listens to Renters' events (`DriverLicenseSubmitted`, `DriverLicenseVerified`, `RenterSuspended`, `RenterClosed`) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingDelisted`), and ignores hosts.
   - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `RenterSuspended`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`) and Booking (`BookingConfirmed`, `BookingCancelled`, `BookingCompleted`), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (only from its event listeners, never to serve a request). Nothing depends on Notifications.
   - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageReady`, `ImageRejected`).
+  - Hosts and Listing listen to `media :: events` (`ImageProcessed`, `ImageRejected`) and keep local copies of their hosts' processed public images (`hosts.uploaded_images`, `listing.host_images`).
+  - Hosts confirms phone numbers through its own port `hosts.HostPhoneVerifier`, implemented in Notifications (`notifications.infrastructure.verification.HostPhoneVerifierAdapter`, on top of `IPhoneVerification`), so Hosts never depends on Notifications (that would be a cycle).
+  - `vehiclecatalog` depends only on `shared`, has no tables and no events; only the frontend calls it.
   - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a port in its root package and Booking implements it (dependency inversion).
 - `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, the shared value objects `Money`, `DateRange`, `Email`, `PersonName`, `PhoneNumber`, domain exceptions, auditing, the security setup (`shared.security`, `shared.infrastructure.security`), the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
 
@@ -106,7 +109,7 @@ peer-2-peer-car-sharing/
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
     │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
-    │   ├── renters | hosts | listing | booking | notifications | media
+    │   ├── renters | hosts | listing | booking | notifications | media | vehiclecatalog
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -243,3 +246,14 @@ Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `doc
 - **Keys are deterministic:** `uploads/<id>` (raw, expired after a day), `masters/<id>.webp`, `public/<id>/v<spec>/<variant>.webp`, `private/<id>/v<spec>/<variant>.webp` (variants immutable, cached forever). To resize existing images, bump `VariantSpec.CURRENT` and call `POST /api/v1/admin/media/reprocessing` (STAFF).
 - **Ports:** `application.port.IObjectStorage` (adapter `infrastructure.storage.S3ObjectStorage`, AWS SDK v2) and `application.port.IImageProcessor` (adapter `infrastructure.processing.ImageIoImageProcessor`). Configuration `app.media.*` (`MediaProperties`); static keys only locally, the IAM role in AWS.
 - **Reads:** the bucket is private. Public variants have permanent URLs: `app.media.public-base-url` (CloudFront serving only `public/*` in production, S3Mock locally) + key, built by the domain interface `PublicImageUrls`. Private images get presigned GET URLs (1 hour) and only for their uploader and staff (`Image.isViewableBy`); never store those.
+
+## 15. Listing a car step by step
+
+Design and reasons: `docs/listing/listing-wizard-v1-step-by-step.md` (keep later iterations as new `-v2-...` files).
+
+- **Turo's steps, split by owner.** Car steps belong to the `Listing` aggregate (car, goals, monthly trips, availability and price, vehicle details, photos, safety standards, submit). Host steps belong to `HostAccount` and are done once per host (profile photo, mobile number, driver's license, payout account, agreement). Never copy host data onto a listing.
+- **Lifecycle** (`listing.domain.enums.ListingStatus`): `IN_PROGRESS` → `ACTIVE`, or `SUBMITTED` until Listing has seen `HostActivated`; `ACTIVE` ⇄ `PAUSED` (`ListingPaused` closes Booking's calendar, `CarListed` reopens it); `DELISTED` can be relisted. Each step method records itself in `completedSteps`; `nextStep()` is where the wizard resumes; `publish` checks `ListingStep.REQUIRED_FOR_PUBLICATION`.
+- **Rules stay in the aggregates:** car at most 20 years old, clean title, under 200,000 km (`Listing.describeCar`); 1–20 own, processed photos (`arrangePhotos`); host at least 21 with a valid license (`HostAccount.submitDriverLicense`); activation needs `missingForActivation()` empty.
+- **Images in the entity:** `Listing.photos` (JSONB list of `CarPhoto`: image id, spec version, four permanent URLs) and `HostAccount.profilePhoto`, filled from Media's `ImageProcessed`. Store URLs of public images only.
+- **Vehicle catalog:** `vehiclecatalog` (generic subdomain) serves model years (current − 20 … current + 1), makes, models and VIN decoding. Port `IVehicleDataSource` (adapter `VpicVehicleDataSource`, NHTSA vPIC, cached) plus `ICuratedCatalog` (`CsvCuratedCatalog`: `resources/vehiclecatalog/{makes,models,wmi}.csv` for EU models and makes). Hosts may always override what it suggests.
+- **Phone codes:** only a log provider exists. `app.notifications.phone-verification.fixed-code` (`PHONE_VERIFICATION_FIXED_CODE`) makes every code fixed, for local scripts only; never set it in production.

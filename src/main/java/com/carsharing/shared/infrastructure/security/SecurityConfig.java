@@ -66,7 +66,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole(STAFF)
                         .requestMatchers("/api/v1/renters/**").hasRole(RENTER)
                         .requestMatchers("/api/v1/hosts/**").hasRole(HOST)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/listings/mine").hasRole(HOST)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/listings/mine", "/api/v1/listings/mine/**").hasRole(HOST)
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/media/images", "/api/v1/media/images/**").permitAll()
                         .requestMatchers("/api/v1/listings/**").hasRole(HOST)

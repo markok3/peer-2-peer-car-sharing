@@ -1,7 +1,7 @@
 package com.carsharing.listing.domain.repository;
 
-import com.carsharing.listing.domain.enums.ListingStatus;
 import com.carsharing.listing.domain.model.Listing;
+import com.carsharing.listing.domain.enums.ListingStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -9,7 +9,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 /**
  * Translates search criteria into a query on the {@link Listing} aggregate. Null filters are skipped.
- * Paths follow the aggregate's embedded value objects (for example {@code location.latitude}).
+ * Paths follow the aggregate's embedded value objects (for example {@code location.latitude}, {@code specs.seats}).
  */
 final class ListingSpecifications {
 
@@ -24,16 +24,16 @@ final class ListingSpecifications {
         specs.add((root, query, cb) -> cb.between(root.get("location").get("longitude"),
                 c.minLongitude(), c.maxLongitude()));
         if (Objects.nonNull(c.bodyType())) {
-            specs.add((root, query, cb) -> cb.equal(root.get("car").get("bodyType"), c.bodyType()));
+            specs.add((root, query, cb) -> cb.equal(root.get("specs").get("bodyType"), c.bodyType()));
         }
         if (Objects.nonNull(c.transmission())) {
             specs.add((root, query, cb) -> cb.equal(root.get("car").get("transmission"), c.transmission()));
         }
         if (Objects.nonNull(c.fuelType())) {
-            specs.add((root, query, cb) -> cb.equal(root.get("car").get("fuelType"), c.fuelType()));
+            specs.add((root, query, cb) -> cb.equal(root.get("specs").get("fuelType"), c.fuelType()));
         }
         if (Objects.nonNull(c.minSeats())) {
-            specs.add((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("car").get("seats"), c.minSeats()));
+            specs.add((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("specs").get("seats"), c.minSeats()));
         }
         if (Objects.nonNull(c.maxDailyPrice())) {
             specs.add((root, query, cb) -> cb.lessThanOrEqualTo(root.get("dailyPrice").get("amount"),

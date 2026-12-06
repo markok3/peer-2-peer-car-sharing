@@ -1,9 +1,16 @@
 package com.carsharing.listing.domain.model;
 
+import com.carsharing.listing.domain.enums.CarUsage;
 import com.carsharing.listing.domain.enums.Feature;
 import com.carsharing.listing.domain.enums.ListingStatus;
+import com.carsharing.listing.domain.enums.ListingStep;
+import com.carsharing.listing.domain.enums.MonthlySharingTarget;
+import com.carsharing.listing.domain.enums.OdometerRange;
+import com.carsharing.listing.domain.enums.SharingGoal;
+import com.carsharing.listing.domain.exception.NotAHostException;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.ListingDelisted;
+import com.carsharing.listing.events.ListingPaused;
 import com.carsharing.listing.events.ListingPriceChanged;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
@@ -19,10 +26,17 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.net.URI;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -33,13 +47,20 @@ import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Aggregate root: a host's offer to rent out one car.
+ * Aggregate root: a host's offer to rent out one car, from the first step of listing it to delisting.
  * <p>
- * Rules: only the owning host changes it; the daily price is above zero; only ACTIVE listings appear in search
- * and can be booked.
+ * Lifecycle: a host {@link #start starts} a listing ({@code IN_PROGRESS}) and fills it in step by step
+ * ({@link ListingStep}); every step is saved, so the host can stop and resume at {@link #nextStep()}. Publishing
+ * checks that the required steps are done and the photos are the host's own ready images; the listing goes
+ * {@code ACTIVE} when the host account is already active, otherwise {@code SUBMITTED} until Hosts reports
+ * {@code HostActivated}. An active listing can be {@code PAUSED} and resumed, or {@code DELISTED} and relisted.
  * <p>
- * Also the persisted model (table {@code listing.listings}). Car, rental terms,
- * location and price are embedded value objects (plain, searchable columns); features and photo URLs are JSONB.
+ * Rules: only the owning host changes it; the car is at most {@value #MAX_CAR_AGE_YEARS} years old, has a clean
+ * title and fewer than 200,000 km; the daily price is above zero; only ACTIVE listings appear in search and can be
+ * booked.
+ * <p>
+ * Also the persisted model (table {@code listing.listings}). While a listing is in progress the value objects of
+ * the steps not done yet are {@code null}.
  */
 @Entity
 @Table(name = "listings", schema = "listing")
@@ -51,67 +72,140 @@ import org.hibernate.type.SqlTypes;
 public class Listing extends BaseAggregateRoot {
 
     public static final int MAX_PHOTOS = 20;
+    public static final int MIN_PHOTOS = 1;
+    public static final int MAX_CAR_AGE_YEARS = 20;
+    public static final int MAX_DESCRIPTION_LENGTH = 2000;
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
     private ListingId id;
 
-    /**
-     * The owning host account, referenced by id only.
-     */
+    /** The owning host account, referenced by id only. */
     @Embedded
     @AttributeOverride(name = "value", column = @Column(name = "host_id"))
     private HostId hostId;
 
+    // --- Step CAR -----------------------------------------------------------------------------------------------
+
     @Embedded
     private Car car;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "features", columnDefinition = "jsonb")
-    private Set<Feature> features;
-
     @Embedded
-    private RentalTerms rentalTerms;
+    private CarCondition condition;
 
     @Embedded
     private Location location;
+
+    // --- Steps GOALS and MONTHLY_TRIPS (optional) ---------------------------------------------------------------
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "sharing_goals", columnDefinition = "jsonb")
+    private Set<SharingGoal> sharingGoals;
+
+    @Enumerated(EnumType.STRING)
+    private CarUsage carUsage;
+
+    @Enumerated(EnumType.STRING)
+    private MonthlySharingTarget monthlySharingTarget;
+
+    // --- Step AVAILABILITY --------------------------------------------------------------------------------------
+
+    @Embedded
+    private Availability availability;
 
     @Embedded
     @AttributeOverride(name = "amount", column = @Column(name = "daily_price_amount"))
     @AttributeOverride(name = "currency", column = @Column(name = "daily_price_currency"))
     private Money dailyPrice;
 
+    @Embedded
+    private RentalTerms rentalTerms;
+
+    // --- Step VEHICLE_DETAILS -----------------------------------------------------------------------------------
+
+    @Embedded
+    private CarSpecs specs;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "features", columnDefinition = "jsonb")
+    private Set<Feature> features;
+
+    private String description;
+
+    // --- Step PHOTOS ----------------------------------------------------------------------------------------------
+
+    /** Media images with their permanent URLs, in display order; the first is the cover photo. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "photos", columnDefinition = "jsonb")
+    private List<CarPhoto> photos;
+
+    /** Plain photo URLs of listings created before the Media module (demo data). */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "photo_urls", columnDefinition = "jsonb")
     private List<String> photoUrls;
 
+    // --- Step SAFETY_STANDARDS ------------------------------------------------------------------------------------
+
+    @Embedded
+    @AttributeOverride(name = "version", column = @Column(name = "safety_standards_version"))
+    @AttributeOverride(name = "acknowledgedOn", column = @Column(name = "safety_standards_acknowledged_on"))
+    private SafetyStandardsAcknowledgement safetyStandards;
+
+    // --- Progress and lifecycle -----------------------------------------------------------------------------------
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "completed_steps", columnDefinition = "jsonb")
+    private Set<ListingStep> completedSteps;
+
     @Enumerated(EnumType.STRING)
     private ListingStatus status;
 
-    private Listing(ListingId id, HostId hostId, Car car, Set<Feature> features, RentalTerms rentalTerms,
-                    Location location, Money dailyPrice, List<String> photoUrls, ListingStatus status) {
+    private Listing(ListingId id, HostId hostId) {
         this.id = Guard.notNull(id, "id");
         this.hostId = Guard.notNull(hostId, "hostId");
-        this.car = Guard.notNull(car, "car");
-        this.features = copyOf(features);
-        this.rentalTerms = Guard.notNull(rentalTerms, "rentalTerms");
-        this.location = Guard.notNull(location, "location");
-        this.dailyPrice = validPrice(dailyPrice);
-        this.photoUrls = validPhotos(photoUrls);
-        this.status = Guard.notNull(status, "status");
+        this.rentalTerms = RentalTerms.standard();
+        this.sharingGoals = EnumSet.noneOf(SharingGoal.class);
+        this.features = EnumSet.noneOf(Feature.class);
+        this.photos = List.of();
+        this.photoUrls = List.of();
+        this.completedSteps = EnumSet.noneOf(ListingStep.class);
+        this.status = ListingStatus.IN_PROGRESS;
     }
 
     /**
-     * A host starts a new listing. Only an active host may; it stays a DRAFT until published.
-     * The host is passed in to check that rule; the listing keeps only the host's id.
+     * A host starts listing a car. Hosts who are still onboarding may start (their host steps are part of the same
+     * flow); a host that Listing knows as suspended or closed may not.
+     *
+     * @param knownHost Listing's view of the host, empty when the host account has not been activated yet
      */
-    public static Listing draft(Host host, Car car, Set<Feature> features, RentalTerms rentalTerms,
-                                Location location, Money dailyPrice, List<String> photoUrls) {
-        host.ensureCanList();
-        return new Listing(ListingId.newId(), host.getId(), car, features, rentalTerms, location, dailyPrice, photoUrls,
-                ListingStatus.DRAFT);
+    public static Listing start(HostId hostId, Optional<Host> knownHost) {
+        knownHost.ifPresent(Host::ensureCanList);
+        return new Listing(ListingId.newId(), hostId);
     }
 
+    /**
+     * Creates a listing in one go, without the step-by-step flow (API clients and demo data). Only an active host
+     * may; the optional steps and the safety standards are left open.
+     */
+    public static Listing draft(Host host, Car car, CarSpecs specs, Set<Feature> features, RentalTerms rentalTerms,
+                                Location location, Money dailyPrice, List<String> photoUrls, int currentYear) {
+        host.ensureCanList();
+        Listing listing = new Listing(ListingId.newId(), host.getId());
+        listing.ensureEligible(Guard.notNull(car, "car"), null, currentYear);
+        listing.car = car;
+        listing.location = Guard.notNull(location, "location");
+        listing.complete(ListingStep.CAR);
+        listing.availability = Availability.standard();
+        listing.dailyPrice = validPrice(dailyPrice);
+        listing.rentalTerms = Guard.notNull(rentalTerms, "rentalTerms");
+        listing.complete(ListingStep.AVAILABILITY);
+        listing.specs = Guard.notNull(specs, "specs");
+        listing.features = copyOf(features);
+        listing.complete(ListingStep.VEHICLE_DETAILS);
+        listing.photoUrls = validPhotoUrls(photoUrls);
+        listing.markPhotosStep();
+        return listing;
+    }
 
     public void ensureOwnedBy(HostId actor) {
         if (!hostId.equals(actor)) {
@@ -119,8 +213,193 @@ public class Listing extends BaseAggregateRoot {
         }
     }
 
-    public void updateCarDetails(Car newCar) {
-        this.car = Guard.notNull(newCar, "car");
+    // --- Steps ----------------------------------------------------------------------------------------------------
+
+    /**
+     * Step "Your car". The car must be at most {@value #MAX_CAR_AGE_YEARS} years old, have a clean title and fewer
+     * than 200,000 km.
+     */
+    public void describeCar(Car newCar, CarCondition newCondition, Location newLocation, int currentYear) {
+        Guard.notNull(newCar, "car");
+        Guard.notNull(newCondition, "condition");
+        ensureEligible(newCar, newCondition, currentYear);
+        this.car = newCar;
+        this.condition = newCondition;
+        this.location = Guard.notNull(newLocation, "location");
+        complete(ListingStep.CAR);
+    }
+
+    /** Step "Your goals" (optional). */
+    public void setGoals(Set<SharingGoal> goals, CarUsage usage) {
+        Guard.isTrue(Objects.nonNull(goals) && !goals.isEmpty(), "choose at least one goal");
+        this.sharingGoals = EnumSet.copyOf(goals);
+        this.carUsage = Guard.notNull(usage, "carUsage");
+        complete(ListingStep.GOALS);
+    }
+
+    /** Step "Monthly trips" (optional). */
+    public void setMonthlySharingTarget(MonthlySharingTarget target) {
+        this.monthlySharingTarget = Guard.notNull(target, "monthlySharingTarget");
+        complete(ListingStep.MONTHLY_TRIPS);
+    }
+
+    /** Step "Car availability": notice, trip lengths and the daily price. */
+    public void setAvailability(Availability newAvailability, Money newDailyPrice) {
+        this.availability = Guard.notNull(newAvailability, "availability");
+        changeDailyPrice(newDailyPrice);
+        complete(ListingStep.AVAILABILITY);
+    }
+
+    /** Step "Vehicle details". */
+    public void describeVehicle(CarSpecs newSpecs, Set<Feature> newFeatures, String newDescription) {
+        this.specs = Guard.notNull(newSpecs, "specs");
+        this.features = copyOf(newFeatures);
+        this.description = validDescription(newDescription);
+        complete(ListingStep.VEHICLE_DETAILS);
+    }
+
+    /**
+     * Step "Car photos": Media images in display order, cover photo first. An image Listing already knows as
+     * processed must be this host's; one it does not know yet is kept as processing and filled in by
+     * {@link #imageProcessed} when Media's event arrives. A listing that is live keeps at least {@value #MIN_PHOTOS}
+     * photo and only processed ones.
+     *
+     * @param knownImages Listing's copies of the given images that Media has already processed
+     */
+    public void arrangePhotos(List<ImageId> imageIds, Collection<HostImage> knownImages) {
+        List<ImageId> ids = List.copyOf(Objects.requireNonNullElse(imageIds, List.of()));
+        Guard.isTrue(ids.size() <= MAX_PHOTOS, "a listing can have at most " + MAX_PHOTOS + " photos");
+        Guard.isTrue(new HashSet<>(ids).size() == ids.size(), "a photo can be added only once");
+        List<CarPhoto> arranged = ids.stream().map(imageId -> photoFor(imageId, knownImages)).toList();
+        if (isLive()) {
+            Guard.isTrue(arranged.size() + photoUrls.size() >= MIN_PHOTOS,
+                    "a published listing needs at least " + MIN_PHOTOS + " photo");
+            Guard.isTrue(arranged.stream().allMatch(CarPhoto::processed),
+                    "a published listing can only show photos that finished processing");
+        }
+        this.photos = arranged;
+        markPhotosStep();
+    }
+
+    /**
+     * Media processed (or reprocessed) an image of this listing's host: the photo showing it gets its URLs.
+     * Idempotent; an older processing version is ignored.
+     */
+    public void imageProcessed(HostImage image) {
+        if (!image.uploadedBy(hostId)) {
+            return;
+        }
+        this.photos = photos.stream()
+                .map(photo -> photo.shows(image.getId()) && photo.specVersion() < image.getSpecVersion()
+                        ? CarPhoto.of(image) : photo)
+                .toList();
+    }
+
+    /** Media rejected an image (not a picture, too large...): it is taken off the listing's photos. */
+    public void imageRejected(ImageId imageId) {
+        if (photos.stream().anyMatch(photo -> photo.shows(imageId) && !photo.processed())) {
+            this.photos = photos.stream().filter(photo -> !photo.shows(imageId)).toList();
+            markPhotosStep();
+        }
+    }
+
+    public boolean hasPhoto(ImageId imageId) {
+        return photos.stream().anyMatch(photo -> photo.shows(imageId));
+    }
+
+    /** Step "Safety & quality standards". */
+    public void acknowledgeSafetyStandards(String version, LocalDate today) {
+        this.safetyStandards = SafetyStandardsAcknowledgement.acknowledge(version, today);
+        complete(ListingStep.SAFETY_STANDARDS);
+    }
+
+    /** The first step, in flow order, that is not done yet; empty when every step is done. */
+    public Optional<ListingStep> nextStep() {
+        return Arrays.stream(ListingStep.values()).filter(step -> !completedSteps.contains(step)).findFirst();
+    }
+
+    public Set<ListingStep> getCompletedSteps() {
+        return Set.copyOf(completedSteps);
+    }
+
+    // --- Lifecycle ------------------------------------------------------------------------------------------------
+
+    /**
+     * Step "Submit your listing", and relisting a delisted car.
+     * <p>
+     * A listing in progress needs every required step done, the current safety standards acknowledged and all its
+     * photos processed by Media. It goes live at once when the host account is active, and otherwise waits as
+     * {@code SUBMITTED} for {@link #hostActivated(Host)}.
+     *
+     * @param knownHost Listing's view of the host; empty while the host account has not been activated
+     */
+    public void publish(Optional<Host> knownHost) {
+        switch (status) {
+            case IN_PROGRESS -> submit(knownHost);
+            case DELISTED -> goLive(knownHost.orElseThrow(() -> new NotAHostException(hostId)));
+            // Submitted before Listing heard of the activation: publishing again once the host is known to be active
+            // (HostActivated processed) puts it live, so a client can retry instead of waiting for the event.
+            case SUBMITTED -> goLive(knownHost.filter(Host::isActive).orElseThrow(() -> new BusinessRuleViolationException(
+                    "Listing %s is submitted; it goes live once the host account is activated".formatted(id))));
+            case ACTIVE -> throw new BusinessRuleViolationException("Listing %s is already active".formatted(id));
+            case PAUSED -> throw new BusinessRuleViolationException(
+                    "Listing %s is paused; resume it instead".formatted(id));
+        }
+    }
+
+    /** The host account was activated: a submitted listing goes live. Idempotent. */
+    public void hostActivated(Host host) {
+        if (status == ListingStatus.SUBMITTED && host.getId().equals(hostId) && host.isActive()) {
+            goLive(host);
+        }
+    }
+
+    /** The host snoozes an active listing: hidden from search, no new bookings. */
+    public void pause() {
+        if (status != ListingStatus.ACTIVE) {
+            throw new BusinessRuleViolationException("Only an active listing can be paused");
+        }
+        this.status = ListingStatus.PAUSED;
+        registerEvent(ListingPaused.of(id.value()));
+    }
+
+    /** A paused listing becomes active again, if the host may still list cars. */
+    public void resume(Host owner) {
+        if (status != ListingStatus.PAUSED) {
+            throw new BusinessRuleViolationException("Only a paused listing can be resumed");
+        }
+        goLive(owner);
+    }
+
+    public void delist() {
+        if (status != ListingStatus.ACTIVE && status != ListingStatus.PAUSED) {
+            throw new BusinessRuleViolationException("Only an active or paused listing can be delisted");
+        }
+        this.status = ListingStatus.DELISTED;
+        registerEvent(ListingDelisted.of(id.value()));
+    }
+
+    /**
+     * The owning host account was deactivated: an active or paused listing is delisted, anything else stays as it
+     * is. Idempotent, so a repeated event changes nothing.
+     */
+    public void delistBecauseHostLeft() {
+        if (status == ListingStatus.ACTIVE || status == ListingStatus.PAUSED) {
+            delist();
+        }
+    }
+
+    public boolean isActive() {
+        return status == ListingStatus.ACTIVE;
+    }
+
+    // --- Changes to a listing created in one go -------------------------------------------------------------------
+
+    public void updateCarDetails(Car newCar, CarSpecs newSpecs, int currentYear) {
+        Guard.notNull(newCar, "car");
+        ensureEligible(newCar, condition, currentYear);
+        this.car = newCar;
+        this.specs = Guard.notNull(newSpecs, "specs");
     }
 
     public void updateFeatures(Set<Feature> newFeatures) {
@@ -136,7 +415,13 @@ public class Listing extends BaseAggregateRoot {
     }
 
     public void replacePhotos(List<String> newPhotoUrls) {
-        this.photoUrls = validPhotos(newPhotoUrls);
+        List<String> urls = validPhotoUrls(newPhotoUrls);
+        if (isLive()) {
+            Guard.isTrue(urls.size() + photos.size() >= MIN_PHOTOS,
+                    "a published listing needs at least " + MIN_PHOTOS + " photo");
+        }
+        this.photoUrls = urls;
+        markPhotosStep();
     }
 
     public void changeDailyPrice(Money newPrice) {
@@ -150,43 +435,95 @@ public class Listing extends BaseAggregateRoot {
         }
     }
 
-    /**
-     * Makes the listing visible and bookable. Works for drafts and for delisted cars (relisting).
-     * The owning host must still be an active host account.
-     */
-    public void publish(Host owner) {
+    public Set<Feature> getFeatures() {
+        return Set.copyOf(features);
+    }
+
+    public Set<SharingGoal> getSharingGoals() {
+        return Set.copyOf(sharingGoals);
+    }
+
+    // --- Internals ------------------------------------------------------------------------------------------------
+
+    private void submit(Optional<Host> knownHost) {
+        Set<ListingStep> missing = EnumSet.copyOf(ListingStep.REQUIRED_FOR_PUBLICATION);
+        missing.removeAll(completedSteps);
+        if (!missing.isEmpty()) {
+            throw new BusinessRuleViolationException("Finish these steps before submitting: " + missing.stream()
+                    .map(step -> step.name().toLowerCase().replace('_', ' '))
+                    .collect(Collectors.joining(", ")));
+        }
+        if (!safetyStandards.isCurrent()) {
+            throw new BusinessRuleViolationException("Acknowledge the current safety and quality standards");
+        }
+        List<UUID> processing = photos.stream().filter(photo -> !photo.processed()).map(CarPhoto::imageId).toList();
+        if (!processing.isEmpty()) {
+            throw new BusinessRuleViolationException("These photos are still processing: " + processing);
+        }
+        knownHost.ifPresent(Host::ensureCanList);
+        if (knownHost.isPresent()) {
+            goLive(knownHost.get());
+        } else {
+            this.status = ListingStatus.SUBMITTED;
+        }
+    }
+
+    private void goLive(Host owner) {
         ensureOwnedBy(owner.getId());
         owner.ensureCanList();
-        if (status == ListingStatus.ACTIVE) {
-            throw new BusinessRuleViolationException("Listing %s is already active".formatted(id));
-        }
-        if (photoUrls.isEmpty()) {
-            throw new BusinessRuleViolationException("Add at least one photo before publishing");
-        }
+        Guard.isTrue(photos.size() + photoUrls.size() >= MIN_PHOTOS,
+                "Add at least " + MIN_PHOTOS + " photo before publishing");
         this.status = ListingStatus.ACTIVE;
         registerEvent(CarListed.of(id.value(), hostId.value(), dailyPrice));
     }
 
-    public void delist() {
-        if (status != ListingStatus.ACTIVE) {
-            throw new BusinessRuleViolationException("Only an active listing can be delisted");
+    /** A known image must be this host's; an unknown one is still processing (or will be rejected). */
+    private CarPhoto photoFor(ImageId imageId, Collection<HostImage> knownImages) {
+        Optional<HostImage> known = knownImages.stream().filter(image -> image.getId().equals(imageId)).findFirst();
+        if (known.isPresent() && !known.get().uploadedBy(hostId)) {
+            throw new BusinessRuleViolationException("Photo %s was uploaded by someone else".formatted(imageId));
         }
-        this.status = ListingStatus.DELISTED;
-        registerEvent(ListingDelisted.of(id.value()));
+        return known.map(CarPhoto::of).orElseGet(() -> photos.stream()
+                .filter(photo -> photo.shows(imageId))
+                .findFirst()
+                .orElseGet(() -> CarPhoto.processing(imageId)));
     }
 
-    /**
-     * The owning host account was deactivated: an active listing is delisted, anything else stays as it is.
-     * Idempotent, so a repeated event changes nothing.
-     */
-    public void delistBecauseHostLeft() {
-        if (status == ListingStatus.ACTIVE) {
-            delist();
+    private void ensureEligible(Car newCar, CarCondition newCondition, int currentYear) {
+        if (newCar.ageIn(currentYear) > MAX_CAR_AGE_YEARS) {
+            throw new BusinessRuleViolationException(
+                    "Only cars up to %d years old can be listed".formatted(MAX_CAR_AGE_YEARS));
+        }
+        if (Objects.nonNull(newCondition) && !newCondition.cleanTitle()) {
+            throw new BusinessRuleViolationException(
+                    "Cars that were declared a total loss (salvage, rebuilt or flood title) cannot be listed");
+        }
+        if (Objects.nonNull(newCondition) && newCondition.odometer() == OdometerRange.OVER_200K) {
+            throw new BusinessRuleViolationException("Only cars with fewer than 200,000 km can be listed");
         }
     }
 
-    public boolean isActive() {
-        return status == ListingStatus.ACTIVE;
+    private boolean isLive() {
+        return status == ListingStatus.ACTIVE || status == ListingStatus.PAUSED
+                || status == ListingStatus.SUBMITTED;
+    }
+
+    private void markPhotosStep() {
+        if (photos.isEmpty() && photoUrls.isEmpty()) {
+            Set<ListingStep> steps = EnumSet.noneOf(ListingStep.class);
+            steps.addAll(completedSteps);
+            steps.remove(ListingStep.PHOTOS);
+            this.completedSteps = steps;
+        } else {
+            complete(ListingStep.PHOTOS);
+        }
+    }
+
+    private void complete(ListingStep step) {
+        Set<ListingStep> steps = EnumSet.noneOf(ListingStep.class);
+        steps.addAll(completedSteps);
+        steps.add(step);
+        this.completedSteps = steps;
     }
 
     private static Money validPrice(Money price) {
@@ -195,11 +532,21 @@ public class Listing extends BaseAggregateRoot {
         return price;
     }
 
+    private static String validDescription(String description) {
+        if (Objects.isNull(description) || description.isBlank()) {
+            return null;
+        }
+        String text = description.strip();
+        Guard.isTrue(text.length() <= MAX_DESCRIPTION_LENGTH,
+                "description must be at most " + MAX_DESCRIPTION_LENGTH + " characters");
+        return text;
+    }
+
     private static Set<Feature> copyOf(Set<Feature> features) {
         return (Objects.isNull(features) || features.isEmpty()) ? EnumSet.noneOf(Feature.class) : EnumSet.copyOf(features);
     }
 
-    private static List<String> validPhotos(List<String> urls) {
+    private static List<String> validPhotoUrls(List<String> urls) {
         List<String> photos = List.copyOf(Objects.requireNonNullElse(urls, List.of()));
         Guard.isTrue(photos.size() <= MAX_PHOTOS, "a listing can have at most " + MAX_PHOTOS + " photos");
         photos.forEach(url -> {
@@ -208,9 +555,5 @@ public class Listing extends BaseAggregateRoot {
                     "photo URLs must be http(s): " + url);
         });
         return photos;
-    }
-
-    public Set<Feature> getFeatures() {
-        return Set.copyOf(features);
     }
 }

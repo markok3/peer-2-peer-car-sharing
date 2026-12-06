@@ -1,0 +1,412 @@
+# Curated models: make;model;first model year;last model year (empty = still produced).
+# Covers makes NHTSA vPIC does not know (mostly European) and European models of makes it does know.
+# Years are approximate (+-1 year); only years from 20 years ago matter. Correct or extend freely.
+Abarth;500;2008;
+Abarth;595;2012;
+Abarth;695;2017;
+Abarth;124 Spider;2016;2019
+Abarth;600e;2024;
+Alpine;A110;2017;
+Alpine;A290;2024;
+Alfa Romeo;147;2000;2010
+Alfa Romeo;156;1997;2007
+Alfa Romeo;159;2005;2011
+Alfa Romeo;Brera;2005;2010
+Alfa Romeo;Spider;2006;2010
+Alfa Romeo;GT;2003;2010
+Alfa Romeo;MiTo;2008;2018
+Alfa Romeo;Giulietta;2010;2020
+Alfa Romeo;Giulia;2016;
+Alfa Romeo;Stelvio;2017;
+Alfa Romeo;Tonale;2022;
+Alfa Romeo;Junior;2024;
+Audi;A1;2010;
+Audi;A2;2000;2005
+Audi;Q2;2016;
+Audi;A3 Sportback;2004;
+Audi;A4 Avant;2001;
+Audi;A6 Avant;2004;
+Audi;Q4 e-tron;2021;
+BMW;1 Series;2004;
+BMW;2 Series Active Tourer;2014;
+BMW;2 Series Gran Tourer;2015;2022
+BMW;3 Series Touring;2005;
+BMW;5 Series Touring;2004;
+BMW;iX1;2022;
+BYD;Atto 2;2025;
+BYD;Atto 3;2022;
+BYD;Dolphin;2023;
+BYD;Dolphin Surf;2025;
+BYD;Han;2021;
+BYD;Seal;2023;
+BYD;Seal U;2024;
+BYD;Sealion 7;2025;
+BYD;Tang;2022;
+Citroën;C1;2005;2022
+Citroën;C2;2003;2009
+Citroën;C3;2002;
+Citroën;C3 Aircross;2017;
+Citroën;C3 Picasso;2009;2017
+Citroën;C4;2004;
+Citroën;C4 X;2022;
+Citroën;C4 Cactus;2014;2020
+Citroën;C4 Picasso;2006;2018
+Citroën;C4 SpaceTourer;2018;2022
+Citroën;Grand C4 Picasso;2006;2018
+Citroën;C5;2001;2017
+Citroën;C5 Aircross;2018;
+Citroën;C5 X;2022;
+Citroën;C6;2005;2012
+Citroën;C8;2002;2014
+Citroën;C-Crosser;2007;2012
+Citroën;C-Elysée;2012;2020
+Citroën;C-Zero;2010;2020
+Citroën;Berlingo;1996;
+Citroën;Nemo;2008;2017
+Citroën;Xsara Picasso;1999;2012
+Citroën;SpaceTourer;2016;
+Citroën;ë-C3;2024;
+Citroën;Ami;2020;
+Cupra;Ateca;2018;
+Cupra;Born;2021;
+Cupra;Formentor;2020;
+Cupra;Leon;2020;
+Cupra;Tavascan;2024;
+Cupra;Terramar;2024;
+Dacia;Logan;2004;
+Dacia;Logan MCV;2007;2020
+Dacia;Sandero;2008;
+Dacia;Sandero Stepway;2009;
+Dacia;Duster;2010;
+Dacia;Lodgy;2012;2022
+Dacia;Dokker;2012;2021
+Dacia;Spring;2021;
+Dacia;Jogger;2022;
+Dacia;Bigster;2025;
+DS;DS 3;2010;
+DS;DS 3 Crossback;2019;2022
+DS;DS 4;2011;
+DS;DS 5;2011;2018
+DS;DS 7;2017;
+DS;DS 9;2021;
+Fiat;500;2007;
+Fiat;500C;2009;
+Fiat;500e;2020;
+Fiat;500L;2012;2022
+Fiat;500X;2014;
+Fiat;600;2023;
+Fiat;Bravo;2007;2014
+Fiat;Croma;2005;2011
+Fiat;Doblo;2000;
+Fiat;Freemont;2011;2016
+Fiat;Grande Punto;2005;2012
+Fiat;Idea;2003;2012
+Fiat;Linea;2007;2015
+Fiat;Multipla;1998;2010
+Fiat;Panda;2003;
+Fiat;Punto;2012;2018
+Fiat;Qubo;2008;2019
+Fiat;Sedici;2006;2014
+Fiat;Stilo;2001;2008
+Fiat;Tipo;2016;
+Fiat;Grande Panda;2025;
+Ford;Ka;2008;2016
+Ford;Ka+;2016;2021
+Ford;Fiesta;2002;2023
+Ford;Focus;2004;2025
+Ford;C-Max;2003;2019
+Ford;Grand C-Max;2010;2019
+Ford;S-Max;2006;2023
+Ford;Galaxy;2006;2023
+Ford;Mondeo;2007;2022
+Ford;Kuga;2008;
+Ford;Puma;2019;
+Ford;EcoSport;2013;2022
+Ford;B-Max;2012;2017
+Ford;Fusion;2002;2012
+Ford;Tourneo Connect;2002;
+Ford;Tourneo Courier;2014;
+Ford;Tourneo Custom;2012;
+Ford;Explorer EV;2024;
+Ford;Capri;2024;
+Hyundai;i10;2008;
+Hyundai;i20;2008;
+Hyundai;i30;2007;
+Hyundai;i40;2011;2019
+Hyundai;ix20;2010;2019
+Hyundai;ix35;2010;2015
+Hyundai;Getz;2002;2011
+Hyundai;Matrix;2001;2010
+Hyundai;Bayon;2021;
+Hyundai;Kona;2017;
+Hyundai;Inster;2024;
+Hyundai;IONIQ;2016;2022
+Hyundai;IONIQ 5;2021;
+Hyundai;IONIQ 6;2022;
+Kia;Picanto;2004;
+Kia;Rio;2005;2023
+Kia;Ceed;2007;
+Kia;ProCeed;2008;
+Kia;XCeed;2019;
+Kia;Venga;2010;2019
+Kia;Stonic;2017;
+Kia;Carens;2006;2019
+Kia;Sportage;2005;
+Kia;Sorento;2002;
+Kia;Niro;2016;
+Kia;EV3;2024;
+Kia;EV6;2021;
+Kia;EV9;2023;
+Lada;Granta;2011;
+Lada;Vesta;2015;
+Lada;Niva Legend;2021;
+Lada;Niva Travel;2021;
+Lada;4x4;1977;2021
+Lada;Kalina;2004;2018
+Lada;Priora;2007;2018
+Lada;Largus;2012;
+Lada;XRAY;2015;2022
+Lancia;Ypsilon;2003;
+Lancia;Delta;2008;2014
+Lancia;Musa;2004;2012
+Lancia;Thema;2011;2014
+Lancia;Voyager;2011;2015
+Lancia;Phedra;2002;2010
+Mazda;2;2007;
+Mazda;3;2003;
+Mazda;5;2005;2015
+Mazda;6;2002;2024
+Mazda;CX-3;2015;2022
+Mazda;CX-30;2019;
+Mazda;CX-5;2012;
+Mazda;CX-60;2022;
+Mazda;CX-80;2024;
+Mazda;MX-5;2005;
+Mazda;MX-30;2020;
+Mercedes-Benz;A-Class;2004;
+Mercedes-Benz;B-Class;2005;
+Mercedes-Benz;Citan;2012;
+Mercedes-Benz;V-Class;2014;
+Mercedes-Benz;Vito;2003;
+MG;MG3;2013;
+MG;MG4;2022;
+MG;MG5;2020;
+MG;ZS;2017;
+MG;HS;2019;
+MG;Marvel R;2021;2023
+MG;Cyberster;2024;
+MG;S5;2025;
+Mini;Cooper;2006;
+Mini;Clubman;2007;2024
+Mini;Countryman;2010;
+Mini;Paceman;2012;2016
+Mini;Aceman;2024;
+Mitsubishi;Colt;2004;
+Mitsubishi;Space Star;2012;
+Mitsubishi;ASX;2010;
+Mitsubishi;Lancer;2007;2017
+Mitsubishi;Outlander;2006;
+Mitsubishi;Eclipse Cross;2018;
+Mitsubishi;L200;2005;
+Mitsubishi;Pajero;1999;2021
+Nissan;Micra;2003;
+Nissan;Note;2006;2017
+Nissan;Juke;2010;
+Nissan;Qashqai;2007;
+Nissan;Qashqai+2;2008;2013
+Nissan;X-Trail;2007;
+Nissan;Pulsar;2014;2018
+Nissan;Leaf;2011;
+Nissan;Navara;2005;
+Nissan;Ariya;2022;
+Nissan;Townstar;2022;
+Opel;Adam;2013;2019
+Opel;Agila;2000;2014
+Opel;Ampera;2012;2016
+Opel;Ampera-e;2017;2019
+Opel;Antara;2006;2015
+Opel;Astra;2004;
+Opel;Cascada;2013;2019
+Opel;Combo Life;2018;
+Opel;Corsa;2006;
+Opel;Crossland;2017;2024
+Opel;Frontera;2024;
+Opel;Grandland;2017;
+Opel;Insignia;2008;2022
+Opel;Karl;2015;2019
+Opel;Meriva;2003;2017
+Opel;Mokka;2012;
+Opel;Signum;2003;2008
+Opel;Tigra;2004;2009
+Opel;Vectra;2002;2008
+Opel;Zafira;2005;2019
+Opel;Zafira Life;2019;
+Peugeot;107;2005;2014
+Peugeot;108;2014;2021
+Peugeot;206;1998;2012
+Peugeot;206+;2009;2013
+Peugeot;207;2006;2014
+Peugeot;208;2012;
+Peugeot;301;2012;2022
+Peugeot;307;2001;2008
+Peugeot;308;2007;
+Peugeot;407;2004;2011
+Peugeot;408;2022;
+Peugeot;508;2011;
+Peugeot;607;1999;2010
+Peugeot;807;2002;2014
+Peugeot;1007;2005;2009
+Peugeot;2008;2013;
+Peugeot;3008;2009;
+Peugeot;4007;2007;2012
+Peugeot;4008;2012;2017
+Peugeot;5008;2009;
+Peugeot;iOn;2010;2020
+Peugeot;Partner Tepee;2008;2018
+Peugeot;Rifter;2018;
+Peugeot;RCZ;2010;2015
+Peugeot;Traveller;2016;
+Renault;Arkana;2021;
+Renault;Austral;2022;
+Renault;Captur;2013;
+Renault;Clio;2005;
+Renault;Espace;2002;
+Renault;Fluence;2010;2016
+Renault;Grand Scenic;2004;2022
+Renault;Kadjar;2015;2022
+Renault;Kangoo;2008;
+Renault;Koleos;2008;
+Renault;Laguna;2007;2015
+Renault;Latitude;2010;2015
+Renault;Megane;2002;
+Renault;Megane E-Tech;2022;
+Renault;Modus;2004;2012
+Renault;Rafale;2024;
+Renault;Renault 4 E-Tech;2025;
+Renault;Renault 5 E-Tech;2024;
+Renault;Scenic;2003;
+Renault;Symbioz;2024;
+Renault;Talisman;2016;2022
+Renault;Trafic;2001;
+Renault;Twingo;2007;
+Renault;Twizy;2012;2023
+Renault;Vel Satis;2002;2009
+Renault;Wind;2010;2013
+Renault;Zoe;2013;2024
+Saab;9-3;2003;2014
+Saab;9-5;2006;2012
+SEAT;Alhambra;2000;2022
+SEAT;Altea;2004;2015
+SEAT;Arona;2017;
+SEAT;Ateca;2016;
+SEAT;Cordoba;2002;2009
+SEAT;Exeo;2009;2013
+SEAT;Ibiza;2002;
+SEAT;Leon;2005;
+SEAT;Mii;2012;2021
+SEAT;Tarraco;2018;
+SEAT;Toledo;2005;2019
+Škoda;Citigo;2012;2020
+Škoda;Elroq;2025;
+Škoda;Enyaq;2021;
+Škoda;Fabia;2006;
+Škoda;Kamiq;2019;
+Škoda;Karoq;2017;
+Škoda;Kodiaq;2016;
+Škoda;Octavia;2004;
+Škoda;Rapid;2012;2019
+Škoda;Roomster;2006;2015
+Škoda;Scala;2019;
+Škoda;Superb;2008;
+Škoda;Yeti;2009;2017
+Smart;fortwo;2007;2024
+Smart;forfour;2014;2021
+Smart;#1;2023;
+Smart;#3;2024;
+Smart;#5;2025;
+SsangYong;Korando;2011;
+SsangYong;Rexton;2006;
+SsangYong;Tivoli;2015;
+SsangYong;Torres;2023;
+SsangYong;XLV;2016;2022
+Suzuki;Across;2020;
+Suzuki;Alto;2009;2014
+Suzuki;Baleno;2016;2019
+Suzuki;Celerio;2014;2020
+Suzuki;Grand Vitara;2005;2015
+Suzuki;Ignis;2016;
+Suzuki;Jimny;2006;
+Suzuki;Kizashi;2010;2015
+Suzuki;S-Cross;2013;
+Suzuki;Splash;2008;2014
+Suzuki;Swace;2020;
+Suzuki;Swift;2005;
+Suzuki;SX4;2006;2014
+Suzuki;Vitara;2015;
+Suzuki;e Vitara;2025;
+Toyota;Auris;2007;2019
+Toyota;Avensis;2003;2018
+Toyota;Aygo;2005;2022
+Toyota;Aygo X;2022;
+Toyota;bZ4X;2022;
+Toyota;C-HR;2017;
+Toyota;Corolla;2006;
+Toyota;Corolla Verso;2004;2009
+Toyota;GT86;2012;2021
+Toyota;GR86;2022;
+Toyota;GR Yaris;2020;
+Toyota;Hilux;2005;
+Toyota;iQ;2009;2015
+Toyota;Land Cruiser;2003;
+Toyota;Prius;2004;
+Toyota;Prius+;2012;2021
+Toyota;Proace City Verso;2020;
+Toyota;Proace Verso;2016;
+Toyota;RAV4;2006;
+Toyota;Urban Cruiser;2009;
+Toyota;Verso;2009;2018
+Toyota;Verso-S;2011;2015
+Toyota;Yaris;2005;
+Toyota;Yaris Cross;2021;
+Volkswagen;Amarok;2010;
+Volkswagen;Arteon;2017;2024
+Volkswagen;Beetle;2011;2019
+Volkswagen;Bora;1998;2005
+Volkswagen;Caddy;2004;
+Volkswagen;Caravelle;2003;
+Volkswagen;CC;2012;2017
+Volkswagen;Eos;2006;2015
+Volkswagen;Fox;2005;2011
+Volkswagen;Golf;2004;
+Volkswagen;Golf Plus;2005;2014
+Volkswagen;Golf Sportsvan;2014;2020
+Volkswagen;ID.3;2020;
+Volkswagen;ID.4;2021;
+Volkswagen;ID.5;2022;
+Volkswagen;ID.7;2023;
+Volkswagen;ID. Buzz;2022;
+Volkswagen;Jetta;2005;2018
+Volkswagen;Multivan;2003;
+Volkswagen;Passat;2005;
+Volkswagen;Phaeton;2002;2016
+Volkswagen;Polo;2005;
+Volkswagen;Scirocco;2008;2017
+Volkswagen;Sharan;2010;2022
+Volkswagen;T-Cross;2019;
+Volkswagen;T-Roc;2017;
+Volkswagen;Taigo;2021;
+Volkswagen;Tiguan;2007;
+Volkswagen;Tiguan Allspace;2017;2024
+Volkswagen;Touareg;2003;
+Volkswagen;Touran;2003;
+Volkswagen;up!;2012;2023
+Volvo;C30;2007;2013
+Volvo;S40;2004;2012
+Volvo;V40;2012;2019
+Volvo;V50;2004;2012
+Volvo;V60;2011;
+Volvo;V70;2007;2016
+Volvo;V90;2016;
+Volvo;XC40;2018;
+Volvo;EX30;2024;
+Volvo;EX90;2024;
