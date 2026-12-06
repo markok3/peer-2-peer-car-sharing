@@ -52,9 +52,9 @@ public class ListingServiceImpl implements IListingService {
     @Override
     public ListingResponse createDraft(UUID actor, CreateListingRequest request) {
         HostId hostId = mapper.toHostId(actor);
-        ensureActiveHost(hostId);
+        Host host = loadHost(hostId);
         ListingDetails details = mapper.toDetails(request);
-        Listing listing = Listing.draft(hostId, details.car(), details.features(), details.rentalTerms(),
+        Listing listing = Listing.draft(host, details.car(), details.features(), details.rentalTerms(),
                 details.location(), mapper.toMoney(request.dailyPrice()), details.photoUrls());
         return mapper.toResponse(listings.save(listing));
     }
@@ -78,8 +78,8 @@ public class ListingServiceImpl implements IListingService {
 
     @Override
     public ListingResponse publish(UUID actor, UUID listingId) {
-        ensureActiveHost(mapper.toHostId(actor));
-        return changeOwn(actor, listingId, Listing::publish);
+        Host host = loadHost(mapper.toHostId(actor));
+        return changeOwn(actor, listingId, listing -> listing.publish(host));
     }
 
     @Override
@@ -140,18 +140,19 @@ public class ListingServiceImpl implements IListingService {
         return matches.stream().filter(match -> !taken.contains(match.listing().getId().value())).toList();
     }
 
-    private void ensureActiveHost(HostId actor) {
-        boolean activeHost = hosts.findById(actor).map(Host::isActive).orElse(false);
-        if (!activeHost) {
-            throw new NotAHostException(actor);
-        }
-    }
 
     private ListingResponse changeOwn(UUID actor, UUID listingId, Consumer<Listing> change) {
         Listing listing = load(mapper.toListingId(listingId));
         listing.ensureOwnedBy(mapper.toHostId(actor));
         change.accept(listing);
         return mapper.toResponse(listings.save(listing));
+    }
+
+    /**
+     * A caller with no host record in Listing is not a host account.
+     */
+    private Host loadHost(HostId id) {
+        return hosts.findById(id).orElseThrow(() -> new NotAHostException(id));
     }
 
     private Listing load(ListingId id) {

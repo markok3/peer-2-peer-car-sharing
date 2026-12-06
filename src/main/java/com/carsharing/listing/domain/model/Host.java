@@ -1,5 +1,6 @@
 package com.carsharing.listing.domain.model;
 
+import com.carsharing.listing.domain.exception.NotAHostException;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.Guard;
 import jakarta.persistence.AttributeOverride;
@@ -42,6 +43,18 @@ public class Host extends BaseAggregateRoot {
         return new Host(id, true);
     }
 
+    /**
+     * Only an active host account may list cars.
+     */
+    public void ensureCanList() {
+        if (!active) {
+            throw new NotAHostException(id);
+        }
+    }
+
+    /**
+     * Idempotent: reactivating an active host changes nothing.
+     */
     public void reactivate() {
         this.active = true;
     }

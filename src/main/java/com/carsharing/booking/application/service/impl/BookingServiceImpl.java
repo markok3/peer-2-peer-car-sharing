@@ -7,6 +7,7 @@ import com.carsharing.booking.application.mapper.BookingDtoMapper;
 import com.carsharing.booking.application.service.IBookingService;
 import com.carsharing.booking.domain.exception.BookingNotFoundException;
 import com.carsharing.booking.domain.exception.CarNotBookableException;
+import com.carsharing.booking.domain.exception.RenterCannotBookException;
 import com.carsharing.booking.domain.model.Booking;
 import com.carsharing.booking.domain.model.BookingId;
 import com.carsharing.booking.domain.model.CarCalendar;
@@ -16,7 +17,6 @@ import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.booking.domain.repository.BookingRepository;
 import com.carsharing.booking.domain.repository.CarCalendarRepository;
 import com.carsharing.booking.domain.repository.RenterRepository;
-import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
 import java.time.Clock;
@@ -52,11 +52,8 @@ public class BookingServiceImpl implements IBookingService {
         RenterId renterId = mapper.toRenterId(actor);
         ListingId listingId = mapper.toListingId(request.listingId());
         DateRange period = mapper.toPeriod(request);
-        Renter renter = renters.findById(renterId).orElse(null);
-        if (renter == null || !renter.canRent(period)) {
-            throw new BusinessRuleViolationException(
-                    "Only renter accounts with a verified driver's license, valid for the whole rental, can book");
-        }
+        Renter renter = renters.findById(renterId).orElseThrow(() -> new RenterCannotBookException(renterId));
+        renter.ensureCanRent(period);
         CarCalendar calendar = calendars.findById(listingId)
                 .orElseThrow(() -> new CarNotBookableException(listingId));
 

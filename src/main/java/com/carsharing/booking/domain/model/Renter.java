@@ -1,5 +1,6 @@
 package com.carsharing.booking.domain.model;
 
+import com.carsharing.booking.domain.exception.RenterCannotBookException;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Guard;
@@ -63,6 +64,16 @@ public class Renter extends BaseAggregateRoot {
 
     public void deactivate() {
         this.active = false;
+    }
+
+    /**
+     * Throws when this renter may not book the period: the account must be active and the license verified and
+     * valid for the whole rental.
+     */
+    public void ensureCanRent(DateRange period) {
+        if (!canRent(period)) {
+            throw new RenterCannotBookException(id);
+        }
     }
 
     /**
