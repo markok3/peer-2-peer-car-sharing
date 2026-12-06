@@ -1,0 +1,7 @@
+Subject: Welcome to Car Sharing
+
+Hi {firstName},
+
+your renter account is ready. Before your first trip, add your driver's license to your account so our team can verify it: {appUrl}
+
+The Car Sharing team

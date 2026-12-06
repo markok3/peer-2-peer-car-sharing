@@ -48,6 +48,20 @@ app:
     audience: carsharing-api
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
+  # Notifications module: emails to renters and hosts. "log" only writes the emails to the log (no mail server
+  # needed); "smtp" uses spring.mail.* (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD), for example SendGrid's
+  # relay smtp.sendgrid.net:587 with user "apikey"; "sendgrid" uses SendGrid's HTTP API.
+  notifications:
+    app-url: ${APP_URL:http://localhost:3000}
+    email:
+      provider: ${NOTIFICATIONS_EMAIL_PROVIDER:log}    # log | smtp | sendgrid
+      from-address: ${NOTIFICATIONS_EMAIL_FROM:no-reply@carsharing.local}
+      from-name: ${NOTIFICATIONS_EMAIL_FROM_NAME:Car Sharing}
+      sendgrid-api-key: ${SENDGRID_API_KEY:}
+    # IPhoneVerification: only "log" exists so far (the code is written to the log).
+    phone-verification:
+      provider: ${PHONE_VERIFICATION_PROVIDER:log}
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

@@ -68,6 +68,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Notifications: email over SMTP (app.notifications.email.provider=smtp) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Spring Modulith: module structure and the event publication registry (outbox) -->
         <dependency>
             <groupId>org.springframework.modulith</groupId>

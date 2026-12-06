@@ -1,0 +1,7 @@
+Subject: Thanks for your trip
+
+Hi {firstName},
+
+your trip (booking {bookingId}) is complete. Thanks for driving with us, we hope to see you again: {appUrl}
+
+The Car Sharing team

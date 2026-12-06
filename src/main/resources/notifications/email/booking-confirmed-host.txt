@@ -1,0 +1,14 @@
+Subject: New booking: {startDate} to {endDate}
+
+Hi {firstName},
+
+one of your cars was booked.
+
+From: {startDate}
+Until: {endDate}
+Total: {totalPrice}
+Booking: {bookingId}
+
+See your bookings: {appUrl}
+
+The Car Sharing team
