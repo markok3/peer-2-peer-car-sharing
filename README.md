@@ -1,21 +1,26 @@
 # Peer-to-Peer Car Sharing
 
-Hosts list their cars, renters book them. A Spring Modulith modular monolith with three modules:
+Hosts list their cars, renters book them. A Spring Modulith modular monolith with four modules:
 
 | Module | What it does |
 |---|---|
-| **Accounts** | Two fully separate account types: **renter accounts** (register, submit and verify a driver's license, deactivate) and **host accounts** (register, deactivate). A renter never becomes a host; someone who wants both registers twice. |
+| **Renters** | Renter accounts: opened on the first login, driver's license submitted by the renter and verified by staff, suspended by staff or closed by the renter. |
+| **Hosts** | Host accounts. Hosts are independent contractors: they add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
 | **Listing** | Hosts create, edit, price, publish and delist cars. Renters search by location, dates and car type. |
 | **Booking** | Renters book and cancel; hosts complete bookings. Each car's calendar prevents overlapping bookings. |
+
+Renters and hosts are separate accounts with separate logins (separate Keycloak realms), like a delivery app's
+customer and courier apps. A renter never becomes a host; someone who wants both signs up twice.
 
 Project rules and conventions are in [CONVENTIONS.md](CONVENTIONS.md).
 
 ## Run it
 
-Requirements: Java 25 and Docker.
+Requirements: Java 25 and Docker. The login theme is built in the frontend repo
+(`../peer-2-peer-car-sharing-frontend/keycloak-theme`, see its README); docker-compose mounts the jar from there.
 
 ```bash
-# 1. Start PostgreSQL
+# 1. Start PostgreSQL and Keycloak (Keycloak imports the renters, hosts and staff realms on its first start)
 docker compose -f docker-compose/docker-compose.yml up -d
 
 # 2. Start the application (Flyway creates the schemas and tables on startup)
@@ -23,10 +28,16 @@ docker compose -f docker-compose/docker-compose.yml up -d
 ```
 
 - API: http://localhost:8080/api/v1
-- Swagger UI: http://localhost:8080/swagger-ui.html
+- Swagger UI: http://localhost:8080/swagger-ui.html (click "Authorize" and paste an access token)
 - Health: http://localhost:8080/actuator/health
+- Keycloak admin console: http://localhost:8180 (admin / admin)
 
-In IntelliJ, you can also run `CarSharingApplication` directly once the database is up.
+In IntelliJ, you can also run `CarSharingApplication` directly once the containers are up.
+
+Realm files are imported only when the realm does not exist yet. After changing them, start Keycloak with a fresh
+database: `docker compose -f docker-compose/docker-compose.yml down -v` (this also wipes the app database).
+If your PostgreSQL volume was created before Keycloak was added, the same command makes the init script create the
+`keycloak` database.
 
 ## One model: aggregates are the JPA entities
 
@@ -36,15 +47,24 @@ classes and no domain↔entity mappers. Aggregates keep private fields, no sette
 and value objects are `@Embeddable` records. Repositories are Spring Data interfaces in each module's
 `domain.repository`, and saving an aggregate publishes its domain events.
 
-## Demo data
+## Demo data and demo users
 
-With the app running, seed a host with three published cars (each with photos) and a verified renter:
+Each realm comes with a demo user:
+
+| Realm | User | Password | Role |
+|---|---|---|---|
+| renters | bo.renter@example.com | renter | RENTER |
+| hosts | ana.host@example.com | host | HOST |
+| staff | admin@example.com | admin | STAFF |
+
+With the app running, this links both accounts, activates the host with three published cars (each with photos)
+and has staff verify the renter's license:
 
 ```bash
 ./scripts/seed-demo.sh
 ```
 
-It prints the IDs to use in the `X-Account-Id` header. You can run it more than once.
+You can run it more than once.
 
 ## Photos
 
@@ -55,27 +75,49 @@ placeholder images from `picsum.photos`, for example `https://picsum.photos/seed
 
 ## Who is calling?
 
-There is no login yet. The acting account (renter or host) is sent in the `X-Account-Id` header. It is used for permission checks
-(only the owner edits a listing, only the renter or host sees a booking) and is recorded as the author of every change.
+Every request carries a Keycloak access token (`Authorization: Bearer ...`). The API trusts exactly three issuers,
+the `renters`, `hosts` and `staff` realms, and checks signature, expiry and audience (`carsharing-api`).
+
+- **Role:** the realm role in the token, `RENTER`, `HOST` or `STAFF`, counted only when it matches the realm that
+  issued the token. Endpoint rules are in `SecurityConfig` (renter endpoints need RENTER, host and listing writes
+  need HOST, `/admin/**` needs STAFF, search is public).
+- **Identity:** the token's `sub` is the account id (`RenterId`/`HostId`). The first login opens the account with
+  `PUT /renters/me` or `PUT /hosts/me`; the web app does this for you.
+- **Business rules** (verified license, active host, owner of the listing, no overlapping bookings) are checked by
+  the aggregates, not by the security layer.
+- Every change records who made it as `renter:<sub>`, `host:<sub>` or `staff:<sub>`.
+
+The web app logs in with the authorization code flow. For curl, the realms have a public client
+`carsharing-dev-cli` that accepts the password grant (local development only).
 
 ## Try the whole flow
 
 ```bash
 API=http://localhost:8080/api/v1
+token() { curl -s -d grant_type=password -d client_id=carsharing-dev-cli -d "username=$2" -d "password=$3" \
+  "http://localhost:8180/realms/$1/protocol/openid-connect/token" | jq -r .access_token; }
+HOST_TOKEN=$(token hosts ana.host@example.com host)
+RENTER_TOKEN=$(token renters bo.renter@example.com renter)
+STAFF_TOKEN=$(token staff admin@example.com admin)
 
-# Register a host account and a renter account
-HOST=$(curl -s -X POST $API/hosts -H 'Content-Type: application/json' \
-  -d '{"firstName":"Ana","lastName":"Host","email":"ana@example.com"}' | jq -r .id)
-RENTER=$(curl -s -X POST $API/renters -H 'Content-Type: application/json' \
-  -d '{"firstName":"Bo","lastName":"Renter","email":"bo@example.com"}' | jq -r .id)
+# First login opens the accounts
+curl -s -X PUT $API/hosts/me -H "Authorization: Bearer $HOST_TOKEN"
+RENTER=$(curl -s -X PUT $API/renters/me -H "Authorization: Bearer $RENTER_TOKEN" | jq -r .id)
 
-# The renter submits a driver's license, which is then verified
-curl -s -X PUT $API/renters/$RENTER/driver-license -H "X-Account-Id: $RENTER" -H 'Content-Type: application/json' \
+# Ana onboards as a host: payout account, host agreement, activation
+curl -s -X PUT $API/hosts/me/payout-account -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}'
+curl -s -X POST $API/hosts/me/agreement-acceptance -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"version":"2026-12"}'
+curl -s -X POST $API/hosts/me/activation -H "Authorization: Bearer $HOST_TOKEN"
+
+# Bo submits a driver's license; staff verifies it
+curl -s -X PUT $API/renters/me/driver-license -H "Authorization: Bearer $RENTER_TOKEN" -H 'Content-Type: application/json' \
   -d '{"number":"DL-123456","issuedOn":"2015-01-01","expiresOn":"2031-01-01"}'
-curl -s -X POST $API/renters/$RENTER/driver-license/verification
+curl -s -X POST $API/admin/renters/$RENTER/driver-license/verification -H "Authorization: Bearer $STAFF_TOKEN"
 
 # Ana lists a car (DRAFT) and publishes it (ACTIVE)
-LISTING=$(curl -s -X POST $API/listings -H "X-Account-Id: $HOST" -H 'Content-Type: application/json' -d '{
+LISTING=$(curl -s -X POST $API/listings -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' -d '{
   "car": {"make":"Toyota","model":"RAV4","year":2022,"plate":"SK-1234-AB","bodyType":"SUV",
           "transmission":"AUTOMATIC","fuelType":"HYBRID","seats":5,"doors":5},
   "features": ["GPS","BLUETOOTH"],
@@ -84,55 +126,62 @@ LISTING=$(curl -s -X POST $API/listings -H "X-Account-Id: $HOST" -H 'Content-Typ
   "dailyPrice": {"amount":45,"currency":"EUR"},
   "photoUrls": ["https://picsum.photos/seed/rav4-front/1200/800",
                 "https://picsum.photos/seed/rav4-interior/1200/800"]}' | jq -r .id)
-curl -s -X POST $API/listings/$LISTING/publication -H "X-Account-Id: $HOST"
+curl -s -X POST $API/listings/$LISTING/publication -H "Authorization: Bearer $HOST_TOKEN"
 
-# Bo searches nearby for automatic cars free on those dates, then books
+# Bo searches nearby for automatic cars free on those dates (no token needed), then books
 curl -s "$API/listings/search?latitude=42.0&longitude=21.43&radiusKm=5&startDate=2027-01-10&endDate=2027-01-13&transmission=AUTOMATIC"
-BOOKING=$(curl -s -X POST $API/bookings -H "X-Account-Id: $RENTER" -H 'Content-Type: application/json' \
+BOOKING=$(curl -s -X POST $API/bookings -H "Authorization: Bearer $RENTER_TOKEN" -H 'Content-Type: application/json' \
   -d '{"listingId":"'$LISTING'","startDate":"2027-01-10","endDate":"2027-01-13"}' | jq -r .id)
 
 # Bo cancels (allowed before the start date)
-curl -s -X POST $API/bookings/$BOOKING/cancellation -H "X-Account-Id: $RENTER"
+curl -s -X POST $API/bookings/$BOOKING/cancellation -H "Authorization: Bearer $RENTER_TOKEN"
 ```
 
-Modules react to each other's events asynchronously, so give it a moment between registering a host and listing,
-and between publishing a listing and booking it.
+Access tokens live 5 minutes; get a new one with `token` when calls start returning 401. Modules react to each
+other's events asynchronously, so give it a moment between activating a host and listing, and between publishing a
+listing and booking it.
 
 ## Endpoints
 
-| Method and path | What it does |
-|---|---|
-| `POST /renters` | Register a renter account |
-| `GET /renters/{id}` | Get a renter account |
-| `PUT /renters/{id}/name` | Rename (self) |
-| `PUT /renters/{id}/driver-license` | Submit a driver's license (self) |
-| `POST /renters/{id}/driver-license/verification` | Verify the license (back office, no roles yet) |
-| `POST /renters/{id}/deactivation` | Deactivate (self); the renter can no longer book |
-| `POST /hosts` | Register a host account |
-| `GET /hosts/{id}` | Get a host account |
-| `PUT /hosts/{id}/name` | Rename (self) |
-| `POST /hosts/{id}/deactivation` | Deactivate (self); the host's cars are delisted |
-| `POST /listings` | Create a draft listing (host accounts only) |
-| `GET /listings/{id}` | Get a listing |
-| `GET /listings/mine` | The acting host's listings |
-| `GET /listings/search` | Active listings near a point, optionally free for `startDate`–`endDate`, filterable by `bodyType`, `transmission`, `fuelType`, `minSeats`, `maxDailyPrice` |
-| `PUT /listings/{id}` | Revise car details, features, terms, location and photo links (owner) |
-| `PUT /listings/{id}/daily-price` | Change the daily price (owner) |
-| `POST /listings/{id}/publication` | Publish or relist (owner) |
-| `POST /listings/{id}/delisting` | Delist (owner) |
-| `POST /bookings` | Book a car (renter accounts with a verified license only) |
-| `GET /bookings/{id}` | Get a booking (renter or host) |
-| `GET /bookings/mine?role=RENTER\|HOST` | The acting account's bookings |
-| `POST /bookings/{id}/cancellation` | Cancel before the start date (renter or host) |
-| `POST /bookings/{id}/completion` | Complete on or after the end date (host) |
+| Method and path | Role | What it does |
+|---|---|---|
+| `PUT /renters/me` | RENTER | Open or update (name, email from the token) the caller's renter account |
+| `GET /renters/me` | RENTER | The caller's renter account |
+| `PUT /renters/me/driver-license` | RENTER | Submit a driver's license |
+| `POST /renters/me/closure` | RENTER | Close the account; the renter can no longer book |
+| `PUT /hosts/me` | HOST | Open or update the caller's host account (starts ONBOARDING) |
+| `GET /hosts/me` | HOST | The caller's host account, with the agreement version to accept |
+| `PUT /hosts/me/payout-account` | HOST | Set the payout account (IBAN, account holder) |
+| `POST /hosts/me/agreement-acceptance` | HOST | Accept the current host agreement |
+| `POST /hosts/me/activation` | HOST | Activate (needs payout account and current agreement); the host can then list |
+| `POST /hosts/me/closure` | HOST | Close the account; the host's cars are delisted |
+| `GET /admin/renters/{id}` | STAFF | Get a renter account |
+| `POST /admin/renters/{id}/driver-license/verification` | STAFF | Verify the renter's license |
+| `POST /admin/renters/{id}/suspension` | STAFF | Suspend a renter |
+| `GET /admin/hosts/{id}` | STAFF | Get a host account |
+| `POST /admin/hosts/{id}/suspension` | STAFF | Suspend a host; their cars are delisted |
+| `POST /listings` | HOST | Create a draft listing (active hosts only) |
+| `GET /listings/{id}` | public | Get a listing |
+| `GET /listings/mine` | HOST | The caller's listings |
+| `GET /listings/search` | public | Active listings near a point, optionally free for `startDate`–`endDate`, filterable by `bodyType`, `transmission`, `fuelType`, `minSeats`, `maxDailyPrice` |
+| `PUT /listings/{id}` | HOST | Revise car details, features, terms, location and photo links (owner) |
+| `PUT /listings/{id}/daily-price` | HOST | Change the daily price (owner) |
+| `POST /listings/{id}/publication` | HOST | Publish or relist (owner) |
+| `POST /listings/{id}/delisting` | HOST | Delist (owner) |
+| `POST /bookings` | RENTER | Book a car (verified license only) |
+| `GET /bookings/{id}` | RENTER, HOST | Get a booking (its renter or host) |
+| `GET /bookings/mine?role=RENTER\|HOST` | RENTER, HOST | The caller's bookings |
+| `POST /bookings/{id}/cancellation` | RENTER, HOST | Cancel before the start date (renter or host) |
+| `POST /bookings/{id}/completion` | HOST | Complete on or after the end date (host) |
 
 `endDate` is the return day, so a booking from the 10th to the 13th is 3 days, and the next renter can pick the car up on the 13th.
 
 ## Data, history and deletes
 
-- One database, one schema per module: `accounts`, `listing`, `booking`.
-- Nothing is ever hard-deleted: cars are delisted, bookings cancelled, accounts deactivated.
-- Every row records who created and last changed it, and when.
+- One database, one schema per module: `renters`, `hosts`, `listing`, `booking`. Keycloak has its own database
+  (`keycloak`) in the same PostgreSQL container.
+- Nothing is ever hard-deleted: cars are delisted, bookings cancelled, accounts suspended or closed.
+- Every row records who created and last changed it (`renter:<sub>`, `host:<sub>`, `staff:<sub>` or `SYSTEM`), and when.
 - Every change to every row is kept in the `audit` schema (Hibernate Envers). For example, the full history of a booking:
 
 ```sql

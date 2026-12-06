@@ -8,7 +8,7 @@
    "type": "text",
    "x": 40,
    "y": 20,
-   "width": 1138.4999999999998,
+   "width": 890.0999999999999,
    "height": 45.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
@@ -29,8 +29,8 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "Where each check lives after Keycloak (separate logins)",
-   "originalText": "Where each check lives after Keycloak (separate logins)",
+   "text": "Roles and where each check lives (as built)",
+   "originalText": "Roles and where each check lives (as built)",
    "fontSize": 36,
    "fontFamily": 1,
    "textAlign": "left",
@@ -45,7 +45,7 @@
    "type": "text",
    "x": 40,
    "y": 70,
-   "width": 1190.25,
+   "width": 1573.1999999999998,
    "height": 22.5,
    "angle": 0,
    "strokeColor": "#495057",
@@ -66,8 +66,8 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "Outer layers answer 'who are you, and which kind of account?'. The aggregate answers 'does the business allow it?'.",
-   "originalText": "Outer layers answer 'who are you, and which kind of account?'. The aggregate answers 'does the business allow it?'.",
+   "text": "One security setup in the shared kernel, reused by every module. Roles answer 'which kind of account?'; aggregates answer 'does the business allow it?'.",
+   "originalText": "One security setup in the shared kernel, reused by every module. Roles answer 'which kind of account?'; aggregates answer 'does the business allow it?'.",
    "fontSize": 18,
    "fontFamily": 1,
    "textAlign": "left",
@@ -78,54 +78,12 @@
    "baseline": 18
   },
   {
-   "id": "re3",
-   "type": "rectangle",
-   "x": 40,
-   "y": 130,
-   "width": 740,
-   "height": 190,
-   "angle": 0,
-   "strokeColor": "#1e1e1e",
-   "backgroundColor": "#e9ecef",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": {
-    "type": 3
-   },
-   "seed": 613376105,
-   "version": 1,
-   "versionNonce": 534482374,
-   "isDeleted": false,
-   "boundElements": [
-    {
-     "type": "text",
-     "id": "te4"
-    },
-    {
-     "type": "arrow",
-     "id": "ar7"
-    },
-    {
-     "type": "arrow",
-     "id": "ar13"
-    }
-   ],
-   "updated": 1765000000000,
-   "link": null,
-   "locked": false
-  },
-  {
-   "id": "te4",
+   "id": "te3",
    "type": "text",
-   "x": 140.90000000000003,
-   "y": 168.75,
-   "width": 538.1999999999999,
-   "height": 112.5,
+   "x": 40,
+   "y": 120,
+   "width": 1299.5,
+   "height": 25.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -137,32 +95,107 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 1204121906,
+   "seed": 613376105,
    "version": 1,
-   "versionNonce": 1754589357,
+   "versionNonce": 534482374,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "KEYCLOAK   (Docker, realms renters | hosts | staff)\nWho are you, and in which user base?\nsign up, log in, passwords, email verification, MFA,\nbrute-force protection, sessions, logout\nissues signed JWTs; iss names the realm",
-   "originalText": "KEYCLOAK   (Docker, realms renters | hosts | staff)\nWho are you, and in which user base?\nsign up, log in, passwords, email verification, MFA,\nbrute-force protection, sessions, logout\nissues signed JWTs; iss names the realm",
+   "text": "ROLES   realm (who issued the token)  ->  realm role in the token  ->  Spring authority  ->  endpoints it reaches",
+   "originalText": "ROLES   realm (who issued the token)  ->  realm role in the token  ->  Spring authority  ->  endpoints it reaches",
+   "fontSize": 20,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 20
+  },
+  {
+   "id": "re4",
+   "type": "rectangle",
+   "x": 40,
+   "y": 160,
+   "width": 440,
+   "height": 80,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffc9e9",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1204121906,
+   "version": 1,
+   "versionNonce": 1754589357,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te5"
+    },
+    {
+     "type": "arrow",
+     "id": "ar12"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te5",
+   "type": "text",
+   "x": 192.72500000000002,
+   "y": 177.5,
+   "width": 134.54999999999998,
+   "height": 45.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 513866283,
+   "version": 1,
+   "versionNonce": 371557753,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "realm renters\nself sign-up",
+   "originalText": "realm renters\nself sign-up",
    "fontSize": 18,
    "fontFamily": 1,
    "textAlign": "center",
    "verticalAlign": "middle",
-   "containerId": "re3",
+   "containerId": "re4",
    "lineHeight": 1.25,
    "autoResize": true,
-   "baseline": 108
+   "baseline": 40
   },
   {
-   "id": "re5",
+   "id": "re6",
    "type": "rectangle",
-   "x": 860,
-   "y": 135,
-   "width": 580,
-   "height": 180,
+   "x": 40,
+   "y": 290,
+   "width": 440,
+   "height": 70,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "#ffffff",
@@ -176,18 +209,22 @@
    "roundness": {
     "type": 3
    },
-   "seed": 513866283,
+   "seed": 308261123,
    "version": 1,
-   "versionNonce": 371557753,
+   "versionNonce": 1145084573,
    "isDeleted": false,
    "boundElements": [
     {
      "type": "text",
-     "id": "te6"
+     "id": "te7"
     },
     {
      "type": "arrow",
-     "id": "ar7"
+     "id": "ar12"
+    },
+    {
+     "type": "arrow",
+     "id": "ar13"
     }
    ],
    "updated": 1765000000000,
@@ -195,55 +232,18 @@
    "locked": false
   },
   {
-   "id": "te6",
+   "id": "te7",
    "type": "text",
-   "x": 874,
-   "y": 165.0,
-   "width": 432.4,
-   "height": 120.0,
+   "x": 115.10000000000002,
+   "y": 302.5,
+   "width": 289.79999999999995,
+   "height": 45.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": null,
-   "seed": 308261123,
-   "version": 1,
-   "versionNonce": 1145084573,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765000000000,
-   "link": null,
-   "locked": false,
-   "text": "- duplicate email rejected inside one realm\n  (replaces EmailAlreadyRegisteredException)\n- the same email may exist in renters AND hosts\n- hosts realm can require MFA and the\n  contractor agreement as a required action\n- suspended account = Keycloak user disabled",
-   "originalText": "- duplicate email rejected inside one realm\n  (replaces EmailAlreadyRegisteredException)\n- the same email may exist in renters AND hosts\n- hosts realm can require MFA and the\n  contractor agreement as a required action\n- suspended account = Keycloak user disabled",
-   "fontSize": 16,
-   "fontFamily": 1,
-   "textAlign": "left",
-   "verticalAlign": "middle",
-   "containerId": "re5",
-   "lineHeight": 1.25,
-   "autoResize": true,
-   "baseline": 116
-  },
-  {
-   "id": "ar7",
-   "type": "arrow",
-   "x": 780,
-   "y": 225.0,
-   "width": 80,
-   "height": 0.0,
-   "angle": 0,
-   "strokeColor": "#868e96",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "dashed",
    "roughness": 1,
    "opacity": 100,
    "groupIds": [],
@@ -257,38 +257,24 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "points": [
-    [
-     0,
-     0.0
-    ],
-    [
-     80,
-     0.0
-    ]
-   ],
-   "lastCommittedPoint": null,
-   "startArrowhead": null,
-   "endArrowhead": "arrow",
-   "elbowed": false,
-   "startBinding": {
-    "elementId": "re3",
-    "focus": 0,
-    "gap": 6
-   },
-   "endBinding": {
-    "elementId": "re5",
-    "focus": 0,
-    "gap": 6
-   }
+   "text": "RENTER\n(default role of every user)",
+   "originalText": "RENTER\n(default role of every user)",
+   "fontSize": 18,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re6",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 40
   },
   {
    "id": "re8",
    "type": "rectangle",
    "x": 40,
-   "y": 390,
-   "width": 740,
-   "height": 190,
+   "y": 410,
+   "width": 440,
+   "height": 50,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "#ffd8a8",
@@ -313,15 +299,11 @@
     },
     {
      "type": "arrow",
-     "id": "ar12"
-    },
-    {
-     "type": "arrow",
      "id": "ar13"
     },
     {
      "type": "arrow",
-     "id": "ar20"
+     "id": "ar15"
     }
    ],
    "updated": 1765000000000,
@@ -331,10 +313,10 @@
   {
    "id": "te9",
    "type": "text",
-   "x": 115.02500000000003,
-   "y": 428.75,
-   "width": 589.9499999999999,
-   "height": 112.5,
+   "x": 203.075,
+   "y": 423.75,
+   "width": 113.85,
+   "height": 22.5,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -354,8 +336,8 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "SPRING SECURITY   (OAuth2 resource server, in shared)\nIs the token valid? Which kind of account is calling?\ntrusts 3 issuers (JwtIssuerAuthenticationManagerResolver)\nrole comes from the realm: RENTER, HOST, ADMIN\nactor = token sub, injected as @CurrentAccount UUID",
-   "originalText": "SPRING SECURITY   (OAuth2 resource server, in shared)\nIs the token valid? Which kind of account is calling?\ntrusts 3 issuers (JwtIssuerAuthenticationManagerResolver)\nrole comes from the realm: RENTER, HOST, ADMIN\nactor = token sub, injected as @CurrentAccount UUID",
+   "text": "ROLE_RENTER",
+   "originalText": "ROLE_RENTER",
    "fontSize": 18,
    "fontFamily": 1,
    "textAlign": "center",
@@ -363,15 +345,15 @@
    "containerId": "re8",
    "lineHeight": 1.25,
    "autoResize": true,
-   "baseline": 108
+   "baseline": 18
   },
   {
    "id": "re10",
    "type": "rectangle",
-   "x": 860,
-   "y": 395,
-   "width": 580,
-   "height": 180,
+   "x": 40,
+   "y": 510,
+   "width": 440,
+   "height": 100,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "#ffffff",
@@ -396,7 +378,7 @@
     },
     {
      "type": "arrow",
-     "id": "ar12"
+     "id": "ar15"
     }
    ],
    "updated": 1765000000000,
@@ -406,10 +388,10 @@
   {
    "id": "te11",
    "type": "text",
-   "x": 874,
-   "y": 425.0,
-   "width": 441.59999999999997,
-   "height": 120.0,
+   "x": 145.0,
+   "y": 530.0,
+   "width": 229.99999999999997,
+   "height": 60.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -429,30 +411,30 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "- GET /api/v1/listings/** and Swagger: public\n- /renters/me/**, POST /bookings -> RENTER\n- /hosts/me/**, listing writes -> HOST\n- /api/v1/admin/** -> ADMIN (staff realm)\n- '/renters/{id}' + 'is it me?' -> '/renters/me'\n- 401 = no or bad token, 403 = wrong kind",
-   "originalText": "- GET /api/v1/listings/** and Swagger: public\n- /renters/me/**, POST /bookings -> RENTER\n- /hosts/me/**, listing writes -> HOST\n- /api/v1/admin/** -> ADMIN (staff realm)\n- '/renters/{id}' + 'is it me?' -> '/renters/me'\n- 401 = no or bad token, 403 = wrong kind",
+   "text": "/api/v1/renters/me/**\nPOST /api/v1/bookings\n/api/v1/bookings/** (own)",
+   "originalText": "/api/v1/renters/me/**\nPOST /api/v1/bookings\n/api/v1/bookings/** (own)",
    "fontSize": 16,
    "fontFamily": 1,
-   "textAlign": "left",
+   "textAlign": "center",
    "verticalAlign": "middle",
    "containerId": "re10",
    "lineHeight": 1.25,
    "autoResize": true,
-   "baseline": 116
+   "baseline": 56
   },
   {
    "id": "ar12",
    "type": "arrow",
-   "x": 780,
-   "y": 485.0,
-   "width": 80,
-   "height": 0.0,
+   "x": 260.0,
+   "y": 240,
+   "width": 0.0,
+   "height": 50,
    "angle": 0,
-   "strokeColor": "#868e96",
+   "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
-   "strokeStyle": "dashed",
+   "strokeStyle": "solid",
    "roughness": 1,
    "opacity": 100,
    "groupIds": [],
@@ -468,12 +450,12 @@
    "locked": false,
    "points": [
     [
-     0,
-     0.0
+     0.0,
+     0
     ],
     [
-     80,
-     0.0
+     0.0,
+     50
     ]
    ],
    "lastCommittedPoint": null,
@@ -481,12 +463,12 @@
    "endArrowhead": "arrow",
    "elbowed": false,
    "startBinding": {
-    "elementId": "re8",
+    "elementId": "re4",
     "focus": 0,
     "gap": 6
    },
    "endBinding": {
-    "elementId": "re10",
+    "elementId": "re6",
     "focus": 0,
     "gap": 6
    }
@@ -494,10 +476,10 @@
   {
    "id": "ar13",
    "type": "arrow",
-   "x": 410.0,
-   "y": 320,
+   "x": 260.0,
+   "y": 360,
    "width": 0.0,
-   "height": 70,
+   "height": 50,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -529,7 +511,7 @@
     ],
     [
      0.0,
-     70
+     50
     ]
    ],
    "lastCommittedPoint": null,
@@ -537,7 +519,7 @@
    "endArrowhead": "arrow",
    "elbowed": false,
    "startBinding": {
-    "elementId": "re3",
+    "elementId": "re6",
     "focus": 0,
     "gap": 6
    },
@@ -550,9 +532,9 @@
   {
    "id": "te14",
    "type": "text",
-   "x": 354.8,
-   "y": 345.0,
-   "width": 110.39999999999999,
+   "x": 126.60000000000002,
+   "y": 375.0,
+   "width": 266.79999999999995,
    "height": 20.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
@@ -573,8 +555,8 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "Bearer token",
-   "originalText": "Bearer token",
+   "text": "only if it matches the issuer",
+   "originalText": "only if it matches the issuer",
    "fontSize": 16,
    "fontFamily": 1,
    "textAlign": "center",
@@ -585,12 +567,63 @@
    "baseline": 16
   },
   {
-   "id": "re15",
+   "id": "ar15",
+   "type": "arrow",
+   "x": 260.0,
+   "y": 460,
+   "width": 0.0,
+   "height": 50,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 673336207,
+   "version": 1,
+   "versionNonce": 1490571449,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     50
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re8",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re10",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "re16",
    "type": "rectangle",
-   "x": 40,
-   "y": 650,
-   "width": 740,
-   "height": 190,
+   "x": 520,
+   "y": 160,
+   "width": 440,
+   "height": 80,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "#a5d8ff",
@@ -604,26 +637,18 @@
    "roundness": {
     "type": 3
    },
-   "seed": 673336207,
+   "seed": 194051178,
    "version": 1,
-   "versionNonce": 1490571449,
+   "versionNonce": 1996818151,
    "isDeleted": false,
    "boundElements": [
     {
      "type": "text",
-     "id": "te16"
+     "id": "te17"
     },
     {
      "type": "arrow",
-     "id": "ar19"
-    },
-    {
-     "type": "arrow",
-     "id": "ar20"
-    },
-    {
-     "type": "arrow",
-     "id": "ar27"
+     "id": "ar24"
     }
    ],
    "updated": 1765000000000,
@@ -631,12 +656,12 @@
    "locked": false
   },
   {
-   "id": "te16",
+   "id": "te17",
    "type": "text",
-   "x": 130.55,
-   "y": 700.0,
-   "width": 558.9,
-   "height": 90.0,
+   "x": 677.9,
+   "y": 177.5,
+   "width": 124.19999999999999,
+   "height": 45.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -648,32 +673,32 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 194051178,
+   "seed": 1551352306,
    "version": 1,
-   "versionNonce": 1996818151,
+   "versionNonce": 1679459680,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "APPLICATION SERVICE   (thin)\nload the aggregate -> call one business method -> save\ngets the actor as a plain UUID, never reads tokens\nonly checks that need a repository",
-   "originalText": "APPLICATION SERVICE   (thin)\nload the aggregate -> call one business method -> save\ngets the actor as a plain UUID, never reads tokens\nonly checks that need a repository",
+   "text": "realm hosts\nself sign-up",
+   "originalText": "realm hosts\nself sign-up",
    "fontSize": 18,
    "fontFamily": 1,
    "textAlign": "center",
    "verticalAlign": "middle",
-   "containerId": "re15",
+   "containerId": "re16",
    "lineHeight": 1.25,
    "autoResize": true,
-   "baseline": 86
+   "baseline": 40
   },
   {
-   "id": "re17",
+   "id": "re18",
    "type": "rectangle",
-   "x": 860,
-   "y": 655,
-   "width": 580,
-   "height": 180,
+   "x": 520,
+   "y": 290,
+   "width": 440,
+   "height": 70,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "#ffffff",
@@ -687,18 +712,22 @@
    "roundness": {
     "type": 3
    },
-   "seed": 1551352306,
+   "seed": 529975213,
    "version": 1,
-   "versionNonce": 1679459680,
+   "versionNonce": 1763828573,
    "isDeleted": false,
    "boundElements": [
     {
      "type": "text",
-     "id": "te18"
+     "id": "te19"
     },
     {
      "type": "arrow",
-     "id": "ar19"
+     "id": "ar24"
+    },
+    {
+     "type": "arrow",
+     "id": "ar25"
     }
    ],
    "updated": 1765000000000,
@@ -706,55 +735,18 @@
    "locked": false
   },
   {
-   "id": "te18",
+   "id": "te19",
    "type": "text",
-   "x": 874,
-   "y": 715.0,
-   "width": 386.4,
-   "height": 60.0,
+   "x": 595.1,
+   "y": 302.5,
+   "width": 289.79999999999995,
+   "height": 45.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
-   "roughness": 1,
-   "opacity": 100,
-   "groupIds": [],
-   "frameId": null,
-   "roundness": null,
-   "seed": 529975213,
-   "version": 1,
-   "versionNonce": 1763828573,
-   "isDeleted": false,
-   "boundElements": [],
-   "updated": 1765000000000,
-   "link": null,
-   "locked": false,
-   "text": "- BookingServiceImpl.book(actor, request)\n- no if/throw about who the caller is\n- changeOwn(actor, id) helpers are deleted",
-   "originalText": "- BookingServiceImpl.book(actor, request)\n- no if/throw about who the caller is\n- changeOwn(actor, id) helpers are deleted",
-   "fontSize": 16,
-   "fontFamily": 1,
-   "textAlign": "left",
-   "verticalAlign": "middle",
-   "containerId": "re17",
-   "lineHeight": 1.25,
-   "autoResize": true,
-   "baseline": 56
-  },
-  {
-   "id": "ar19",
-   "type": "arrow",
-   "x": 780,
-   "y": 745.0,
-   "width": 80,
-   "height": 0.0,
-   "angle": 0,
-   "strokeColor": "#868e96",
-   "backgroundColor": "transparent",
-   "fillStyle": "solid",
-   "strokeWidth": 2,
-   "strokeStyle": "dashed",
    "roughness": 1,
    "opacity": 100,
    "groupIds": [],
@@ -768,41 +760,27 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "points": [
-    [
-     0,
-     0.0
-    ],
-    [
-     80,
-     0.0
-    ]
-   ],
-   "lastCommittedPoint": null,
-   "startArrowhead": null,
-   "endArrowhead": "arrow",
-   "elbowed": false,
-   "startBinding": {
-    "elementId": "re15",
-    "focus": 0,
-    "gap": 6
-   },
-   "endBinding": {
-    "elementId": "re17",
-    "focus": 0,
-    "gap": 6
-   }
+   "text": "HOST\n(default role of every user)",
+   "originalText": "HOST\n(default role of every user)",
+   "fontSize": 18,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re18",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 40
   },
   {
-   "id": "ar20",
-   "type": "arrow",
-   "x": 410.0,
-   "y": 580,
-   "width": 0.0,
-   "height": 70,
+   "id": "re20",
+   "type": "rectangle",
+   "x": 520,
+   "y": 410,
+   "width": 440,
+   "height": 50,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "transparent",
+   "backgroundColor": "#ffd8a8",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -810,7 +788,9 @@
    "opacity": 100,
    "groupIds": [],
    "frameId": null,
-   "roundness": null,
+   "roundness": {
+    "type": 3
+   },
    "seed": 1884703016,
    "version": 1,
    "versionNonce": 542872627,
@@ -819,43 +799,27 @@
     {
      "type": "text",
      "id": "te21"
+    },
+    {
+     "type": "arrow",
+     "id": "ar25"
+    },
+    {
+     "type": "arrow",
+     "id": "ar27"
     }
    ],
    "updated": 1765000000000,
    "link": null,
-   "locked": false,
-   "points": [
-    [
-     0.0,
-     0
-    ],
-    [
-     0.0,
-     70
-    ]
-   ],
-   "lastCommittedPoint": null,
-   "startArrowhead": null,
-   "endArrowhead": "arrow",
-   "elbowed": false,
-   "startBinding": {
-    "elementId": "re8",
-    "focus": 0,
-    "gap": 6
-   },
-   "endBinding": {
-    "elementId": "re15",
-    "focus": 0,
-    "gap": 6
-   }
+   "locked": false
   },
   {
    "id": "te21",
    "type": "text",
-   "x": 364.0,
-   "y": 605.0,
-   "width": 92.0,
-   "height": 20.0,
+   "x": 693.425,
+   "y": 423.75,
+   "width": 93.14999999999999,
+   "height": 22.5,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -875,27 +839,27 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "actor UUID",
-   "originalText": "actor UUID",
-   "fontSize": 16,
+   "text": "ROLE_HOST",
+   "originalText": "ROLE_HOST",
+   "fontSize": 18,
    "fontFamily": 1,
    "textAlign": "center",
    "verticalAlign": "middle",
-   "containerId": "ar20",
+   "containerId": "re20",
    "lineHeight": 1.25,
    "autoResize": true,
-   "baseline": 16
+   "baseline": 18
   },
   {
    "id": "re22",
    "type": "rectangle",
-   "x": 40,
-   "y": 910,
-   "width": 740,
-   "height": 190,
+   "x": 520,
+   "y": 510,
+   "width": 440,
+   "height": 100,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "#b2f2bb",
+   "backgroundColor": "#ffffff",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -917,10 +881,6 @@
     },
     {
      "type": "arrow",
-     "id": "ar26"
-    },
-    {
-     "type": "arrow",
      "id": "ar27"
     }
    ],
@@ -931,10 +891,10 @@
   {
    "id": "te23",
    "type": "text",
-   "x": 120.20000000000005,
-   "y": 960.0,
-   "width": 579.5999999999999,
-   "height": 90.0,
+   "x": 583.6,
+   "y": 530.0,
+   "width": 312.79999999999995,
+   "height": 60.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -954,27 +914,27 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "AGGREGATE   (rich domain model)\nDoes the business allow it?\neligibility and ownership that is itself a business rule\nthrows BusinessRuleViolation / ForbiddenOperation",
-   "originalText": "AGGREGATE   (rich domain model)\nDoes the business allow it?\neligibility and ownership that is itself a business rule\nthrows BusinessRuleViolation / ForbiddenOperation",
-   "fontSize": 18,
+   "text": "/api/v1/hosts/me/**\nlisting writes, GET /listings/mine\n/api/v1/bookings/** (own cars)",
+   "originalText": "/api/v1/hosts/me/**\nlisting writes, GET /listings/mine\n/api/v1/bookings/** (own cars)",
+   "fontSize": 16,
    "fontFamily": 1,
    "textAlign": "center",
    "verticalAlign": "middle",
    "containerId": "re22",
    "lineHeight": 1.25,
    "autoResize": true,
-   "baseline": 86
+   "baseline": 56
   },
   {
-   "id": "re24",
-   "type": "rectangle",
-   "x": 860,
-   "y": 915,
-   "width": 580,
-   "height": 180,
+   "id": "ar24",
+   "type": "arrow",
+   "x": 740.0,
+   "y": 240,
+   "width": 0.0,
+   "height": 50,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "#ffffff",
+   "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -982,34 +942,47 @@
    "opacity": 100,
    "groupIds": [],
    "frameId": null,
-   "roundness": {
-    "type": 3
-   },
+   "roundness": null,
    "seed": 2028692991,
    "version": 1,
    "versionNonce": 177282045,
    "isDeleted": false,
-   "boundElements": [
-    {
-     "type": "text",
-     "id": "te25"
-    },
-    {
-     "type": "arrow",
-     "id": "ar26"
-    }
-   ],
+   "boundElements": [],
    "updated": 1765000000000,
    "link": null,
-   "locked": false
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     50
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re16",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re18",
+    "focus": 0,
+    "gap": 6
+   }
   },
   {
-   "id": "te25",
-   "type": "text",
-   "x": 874,
-   "y": 965.0,
-   "width": 459.99999999999994,
-   "height": 80.0,
+   "id": "ar25",
+   "type": "arrow",
+   "x": 740.0,
+   "y": 360,
+   "width": 0.0,
+   "height": 50,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -1025,34 +998,53 @@
    "version": 1,
    "versionNonce": 978969428,
    "isDeleted": false,
-   "boundElements": [],
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te26"
+    }
+   ],
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "- listing.ensureOwnedBy(hostId)\n- booking.ensureVisibleTo(actor), cancel, complete\n- renter.ensureCanRent(period)\n- host.ensureCanList(), hostAccount.activate()",
-   "originalText": "- listing.ensureOwnedBy(hostId)\n- booking.ensureVisibleTo(actor), cancel, complete\n- renter.ensureCanRent(period)\n- host.ensureCanList(), hostAccount.activate()",
-   "fontSize": 16,
-   "fontFamily": 1,
-   "textAlign": "left",
-   "verticalAlign": "middle",
-   "containerId": "re24",
-   "lineHeight": 1.25,
-   "autoResize": true,
-   "baseline": 76
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     50
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re18",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re20",
+    "focus": 0,
+    "gap": 6
+   }
   },
   {
-   "id": "ar26",
-   "type": "arrow",
-   "x": 780,
-   "y": 1005.0,
-   "width": 80,
-   "height": 0.0,
+   "id": "te26",
+   "type": "text",
+   "x": 606.6,
+   "y": 375.0,
+   "width": 266.79999999999995,
+   "height": 20.0,
    "angle": 0,
-   "strokeColor": "#868e96",
+   "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
-   "strokeStyle": "dashed",
+   "strokeStyle": "solid",
    "roughness": 1,
    "opacity": 100,
    "groupIds": [],
@@ -1066,38 +1058,24 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "points": [
-    [
-     0,
-     0.0
-    ],
-    [
-     80,
-     0.0
-    ]
-   ],
-   "lastCommittedPoint": null,
-   "startArrowhead": null,
-   "endArrowhead": "arrow",
-   "elbowed": false,
-   "startBinding": {
-    "elementId": "re22",
-    "focus": 0,
-    "gap": 6
-   },
-   "endBinding": {
-    "elementId": "re24",
-    "focus": 0,
-    "gap": 6
-   }
+   "text": "only if it matches the issuer",
+   "originalText": "only if it matches the issuer",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "ar25",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 16
   },
   {
    "id": "ar27",
    "type": "arrow",
-   "x": 410.0,
-   "y": 840,
+   "x": 740.0,
+   "y": 460,
    "width": 0.0,
-   "height": 70,
+   "height": 50,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -1113,12 +1091,7 @@
    "version": 1,
    "versionNonce": 817480518,
    "isDeleted": false,
-   "boundElements": [
-    {
-     "type": "text",
-     "id": "te28"
-    }
-   ],
+   "boundElements": [],
    "updated": 1765000000000,
    "link": null,
    "locked": false,
@@ -1129,7 +1102,7 @@
     ],
     [
      0.0,
-     70
+     50
     ]
    ],
    "lastCommittedPoint": null,
@@ -1137,7 +1110,7 @@
    "endArrowhead": "arrow",
    "elbowed": false,
    "startBinding": {
-    "elementId": "re15",
+    "elementId": "re20",
     "focus": 0,
     "gap": 6
    },
@@ -1148,15 +1121,15 @@
    }
   },
   {
-   "id": "te28",
-   "type": "text",
-   "x": 285.8,
-   "y": 865.0,
-   "width": 248.39999999999998,
-   "height": 20.0,
+   "id": "re28",
+   "type": "rectangle",
+   "x": 1000,
+   "y": 160,
+   "width": 440,
+   "height": 80,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "transparent",
+   "backgroundColor": "#e9ecef",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -1164,35 +1137,36 @@
    "opacity": 100,
    "groupIds": [],
    "frameId": null,
-   "roundness": null,
+   "roundness": {
+    "type": 3
+   },
    "seed": 1908733366,
    "version": 1,
    "versionNonce": 1421828746,
    "isDeleted": false,
-   "boundElements": [],
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te29"
+    },
+    {
+     "type": "arrow",
+     "id": "ar36"
+    }
+   ],
    "updated": 1765000000000,
    "link": null,
-   "locked": false,
-   "text": "typed id (HostId, RenterId)",
-   "originalText": "typed id (HostId, RenterId)",
-   "fontSize": 16,
-   "fontFamily": 1,
-   "textAlign": "center",
-   "verticalAlign": "middle",
-   "containerId": "ar27",
-   "lineHeight": 1.25,
-   "autoResize": true,
-   "baseline": 16
+   "locked": false
   },
   {
    "id": "te29",
    "type": "text",
-   "x": 880,
-   "y": 100,
-   "width": 220.79999999999998,
-   "height": 20.0,
+   "x": 1163.075,
+   "y": 177.5,
+   "width": 113.85,
+   "height": 45.0,
    "angle": 0,
-   "strokeColor": "#495057",
+   "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
    "fillStyle": "solid",
    "strokeWidth": 2,
@@ -1210,27 +1184,27 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "examples in this project",
-   "originalText": "examples in this project",
-   "fontSize": 16,
+   "text": "realm staff\nno sign-up",
+   "originalText": "realm staff\nno sign-up",
+   "fontSize": 18,
    "fontFamily": 1,
-   "textAlign": "left",
-   "verticalAlign": "top",
-   "containerId": null,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re28",
    "lineHeight": 1.25,
    "autoResize": true,
-   "baseline": 16
+   "baseline": 40
   },
   {
    "id": "re30",
    "type": "rectangle",
-   "x": 40,
-   "y": 1170,
-   "width": 1400,
-   "height": 170,
+   "x": 1000,
+   "y": 290,
+   "width": 440,
+   "height": 70,
    "angle": 0,
    "strokeColor": "#1e1e1e",
-   "backgroundColor": "#fff3bf",
+   "backgroundColor": "#ffffff",
    "fillStyle": "solid",
    "strokeWidth": 2,
    "strokeStyle": "solid",
@@ -1249,6 +1223,14 @@
     {
      "type": "text",
      "id": "te31"
+    },
+    {
+     "type": "arrow",
+     "id": "ar36"
+    },
+    {
+     "type": "arrow",
+     "id": "ar37"
     }
    ],
    "updated": 1765000000000,
@@ -1258,10 +1240,10 @@
   {
    "id": "te31",
    "type": "text",
-   "x": 150.05000000000007,
-   "y": 1198.75,
-   "width": 1179.8999999999999,
-   "height": 112.5,
+   "x": 1075.1,
+   "y": 302.5,
+   "width": 289.79999999999995,
+   "height": 45.0,
    "angle": 0,
    "strokeColor": "#1e1e1e",
    "backgroundColor": "transparent",
@@ -1281,8 +1263,8 @@
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "What changes in today's code\nX-Account-Id header  ->  JWT sub via @CurrentAccount\nchangeOwn(actor, id) in RenterAccountServiceImpl / HostAccountServiceImpl  ->  /me endpoints\nopen POST /renters/{id}/driver-license/verification  ->  /api/v1/admin/** with ROLE_ADMIN\nAuditAwareImpl reads the header  ->  'renter:<sub>' / 'host:<sub>' from the SecurityContext (SYSTEM for listeners)",
-   "originalText": "What changes in today's code\nX-Account-Id header  ->  JWT sub via @CurrentAccount\nchangeOwn(actor, id) in RenterAccountServiceImpl / HostAccountServiceImpl  ->  /me endpoints\nopen POST /renters/{id}/driver-license/verification  ->  /api/v1/admin/** with ROLE_ADMIN\nAuditAwareImpl reads the header  ->  'renter:<sub>' / 'host:<sub>' from the SecurityContext (SYSTEM for listeners)",
+   "text": "STAFF\n(default role of every user)",
+   "originalText": "STAFF\n(default role of every user)",
    "fontSize": 18,
    "fontFamily": 1,
    "textAlign": "center",
@@ -1290,14 +1272,1578 @@
    "containerId": "re30",
    "lineHeight": 1.25,
    "autoResize": true,
+   "baseline": 40
+  },
+  {
+   "id": "re32",
+   "type": "rectangle",
+   "x": 1000,
+   "y": 410,
+   "width": 440,
+   "height": 50,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffd8a8",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1571946308,
+   "version": 1,
+   "versionNonce": 860732889,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te33"
+    },
+    {
+     "type": "arrow",
+     "id": "ar37"
+    },
+    {
+     "type": "arrow",
+     "id": "ar39"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te33",
+   "type": "text",
+   "x": 1168.25,
+   "y": 423.75,
+   "width": 103.5,
+   "height": 22.5,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1292692153,
+   "version": 1,
+   "versionNonce": 1040618764,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "ROLE_STAFF",
+   "originalText": "ROLE_STAFF",
+   "fontSize": 18,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re32",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 18
+  },
+  {
+   "id": "re34",
+   "type": "rectangle",
+   "x": 1000,
+   "y": 510,
+   "width": 440,
+   "height": 100,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 766883792,
+   "version": 1,
+   "versionNonce": 1843826920,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te35"
+    },
+    {
+     "type": "arrow",
+     "id": "ar39"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te35",
+   "type": "text",
+   "x": 1114.2,
+   "y": 530.0,
+   "width": 211.6,
+   "height": 60.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 2061052604,
+   "version": 1,
+   "versionNonce": 1720017814,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "/api/v1/admin/**\nverify license, suspend\nrenters and hosts",
+   "originalText": "/api/v1/admin/**\nverify license, suspend\nrenters and hosts",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re34",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 56
+  },
+  {
+   "id": "ar36",
+   "type": "arrow",
+   "x": 1220.0,
+   "y": 240,
+   "width": 0.0,
+   "height": 50,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 400134885,
+   "version": 1,
+   "versionNonce": 1799478762,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     50
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re28",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re30",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "ar37",
+   "type": "arrow",
+   "x": 1220.0,
+   "y": 360,
+   "width": 0.0,
+   "height": 50,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 955602572,
+   "version": 1,
+   "versionNonce": 1388182110,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te38"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     50
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re30",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re32",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "te38",
+   "type": "text",
+   "x": 1086.6,
+   "y": 375.0,
+   "width": 266.79999999999995,
+   "height": 20.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 863558908,
+   "version": 1,
+   "versionNonce": 429366931,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "only if it matches the issuer",
+   "originalText": "only if it matches the issuer",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "ar37",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 16
+  },
+  {
+   "id": "ar39",
+   "type": "arrow",
+   "x": 1220.0,
+   "y": 460,
+   "width": 0.0,
+   "height": 50,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 352762900,
+   "version": 1,
+   "versionNonce": 253148174,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     50
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re32",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re34",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "re40",
+   "type": "rectangle",
+   "x": 40,
+   "y": 640,
+   "width": 1400,
+   "height": 60,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#f8f9fa",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1479892588,
+   "version": 1,
+   "versionNonce": 750872816,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te41"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te41",
+   "type": "text",
+   "x": 252.40000000000003,
+   "y": 660.0,
+   "width": 975.1999999999999,
+   "height": 20.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 748929564,
+   "version": 1,
+   "versionNonce": 1592152543,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "public, no token:  GET /api/v1/listings/** (except /mine), GET /listings/search, Swagger, /actuator/health",
+   "originalText": "public, no token:  GET /api/v1/listings/** (except /mine), GET /listings/search, Swagger, /actuator/health",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re40",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 16
+  },
+  {
+   "id": "re42",
+   "type": "rectangle",
+   "x": 40,
+   "y": 760,
+   "width": 860,
+   "height": 180,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#e9ecef",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 87078857,
+   "version": 1,
+   "versionNonce": 709250843,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te43"
+    },
+    {
+     "type": "arrow",
+     "id": "ar46"
+    },
+    {
+     "type": "arrow",
+     "id": "ar52"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te43",
+   "type": "text",
+   "x": 112.92500000000001,
+   "y": 793.75,
+   "width": 714.15,
+   "height": 112.5,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 2049990852,
+   "version": 1,
+   "versionNonce": 568481166,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "KEYCLOAK   (Docker, realms renters | hosts | staff)\nWho are you, and in which user base?\nsign up, log in, passwords, sessions, logout,\nrefresh token rotation (single-use), brute-force protection\nissues signed JWTs: iss = realm, sub = account id, realm_access.roles",
+   "originalText": "KEYCLOAK   (Docker, realms renters | hosts | staff)\nWho are you, and in which user base?\nsign up, log in, passwords, sessions, logout,\nrefresh token rotation (single-use), brute-force protection\nissues signed JWTs: iss = realm, sub = account id, realm_access.roles",
+   "fontSize": 18,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re42",
+   "lineHeight": 1.25,
+   "autoResize": true,
    "baseline": 108
   },
   {
-   "id": "te32",
+   "id": "re44",
+   "type": "rectangle",
+   "x": 940,
+   "y": 765,
+   "width": 500,
+   "height": 170,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1640890433,
+   "version": 1,
+   "versionNonce": 154596543,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te45"
+    },
+    {
+     "type": "arrow",
+     "id": "ar46"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te45",
+   "type": "text",
+   "x": 954,
+   "y": 800.0,
+   "width": 441.59999999999997,
+   "height": 100.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1970002809,
+   "version": 1,
+   "versionNonce": 2085459634,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "- duplicate email rejected inside one realm\n- the same email may exist in renters AND hosts\n- identity is (issuer, sub), never the email\n- later: disable the Keycloak user on suspension\n  (admin API), MFA for hosts",
+   "originalText": "- duplicate email rejected inside one realm\n- the same email may exist in renters AND hosts\n- identity is (issuer, sub), never the email\n- later: disable the Keycloak user on suspension\n  (admin API), MFA for hosts",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "verticalAlign": "middle",
+   "containerId": "re44",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 96
+  },
+  {
+   "id": "ar46",
+   "type": "arrow",
+   "x": 900,
+   "y": 850.0,
+   "width": 40,
+   "height": 0.0,
+   "angle": 0,
+   "strokeColor": "#868e96",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "dashed",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 668821855,
+   "version": 1,
+   "versionNonce": 1577217433,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0.0
+    ],
+    [
+     40,
+     0.0
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re42",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re44",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "re47",
+   "type": "rectangle",
+   "x": 40,
+   "y": 1000,
+   "width": 860,
+   "height": 180,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffd8a8",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1098000099,
+   "version": 1,
+   "versionNonce": 275703784,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te48"
+    },
+    {
+     "type": "arrow",
+     "id": "ar51"
+    },
+    {
+     "type": "arrow",
+     "id": "ar52"
+    },
+    {
+     "type": "arrow",
+     "id": "ar59"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te48",
+   "type": "text",
+   "x": 138.8,
+   "y": 1033.75,
+   "width": 662.4,
+   "height": 112.5,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 834720878,
+   "version": 1,
+   "versionNonce": 1612483607,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "SPRING SECURITY   (shared kernel, one config for all modules)\nIs the token valid? Which kind of account is calling?\nSecurityConfig: allow-list of 3 issuers, audience carsharing-api\nRealmJwtAuthenticationConverter: realm role -> ROLE_*\nCurrentUser / @CurrentAccount: actor = token sub",
+   "originalText": "SPRING SECURITY   (shared kernel, one config for all modules)\nIs the token valid? Which kind of account is calling?\nSecurityConfig: allow-list of 3 issuers, audience carsharing-api\nRealmJwtAuthenticationConverter: realm role -> ROLE_*\nCurrentUser / @CurrentAccount: actor = token sub",
+   "fontSize": 18,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re47",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 108
+  },
+  {
+   "id": "re49",
+   "type": "rectangle",
+   "x": 940,
+   "y": 1005,
+   "width": 500,
+   "height": 170,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 772106654,
+   "version": 1,
+   "versionNonce": 171520116,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te50"
+    },
+    {
+     "type": "arrow",
+     "id": "ar51"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te50",
+   "type": "text",
+   "x": 954,
+   "y": 1040.0,
+   "width": 505.99999999999994,
+   "height": 100.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 2040071223,
+   "version": 1,
+   "versionNonce": 1904504109,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "- URL rules per role (table above)\n- 401 = no, expired or foreign token\n- 403 = wrong kind of account\n- auditing: 'renter:<sub>', 'host:<sub>', 'staff:<sub>'\n- no module has its own security code",
+   "originalText": "- URL rules per role (table above)\n- 401 = no, expired or foreign token\n- 403 = wrong kind of account\n- auditing: 'renter:<sub>', 'host:<sub>', 'staff:<sub>'\n- no module has its own security code",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "verticalAlign": "middle",
+   "containerId": "re49",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 96
+  },
+  {
+   "id": "ar51",
+   "type": "arrow",
+   "x": 900,
+   "y": 1090.0,
+   "width": 40,
+   "height": 0.0,
+   "angle": 0,
+   "strokeColor": "#868e96",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "dashed",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1256676081,
+   "version": 1,
+   "versionNonce": 1585169055,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0.0
+    ],
+    [
+     40,
+     0.0
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re47",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re49",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "ar52",
+   "type": "arrow",
+   "x": 470.0,
+   "y": 940,
+   "width": 0.0,
+   "height": 60,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1475373827,
+   "version": 1,
+   "versionNonce": 1529863636,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te53"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     60
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re42",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re47",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "te53",
+   "type": "text",
+   "x": 382.6,
+   "y": 960.0,
+   "width": 174.79999999999998,
+   "height": 20.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1559610666,
+   "version": 1,
+   "versionNonce": 2069420848,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "Bearer access token",
+   "originalText": "Bearer access token",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "ar52",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 16
+  },
+  {
+   "id": "re54",
+   "type": "rectangle",
+   "x": 40,
+   "y": 1240,
+   "width": 860,
+   "height": 180,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#a5d8ff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1022502501,
+   "version": 1,
+   "versionNonce": 1960191170,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te55"
+    },
+    {
+     "type": "arrow",
+     "id": "ar58"
+    },
+    {
+     "type": "arrow",
+     "id": "ar59"
+    },
+    {
+     "type": "arrow",
+     "id": "ar66"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te55",
+   "type": "text",
+   "x": 190.55,
+   "y": 1285.0,
+   "width": 558.9,
+   "height": 90.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 523410522,
+   "version": 1,
+   "versionNonce": 291633243,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "APPLICATION SERVICE   (thin)\nload the aggregate -> call one business method -> save\ngets the actor as a plain UUID, never reads tokens\npure ownership ('is this booking yours?')",
+   "originalText": "APPLICATION SERVICE   (thin)\nload the aggregate -> call one business method -> save\ngets the actor as a plain UUID, never reads tokens\npure ownership ('is this booking yours?')",
+   "fontSize": 18,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re54",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 86
+  },
+  {
+   "id": "re56",
+   "type": "rectangle",
+   "x": 940,
+   "y": 1245,
+   "width": 500,
+   "height": 170,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1771188294,
+   "version": 1,
+   "versionNonce": 1142576580,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te57"
+    },
+    {
+     "type": "arrow",
+     "id": "ar58"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te57",
+   "type": "text",
+   "x": 954,
+   "y": 1300.0,
+   "width": 386.4,
+   "height": 60.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 43536232,
+   "version": 1,
+   "versionNonce": 623214101,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "- RenterAccountServiceImpl.linkLogin(user)\n- BookingServiceImpl.book(actor, request)\n- no role checks here",
+   "originalText": "- RenterAccountServiceImpl.linkLogin(user)\n- BookingServiceImpl.book(actor, request)\n- no role checks here",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "verticalAlign": "middle",
+   "containerId": "re56",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 56
+  },
+  {
+   "id": "ar58",
+   "type": "arrow",
+   "x": 900,
+   "y": 1330.0,
+   "width": 40,
+   "height": 0.0,
+   "angle": 0,
+   "strokeColor": "#868e96",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "dashed",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 102225477,
+   "version": 1,
+   "versionNonce": 232723176,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0.0
+    ],
+    [
+     40,
+     0.0
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re54",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re56",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "ar59",
+   "type": "arrow",
+   "x": 470.0,
+   "y": 1180,
+   "width": 0.0,
+   "height": 60,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 218703510,
+   "version": 1,
+   "versionNonce": 1319706177,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te60"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     60
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re47",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re54",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "te60",
+   "type": "text",
+   "x": 424.0,
+   "y": 1200.0,
+   "width": 92.0,
+   "height": 20.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1601395505,
+   "version": 1,
+   "versionNonce": 671762303,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "actor UUID",
+   "originalText": "actor UUID",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "ar59",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 16
+  },
+  {
+   "id": "re61",
+   "type": "rectangle",
+   "x": 40,
+   "y": 1480,
+   "width": 860,
+   "height": 180,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#b2f2bb",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 1853619973,
+   "version": 1,
+   "versionNonce": 1680460798,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te62"
+    },
+    {
+     "type": "arrow",
+     "id": "ar65"
+    },
+    {
+     "type": "arrow",
+     "id": "ar66"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te62",
+   "type": "text",
+   "x": 118.10000000000002,
+   "y": 1525.0,
+   "width": 703.8,
+   "height": 90.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1930591514,
+   "version": 1,
+   "versionNonce": 304232380,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "AGGREGATE   (rich domain model, renters | hosts | listing | booking)\nDoes the business allow it?\neligibility, and ownership that is itself a business rule\nthrows BusinessRuleViolation / ForbiddenOperation",
+   "originalText": "AGGREGATE   (rich domain model, renters | hosts | listing | booking)\nDoes the business allow it?\neligibility, and ownership that is itself a business rule\nthrows BusinessRuleViolation / ForbiddenOperation",
+   "fontSize": 18,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "re61",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 86
+  },
+  {
+   "id": "re63",
+   "type": "rectangle",
+   "x": 940,
+   "y": 1485,
+   "width": 500,
+   "height": 170,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "#ffffff",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 665781115,
+   "version": 1,
+   "versionNonce": 1043290891,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te64"
+    },
+    {
+     "type": "arrow",
+     "id": "ar65"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "te64",
+   "type": "text",
+   "x": 954,
+   "y": 1530.0,
+   "width": 441.59999999999997,
+   "height": 80.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 899866586,
+   "version": 1,
+   "versionNonce": 75259094,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "- renter.ensureCanRent(period): verified license\n- host.ensureCanList(): active host\n- hostAccount.activate(): payout + agreement\n- listing.ensureOwnedBy(hostId)",
+   "originalText": "- renter.ensureCanRent(period): verified license\n- host.ensureCanList(): active host\n- hostAccount.activate(): payout + agreement\n- listing.ensureOwnedBy(hostId)",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "verticalAlign": "middle",
+   "containerId": "re63",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 76
+  },
+  {
+   "id": "ar65",
+   "type": "arrow",
+   "x": 900,
+   "y": 1570.0,
+   "width": 40,
+   "height": 0.0,
+   "angle": 0,
+   "strokeColor": "#868e96",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "dashed",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 292131242,
+   "version": 1,
+   "versionNonce": 1858768919,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0.0
+    ],
+    [
+     40,
+     0.0
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re61",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re63",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "ar66",
+   "type": "arrow",
+   "x": 470.0,
+   "y": 1420,
+   "width": 0.0,
+   "height": 60,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 617166229,
+   "version": 1,
+   "versionNonce": 388881018,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "type": "text",
+     "id": "te67"
+    }
+   ],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0.0,
+     0
+    ],
+    [
+     0.0,
+     60
+    ]
+   ],
+   "lastCommittedPoint": null,
+   "startArrowhead": null,
+   "endArrowhead": "arrow",
+   "elbowed": false,
+   "startBinding": {
+    "elementId": "re54",
+    "focus": 0,
+    "gap": 6
+   },
+   "endBinding": {
+    "elementId": "re61",
+    "focus": 0,
+    "gap": 6
+   }
+  },
+  {
+   "id": "te67",
+   "type": "text",
+   "x": 345.8,
+   "y": 1440.0,
+   "width": 248.39999999999998,
+   "height": 20.0,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 1918965183,
+   "version": 1,
+   "versionNonce": 235854346,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "typed id (HostId, RenterId)",
+   "originalText": "typed id (HostId, RenterId)",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "containerId": "ar66",
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 16
+  },
+  {
+   "id": "te68",
+   "type": "text",
+   "x": 960,
+   "y": 730,
+   "width": 220.79999999999998,
+   "height": 20.0,
+   "angle": 0,
+   "strokeColor": "#495057",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 2,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 2048518387,
+   "version": 1,
+   "versionNonce": 1976285822,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1765000000000,
+   "link": null,
+   "locked": false,
+   "text": "examples in this project",
+   "originalText": "examples in this project",
+   "fontSize": 16,
+   "fontFamily": 1,
+   "textAlign": "left",
+   "verticalAlign": "top",
+   "containerId": null,
+   "lineHeight": 1.25,
+   "autoResize": true,
+   "baseline": 16
+  },
+  {
+   "id": "te69",
    "type": "text",
    "x": 40,
-   "y": 1370,
-   "width": 1140.8,
+   "y": 1720,
+   "width": 1260.3999999999999,
    "height": 40.0,
    "angle": 0,
    "strokeColor": "#495057",
@@ -1310,16 +2856,16 @@
    "groupIds": [],
    "frameId": null,
    "roundness": null,
-   "seed": 1571946308,
+   "seed": 112606663,
    "version": 1,
-   "versionNonce": 860732889,
+   "versionNonce": 382729512,
    "isDeleted": false,
    "boundElements": [],
    "updated": 1765000000000,
    "link": null,
    "locked": false,
-   "text": "Renter and host ARE roles now, but they come from which realm issued the token, not from a role list.\nA login never changes kind, so the role can't go stale. Eligibility (verified license, active host) stays in the aggregates.",
-   "originalText": "Renter and host ARE roles now, but they come from which realm issued the token, not from a role list.\nA login never changes kind, so the role can't go stale. Eligibility (verified license, active host) stays in the aggregates.",
+   "text": "Where roles sit in the bounded contexts: in none of them. AccountKind, @CurrentAccount and the security config are in the shared kernel.\nRenters and Hosts own the accounts; the role only says which of the two a token belongs to. Business eligibility stays in the aggregates.",
+   "originalText": "Where roles sit in the bounded contexts: in none of them. AccountKind, @CurrentAccount and the security config are in the shared kernel.\nRenters and Hosts own the accounts; the role only says which of the two a token belongs to. Business eligibility stays in the aggregates.",
    "fontSize": 16,
    "fontFamily": 1,
    "textAlign": "left",
