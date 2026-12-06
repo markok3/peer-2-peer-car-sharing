@@ -19,6 +19,7 @@ import jakarta.persistence.Table;
 import java.net.URI;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -193,11 +194,11 @@ public class Listing extends BaseAggregateRoot {
     }
 
     private static Set<Feature> copyOf(Set<Feature> features) {
-        return (features == null || features.isEmpty()) ? EnumSet.noneOf(Feature.class) : EnumSet.copyOf(features);
+        return (Objects.isNull(features) || features.isEmpty()) ? EnumSet.noneOf(Feature.class) : EnumSet.copyOf(features);
     }
 
     private static List<String> validPhotos(List<String> urls) {
-        List<String> photos = urls == null ? List.of() : List.copyOf(urls);
+        List<String> photos = List.copyOf(Objects.requireNonNullElse(urls, List.of()));
         Guard.isTrue(photos.size() <= MAX_PHOTOS, "a listing can have at most " + MAX_PHOTOS + " photos");
         photos.forEach(url -> {
             String scheme = URI.create(url).getScheme();
