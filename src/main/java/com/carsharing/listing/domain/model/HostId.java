@@ -1,13 +1,15 @@
 package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
+import jakarta.persistence.Embeddable;
+import java.io.Serializable;
 import java.util.UUID;
-import org.jmolecules.ddd.types.Identifier;
 
 /**
  * Listing's reference to a host account, by id only.
  */
-public record HostId(UUID value) implements Identifier {
+@Embeddable
+public record HostId(UUID value) implements Serializable {
 
     public HostId {
         Guard.notNull(value, "HostId");

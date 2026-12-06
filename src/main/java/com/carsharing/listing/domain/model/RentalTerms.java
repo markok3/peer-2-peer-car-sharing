@@ -1,20 +1,21 @@
 package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
-import org.jmolecules.ddd.types.ValueObject;
+import jakarta.persistence.Embeddable;
 
 /**
  * The host's rules for renting the car.
  *
  * @param dailyMileageLimit kilometres per day, or {@code null} for unlimited
  */
+@Embeddable
 public record RentalTerms(
         int minAge,
         int minLicenseYears,
         Integer dailyMileageLimit,
         boolean smokingAllowed,
         boolean petsAllowed
-) implements ValueObject {
+) {
 
     public RentalTerms {
         Guard.isTrue(minAge >= 18 && minAge <= 99, "minAge must be between 18 and 99");

@@ -10,6 +10,7 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
@@ -18,12 +19,13 @@ import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
-import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: the reservation calendar of one listed car. All reservations of a car live here,
@@ -32,15 +34,17 @@ import org.jmolecules.ddd.types.AggregateRoot;
  * Booking's local copy of what it needs from Listing (host, daily price, bookable) is kept up to date
  * from Listing events.
  * <p>
- * Also the persisted model (table {@code booking.car_calendars}, made a JPA entity by jMolecules). Its id is the
+ * Also the persisted model (table {@code booking.car_calendars}). Its id is the
  * listing's id. The {@link Reservation} entities inside it are saved and loaded with it.
  */
+@Entity
 @Table(name = "car_calendars", schema = "booking")
 @Audited
 @SQLDelete(sql = "UPDATE booking.car_calendars SET deleted = true, deleted_at = now() WHERE listing_id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
-public class CarCalendar extends BaseAggregateRoot implements AggregateRoot<CarCalendar, ListingId> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
+public class CarCalendar extends BaseAggregateRoot {
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "listing_id"))

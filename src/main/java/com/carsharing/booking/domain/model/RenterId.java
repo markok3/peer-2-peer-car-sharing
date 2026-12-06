@@ -1,13 +1,15 @@
 package com.carsharing.booking.domain.model;
 
 import com.carsharing.shared.domain.Guard;
+import jakarta.persistence.Embeddable;
+import java.io.Serializable;
 import java.util.UUID;
-import org.jmolecules.ddd.types.Identifier;
 
 /**
  * Booking's reference to a renter account, by id only.
  */
-public record RenterId(UUID value) implements Identifier {
+@Embeddable
+public record RenterId(UUID value) implements Serializable {
 
     public RenterId {
         Guard.notNull(value, "RenterId");

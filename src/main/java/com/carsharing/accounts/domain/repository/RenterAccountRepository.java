@@ -12,7 +12,6 @@ import org.springframework.data.repository.Repository;
  * A Spring Data repository of the aggregate itself. It extends the bare {@link Repository} marker, so it offers
  * only the operations declared here (no delete). Saving publishes the aggregate's domain events.
  */
-@org.jmolecules.ddd.annotation.Repository
 public interface RenterAccountRepository extends Repository<RenterAccount, RenterId> {
 
     RenterAccount save(RenterAccount account);

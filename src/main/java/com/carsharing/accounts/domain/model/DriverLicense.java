@@ -1,14 +1,14 @@
 package com.carsharing.accounts.domain.model;
 
 import com.carsharing.shared.domain.Guard;
+import jakarta.persistence.Embeddable;
 import java.time.LocalDate;
-import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * A renter's driver's license. Only a verified, unexpired license lets a renter book.
  */
-public record DriverLicense(String number, LocalDate issuedOn, LocalDate expiresOn, boolean verified)
-        implements ValueObject {
+@Embeddable
+public record DriverLicense(String number, LocalDate issuedOn, LocalDate expiresOn, boolean verified) {
 
     public DriverLicense {
         number = Guard.notBlank(number, "license number");

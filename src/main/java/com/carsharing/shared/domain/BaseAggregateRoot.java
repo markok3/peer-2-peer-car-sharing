@@ -9,9 +9,7 @@ import org.springframework.data.domain.AfterDomainEventPublication;
 import org.springframework.data.domain.DomainEvents;
 
 /**
- * Base class for aggregate roots. Each aggregate also implements jMolecules'
- * {@link org.jmolecules.ddd.types.AggregateRoot AggregateRoot&lt;Self, Id&gt;} directly, which is what the jMolecules
- * ByteBuddy plugin reads to make it a JPA entity with an embedded typed id.
+ * Base class for aggregate roots. An aggregate root is a JPA {@code @Entity} with a typed {@code @EmbeddedId}.
  * <p>
  * Records domain events. They are published by Spring Data when the aggregate is saved through its repository
  * ({@code @DomainEvents}), inside the same transaction, so Spring Modulith stores them in the event publication

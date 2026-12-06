@@ -9,7 +9,6 @@ import org.springframework.data.repository.Repository;
 /**
  * Spring Data repository of the {@link CarCalendar} aggregate. Saving a calendar also saves its reservations.
  */
-@org.jmolecules.ddd.annotation.Repository
 public interface CarCalendarRepository extends Repository<CarCalendar, ListingId> {
 
     CarCalendar save(CarCalendar calendar);

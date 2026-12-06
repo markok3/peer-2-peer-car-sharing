@@ -13,7 +13,6 @@ import org.springframework.data.repository.Repository;
  * <p>
  * Spring Data repository of the {@link Listing} aggregate. Saving publishes the listing's domain events.
  */
-@org.jmolecules.ddd.annotation.Repository
 public interface ListingRepository extends Repository<Listing, ListingId>, JpaSpecificationExecutor<Listing> {
 
     Listing save(Listing listing);

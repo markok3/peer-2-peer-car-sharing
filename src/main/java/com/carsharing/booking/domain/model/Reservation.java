@@ -7,26 +7,30 @@ import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import org.jmolecules.ddd.types.Entity;
 
 /**
  * Entity inside the {@link CarCalendar} aggregate: a period on a car's calendar held by a booking.
  * Identified by the booking's id. Released reservations are kept for history but no longer block the dates.
  * Only the calendar creates and changes reservations.
  * <p>
- * Persisted in {@code booking.calendar_reservations} (made a JPA entity by jMolecules).
+ * Persisted in {@code booking.calendar_reservations}.
  */
+@Entity
 @Table(name = "calendar_reservations", schema = "booking")
 @Audited
 @SQLDelete(sql = "UPDATE booking.calendar_reservations SET deleted = true, deleted_at = now() WHERE booking_id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
-public class Reservation extends BaseEntity implements Entity<CarCalendar, BookingId> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
+public class Reservation extends BaseEntity {
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "booking_id"))

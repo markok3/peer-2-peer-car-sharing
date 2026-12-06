@@ -11,30 +11,33 @@ import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: the account of a person who rents cars. A renter can book once their driver's license is verified.
  * Renter and host are separate accounts: a renter account can never list cars.
  * <p>
- * This class is also the persisted model (table {@code accounts.renter_accounts}). The jMolecules ByteBuddy plugin
- * makes it a JPA {@code @Entity}, adds the no-arg constructor JPA needs and {@code equals}/{@code hashCode} by id,
- * so only table and column details are written here. State changes only through the business methods below.
+ * This class is also the persisted model (table {@code accounts.renter_accounts}): a JPA entity with no setters.
+ * The protected no-arg constructor is for JPA only; state changes only through the business methods below.
  */
+@Entity
 @Table(name = "renter_accounts", schema = "accounts")
 @Audited
 @SQLDelete(sql = "UPDATE accounts.renter_accounts SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
-public class RenterAccount extends BaseAggregateRoot implements AggregateRoot<RenterAccount, RenterId> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
+public class RenterAccount extends BaseAggregateRoot {
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))

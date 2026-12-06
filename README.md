@@ -26,24 +26,15 @@ docker compose -f docker-compose/docker-compose.yml up -d
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - Health: http://localhost:8080/actuator/health
 
-In IntelliJ, you can also run `CarSharingApplication` directly once the database is up. Turn on
-**Settings → Build, Execution, Deployment → Build Tools → Maven → Runner → "Delegate IDE build/run actions to Maven"**
-first: the jMolecules ByteBuddy step (see below) runs in the Maven build, and IntelliJ's own compiler skips it, which
-makes Hibernate fail with "Not an entity".
+In IntelliJ, you can also run `CarSharingApplication` directly once the database is up.
 
-## One model: aggregates are the JPA entities (jMolecules)
+## One model: aggregates are the JPA entities
 
 Each aggregate (`RenterAccount`, `HostAccount`, `Listing`, `Host`, `CarCalendar`, `Booking`, `Renter`) is both the
-domain model and what is stored in the database. There are no separate entity classes and no domain↔entity mappers.
-
-[jMolecules](https://github.com/xmolecules/jmolecules) makes this clean. Classes say what they are in DDD terms
-(`implements AggregateRoot<Booking, BookingId>`, `Identifier`, `ValueObject`, `Entity`), and a ByteBuddy step in the
-Maven build turns that into JPA: it adds `@Entity`/`@Embeddable`, the no-arg constructor JPA needs, `equals`/`hashCode`
-by ID and Spring Data's `Persistable`. The aggregates therefore keep private fields, no setters and business methods
-only, with just table and column details written on them. Repositories are Spring Data interfaces in each module's
+domain model and what is stored in the database, mapped with plain JPA annotations. There are no separate entity
+classes and no domain↔entity mappers. Aggregates keep private fields, no setters and business methods only; typed ids
+and value objects are `@Embeddable` records. Repositories are Spring Data interfaces in each module's
 `domain.repository`, and saving an aggregate publishes its domain events.
-
-Settings can be overridden with environment variables: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `SERVER_PORT`.
 
 ## Demo data
 

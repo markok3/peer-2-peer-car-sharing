@@ -1,14 +1,15 @@
 package com.carsharing.shared.domain;
 
+import jakarta.persistence.Embeddable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
-import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * An amount of money in a currency. Never negative.
  */
-public record Money(BigDecimal amount, String currency) implements ValueObject {
+@Embeddable
+public record Money(BigDecimal amount, String currency) {
 
     public Money {
         Guard.notNull(amount, "amount");

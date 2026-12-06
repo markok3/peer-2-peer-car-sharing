@@ -4,11 +4,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Something that happened in the domain, named in the past tense. Implemented by records.
- * Extends jMolecules' {@link org.jmolecules.event.types.DomainEvent} marker, so tools (and Spring Modulith's
- * documentation) recognise every event type.
+ * Something that happened in the domain, named in the past tense.
+ * Implemented by records.
  */
-public interface DomainEvent extends org.jmolecules.event.types.DomainEvent {
+public interface DomainEvent {
 
     UUID eventId();
 

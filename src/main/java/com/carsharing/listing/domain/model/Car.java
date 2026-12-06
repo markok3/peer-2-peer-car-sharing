@@ -2,15 +2,16 @@ package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import java.time.Year;
-import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * What the car is. A value object: changing any detail replaces the whole Car.
  * Stored as embedded columns of {@code listing.listings}.
  */
+@Embeddable
 public record Car(
         String make,
         String model,
@@ -22,7 +23,7 @@ public record Car(
         @Enumerated(EnumType.STRING) FuelType fuelType,
         int seats,
         int doors
-) implements ValueObject {
+) {
 
     public Car {
         make = Guard.notBlank(make, "make");
