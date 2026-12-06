@@ -1,0 +1,7 @@
+Subject: Your driver's license is verified
+
+Hi {firstName},
+
+we verified your driver's license. You can book cars for trips that end before {licenseExpiresOn}: {appUrl}
+
+The Car Sharing team
