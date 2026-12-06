@@ -27,6 +27,22 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  # Outgoing mail (Notifications provider "smtp"). Defaults: smtp4dev from docker-compose, no login, no TLS.
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:2525}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
   modulith:
     events:
       jdbc:
@@ -48,13 +64,14 @@ app:
     audience: carsharing-api
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
-  # Notifications module: emails to renters and hosts. "log" only writes the emails to the log (no mail server
-  # needed); "smtp" uses spring.mail.* (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD), for example SendGrid's
-  # relay smtp.sendgrid.net:587 with user "apikey"; "sendgrid" uses SendGrid's HTTP API.
+  # Notifications module: emails to renters and hosts. Locally they go over SMTP to smtp4dev (docker-compose, web UI
+  # http://localhost:5080). "smtp" uses spring.mail.* (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD), for example
+  # SendGrid's relay smtp.sendgrid.net:587 with user "apikey"; "sendgrid" uses SendGrid's HTTP API; "log" only writes
+  # the emails to the log (no mail server needed).
   notifications:
     app-url: ${APP_URL:http://localhost:3000}
     email:
-      provider: ${NOTIFICATIONS_EMAIL_PROVIDER:log}    # log | smtp | sendgrid
+      provider: ${NOTIFICATIONS_EMAIL_PROVIDER:smtp}    # smtp | sendgrid | log
       from-address: ${NOTIFICATIONS_EMAIL_FROM:no-reply@carsharing.local}
       from-name: ${NOTIFICATIONS_EMAIL_FROM_NAME:Car Sharing}
       sendgrid-api-key: ${SENDGRID_API_KEY:}
@@ -67,6 +84,9 @@ springdoc:
     path: /swagger-ui.html
 
 management:
+  health:
+    mail:
+      enabled: false          # the API's health does not depend on the mail server
   endpoints:
     web:
       exposure:

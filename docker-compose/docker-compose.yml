@@ -70,5 +70,19 @@ services:
       #   cd ../peer-2-peer-car-sharing-frontend/keycloak-theme && npm install && npm run build-keycloak-theme
       - ${KEYCLOAK_THEME_JAR:-../../peer-2-peer-car-sharing-frontend/keycloak-theme/dist_keycloak/carsharing-keycloak-theme.jar}:/opt/keycloak/providers/carsharing-keycloak-theme.jar:ro
 
+  # Local mail catcher: every email the API and Keycloak send lands here instead of a real inbox.
+  #   Web UI:  http://localhost:5080   (5000 is taken by AirPlay on macOS)
+  #   SMTP:    localhost:2525 from the host (the API), smtp4dev:25 from other containers (Keycloak)
+  smtp4dev:
+    image: rnwood/smtp4dev:${SMTP4DEV_VERSION:-v3}
+    container_name: car-sharing-smtp4dev
+    restart: unless-stopped
+    ports:
+      - "${SMTP4DEV_WEB_PORT:-5080}:80"
+      - "${SMTP4DEV_SMTP_PORT:-2525}:25"
+    volumes:
+      - smtp4dev-data:/smtp4dev
+
 volumes:
   postgres-data:
+  smtp4dev-data:
