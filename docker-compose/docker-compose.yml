@@ -14,6 +14,9 @@ services:
       APP_DB_NAME: ${APP_DB_NAME:-carsharing}
       APP_DB_USER: ${APP_DB_USER:-carsharing_app}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:-carsharing}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME:-keycloak}
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
@@ -23,6 +26,40 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  # Identity provider. Three realms, imported on start from ./keycloak/realms (existing realms are left as they are):
+  #   renters  - people who rent cars (self sign-up)
+  #   hosts    - people who list cars as contractors (self sign-up)
+  #   staff    - back office (no sign-up)
+  # Admin console: http://localhost:8180/admin  (KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD)
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.8}
+    container_name: car-sharing-keycloak
+    restart: unless-stopped
+    command: start-dev --import-realm
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${KEYCLOAK_PORT:-8180}:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KEYCLOAK_DB_NAME:-keycloak}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
+      # Tokens carry iss=http://localhost:8180/realms/<realm>, whoever calls Keycloak; the API trusts exactly these.
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      # Read by the login theme: where "Switch to host/renter" and the logo link go.
+      CARSHARING_APP_URL: ${CARSHARING_APP_URL:-http://localhost:3000}
+    volumes:
+      - ./keycloak/realms:/opt/keycloak/data/import:ro
+      # Login theme "carsharing" (our own login/sign-up design), built in the frontend repo:
+      #   cd ../peer-2-peer-car-sharing-frontend/keycloak-theme && npm install && npm run build-keycloak-theme
+      - ${KEYCLOAK_THEME_JAR:-../../peer-2-peer-car-sharing-frontend/keycloak-theme/dist_keycloak/carsharing-keycloak-theme.jar}:/opt/keycloak/providers/carsharing-keycloak-theme.jar:ro
 
 volumes:
   postgres-data:
