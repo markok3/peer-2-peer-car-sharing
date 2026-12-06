@@ -1,0 +1,28 @@
+name: car-sharing
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: car-sharing-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: postgres
+      APP_DB_NAME: ${APP_DB_NAME:-carsharing}
+      APP_DB_USER: ${APP_DB_USER:-carsharing_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-carsharing}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  postgres-data:
