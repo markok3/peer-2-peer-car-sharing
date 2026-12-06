@@ -79,6 +79,22 @@ app:
     phone-verification:
       provider: ${PHONE_VERIFICATION_PROVIDER:log}
 
+  # Media module: images in S3. Locally S3Mock from docker-compose (any credentials, path-style URLs). In AWS leave
+  # MEDIA_S3_ENDPOINT, MEDIA_S3_PUBLIC_ENDPOINT and the keys empty (the IAM role is used), set MEDIA_S3_PATH_STYLE=false
+  # and MEDIA_PUBLIC_BASE_URL to the CloudFront distribution that serves the bucket's public/ prefix.
+  # Public images get permanent URLs <public-base-url>/public/<id>/v<spec>/<variant>.webp; private ones presigned URLs.
+  media:
+    bucket: ${MEDIA_BUCKET:carsharing-media}
+    region: ${MEDIA_S3_REGION:eu-central-1}
+    endpoint: ${MEDIA_S3_ENDPOINT:http://localhost:9090}
+    public-endpoint: ${MEDIA_S3_PUBLIC_ENDPOINT:}
+    path-style-access: ${MEDIA_S3_PATH_STYLE:true}
+    access-key-id: ${MEDIA_S3_ACCESS_KEY_ID:local}
+    secret-access-key: ${MEDIA_S3_SECRET_ACCESS_KEY:local}
+    upload-url-ttl: ${MEDIA_UPLOAD_URL_TTL:10m}
+    download-url-ttl: ${MEDIA_DOWNLOAD_URL_TTL:1h}
+    public-base-url: ${MEDIA_PUBLIC_BASE_URL:http://localhost:9090/carsharing-media}
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
