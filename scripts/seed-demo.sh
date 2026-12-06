@@ -7,11 +7,11 @@
 # the web app uses the authorization code flow). Photos are plain URLs (placeholder images from picsum.photos).
 #
 # Usage: ./scripts/seed-demo.sh [api-base-url] [keycloak-url]
-#        (defaults http://localhost:8080 and http://localhost:8180). Safe to run again: it adds three more cars.
+#        (defaults http://localhost:8080 and http://localhost:8180/auth). Safe to run again: it adds three more cars.
 set -euo pipefail
 
 API="${1:-http://localhost:8080}/api/v1"
-KEYCLOAK="${2:-http://localhost:8180}"
+KEYCLOAK="${2:-http://localhost:8180/auth}"
 JSON='Content-Type: application/json'
 
 id_of() { grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4; }
