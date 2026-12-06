@@ -4,7 +4,7 @@ import com.carsharing.booking.domain.model.RenterId;
 import java.time.LocalDate;
 
 /**
- * Keeps Booking's view of renters in step with Accounts. Idempotent.
+ * Keeps Booking's view of renters in step with the Renters module. Idempotent.
  */
 public interface IRenterService {
 

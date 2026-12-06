@@ -1,0 +1,36 @@
+package com.carsharing.renters.application.mapper;
+
+import com.carsharing.renters.application.dto.RenterAccountResponse;
+import com.carsharing.shared.domain.Email;
+import com.carsharing.shared.domain.PersonName;
+import com.carsharing.renters.domain.model.RenterAccount;
+import com.carsharing.renters.domain.model.RenterId;
+import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
+import com.carsharing.shared.security.AuthenticatedUser;
+import java.util.UUID;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+
+@Mapper(config = SharedMappingConfig.class)
+public interface RenterAccountDtoMapper {
+
+    /** Name from the access token ({@code given_name}, {@code family_name}). */
+    PersonName toPersonName(AuthenticatedUser user);
+
+    /** Email from the access token. */
+    @Mapping(target = "value", source = "email")
+    Email toEmail(AuthenticatedUser user);
+
+    @Mapping(target = "firstName", source = "name.firstName")
+    @Mapping(target = "lastName", source = "name.lastName")
+    @Mapping(target = "email", source = "email.value")
+    RenterAccountResponse toResponse(RenterAccount account);
+
+    default UUID toUuid(RenterId id) {
+        return id.value();
+    }
+
+    default RenterId toRenterId(UUID id) {
+        return new RenterId(id);
+    }
+}

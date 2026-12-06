@@ -3,7 +3,7 @@ package com.carsharing.listing.application.service;
 import com.carsharing.listing.domain.model.HostId;
 
 /**
- * Keeps Listing's view of hosts in step with Accounts.
+ * Keeps Listing's view of hosts in step with the Hosts module.
  */
 public interface IHostService {
 
@@ -13,7 +13,7 @@ public interface IHostService {
     void enroll(HostId hostId);
 
     /**
-     * A deactivated host account can no longer list cars: their active listings are delisted.
+     * A suspended or closed host account can no longer list cars: their active listings are delisted.
      */
     void deactivate(HostId hostId);
 }

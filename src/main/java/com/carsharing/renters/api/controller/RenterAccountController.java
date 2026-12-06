@@ -1,0 +1,50 @@
+package com.carsharing.renters.api.controller;
+
+import com.carsharing.renters.application.dto.RenterAccountResponse;
+import com.carsharing.renters.application.dto.SubmitDriverLicenseRequest;
+import com.carsharing.renters.application.service.IRenterAccountService;
+import com.carsharing.shared.security.AuthenticatedUser;
+import com.carsharing.shared.security.CurrentAccount;
+import jakarta.validation.Valid;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The logged-in renter's own account. HTTP only. Spring Security lets only tokens of the realm {@code renters}
+ * (role {@code RENTER}) in; the account is always the caller's, so there are no account ids in the paths.
+ */
+@RestController
+@RequestMapping("/api/v1/renters/me")
+@RequiredArgsConstructor
+public class RenterAccountController {
+
+    private final IRenterAccountService renterAccountService;
+
+    /** Called by the frontend after every login. Opens the account the first time. */
+    @PutMapping
+    public RenterAccountResponse linkLogin(AuthenticatedUser user) {
+        return renterAccountService.linkLogin(user);
+    }
+
+    @GetMapping
+    public RenterAccountResponse get(@CurrentAccount UUID me) {
+        return renterAccountService.getMine(me);
+    }
+
+    @PutMapping("/driver-license")
+    public RenterAccountResponse submitDriverLicense(@CurrentAccount UUID me,
+                                                     @Valid @RequestBody SubmitDriverLicenseRequest request) {
+        return renterAccountService.submitDriverLicense(me, request);
+    }
+
+    @PostMapping("/closure")
+    public RenterAccountResponse close(@CurrentAccount UUID me) {
+        return renterAccountService.closeMine(me);
+    }
+}

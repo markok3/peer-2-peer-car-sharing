@@ -7,7 +7,7 @@ import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
 import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.service.IListingService;
-import com.carsharing.shared.api.ApiHeaders;
+import com.carsharing.shared.security.CurrentAccount;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -20,13 +20,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * HTTP only: validates request records, passes them to the service, returns response records.
- * The acting host is passed in the {@code X-Account-Id} header until authentication is added.
+ * The acting host comes from the access token ({@code @CurrentAccount}). Spring Security lets anyone search
+ * and read listings, and only hosts (realm {@code hosts}) change them; ownership is checked by {@code Listing}.
  */
 @RestController
 @RequestMapping("/api/v1/listings")
@@ -36,7 +36,7 @@ public class ListingController {
     private final IListingService listingService;
 
     @PostMapping
-    public ResponseEntity<ListingResponse> create(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor,
+    public ResponseEntity<ListingResponse> create(@CurrentAccount UUID actor,
                                                   @Valid @RequestBody CreateListingRequest request) {
         ListingResponse listing = listingService.createDraft(actor, request);
         return ResponseEntity.created(URI.create("/api/v1/listings/" + listing.id())).body(listing);
@@ -48,7 +48,7 @@ public class ListingController {
     }
 
     @GetMapping("/mine")
-    public List<ListingResponse> mine(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor) {
+    public List<ListingResponse> mine(@CurrentAccount UUID actor) {
         return listingService.listingsOf(actor);
     }
 
@@ -58,25 +58,25 @@ public class ListingController {
     }
 
     @PutMapping("/{listingId}")
-    public ListingResponse revise(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor, @PathVariable UUID listingId,
+    public ListingResponse revise(@CurrentAccount UUID actor, @PathVariable UUID listingId,
                                   @Valid @RequestBody ReviseListingRequest request) {
         return listingService.reviseDetails(actor, listingId, request);
     }
 
     @PutMapping("/{listingId}/daily-price")
-    public ListingResponse changeDailyPrice(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor,
+    public ListingResponse changeDailyPrice(@CurrentAccount UUID actor,
                                             @PathVariable UUID listingId,
                                             @Valid @RequestBody ChangePriceRequest request) {
         return listingService.changeDailyPrice(actor, listingId, request);
     }
 
     @PostMapping("/{listingId}/publication")
-    public ListingResponse publish(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor, @PathVariable UUID listingId) {
+    public ListingResponse publish(@CurrentAccount UUID actor, @PathVariable UUID listingId) {
         return listingService.publish(actor, listingId);
     }
 
     @PostMapping("/{listingId}/delisting")
-    public ListingResponse delist(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor, @PathVariable UUID listingId) {
+    public ListingResponse delist(@CurrentAccount UUID actor, @PathVariable UUID listingId) {
         return listingService.delist(actor, listingId);
     }
 }

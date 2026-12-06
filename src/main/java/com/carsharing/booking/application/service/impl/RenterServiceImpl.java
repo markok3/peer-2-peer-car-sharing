@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps Booking's view of renters in step with Accounts. Idempotent.
+ * Keeps Booking's view of renters in step with the Renters module. Idempotent.
  */
 @Service
 @Transactional

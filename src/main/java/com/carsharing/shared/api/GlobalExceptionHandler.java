@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -48,6 +49,14 @@ public class GlobalExceptionHandler {
                                                          HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, "The resource was changed by someone else. Reload and try again.",
                 Map.of(), request);
+    }
+
+    /**
+     * A unique key was hit by two concurrent requests (for example the first login linking the same account twice).
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ErrorResponse> handleDataConflict(DataIntegrityViolationException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, "The resource was changed at the same time. Try again.", Map.of(), request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
