@@ -1,19 +1,37 @@
 package com.carsharing.booking.domain.model;
 
-import com.carsharing.shared.domain.AggregateRoot;
+import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Guard;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Table;
 import java.time.LocalDate;
 import lombok.Getter;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.Audited;
+import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Booking's own view of a renter account (host accounts never appear here, so hosts cannot book): whether their driver's license is verified, and until when.
- * Kept up to date from Accounts events.
+ * Kept up to date from Accounts events. Persisted in {@code booking.renters} (made a JPA entity by jMolecules).
  */
+@Table(name = "renters", schema = "booking")
+@Audited
+@SQLDelete(sql = "UPDATE booking.renters SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = false")
 @Getter
-public class Renter extends AggregateRoot<RenterId> {
+public class Renter extends BaseAggregateRoot implements AggregateRoot<Renter, RenterId> {
 
-    private final RenterId id;
+    @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "id"))
+    private RenterId id;
+
+    /**
+     * {@code null} while the license is not verified.
+     */
     private LocalDate licenseValidUntil;
     private boolean active;
 
@@ -23,13 +41,10 @@ public class Renter extends AggregateRoot<RenterId> {
         this.active = active;
     }
 
-    public static Renter withVerifiedLicense(RenterId id, LocalDate licenseValidUntil) {
+    public static Renter licensedUntil(RenterId id, LocalDate licenseValidUntil) {
         return new Renter(id, Guard.notNull(licenseValidUntil, "licenseValidUntil"), true);
     }
 
-    public static Renter rehydrate(RenterId id, LocalDate licenseValidUntil, boolean active) {
-        return new Renter(id, licenseValidUntil, active);
-    }
 
     public void licenseVerified(LocalDate validUntil) {
         this.licenseValidUntil = Guard.notNull(validUntil, "licenseValidUntil");

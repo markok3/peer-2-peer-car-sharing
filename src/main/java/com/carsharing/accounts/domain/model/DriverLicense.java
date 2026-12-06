@@ -2,11 +2,13 @@ package com.carsharing.accounts.domain.model;
 
 import com.carsharing.shared.domain.Guard;
 import java.time.LocalDate;
+import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * A renter's driver's license. Only a verified, unexpired license lets a renter book.
  */
-public record DriverLicense(String number, LocalDate issuedOn, LocalDate expiresOn, boolean verified) {
+public record DriverLicense(String number, LocalDate issuedOn, LocalDate expiresOn, boolean verified)
+        implements ValueObject {
 
     public DriverLicense {
         number = Guard.notBlank(number, "license number");

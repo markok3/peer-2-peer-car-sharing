@@ -1,4 +1,4 @@
-package com.carsharing.shared.infrastructure.persistence;
+package com.carsharing.shared.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityListeners;
@@ -6,8 +6,6 @@ import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Version;
 import java.time.LocalDateTime;
 import lombok.Getter;
-import lombok.Setter;
-import lombok.ToString;
 import org.hibernate.envers.Audited;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
@@ -16,7 +14,8 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 /**
- * Base class for every JPA entity.
+ * Base class for every persisted aggregate and entity. The domain model is the persisted model, so this lives
+ * in the domain layer. It has getters only: the fields are filled by JPA, Spring Data auditing and the database.
  * <ul>
  *   <li><b>Auditing:</b> who created and last updated the row, and when. Filled by Spring Data auditing with the
  *       auditor from {@link com.carsharing.shared.audit.AuditAwareImpl}.</li>
@@ -24,15 +23,14 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
  *       in {@code audit.<table>_aud}, linked to {@code audit.revisions} (time + who).</li>
  *   <li><b>Soft delete:</b> rows are never physically deleted. Subclasses declare {@code @SQLDelete} (turns a delete
  *       into an update of {@code deleted}) and {@code @SQLRestriction("deleted = false")} (hides deleted rows).</li>
- *   <li><b>Optimistic locking:</b> {@code version} protects against lost updates.</li>
+ *   <li><b>Optimistic locking:</b> {@code version} protects against lost updates. It is {@code null} until the
+ *       first save, which is how Spring Data tells a new aggregate (insert) from an existing one (update).</li>
  * </ul>
  */
 @MappedSuperclass
 @EntityListeners(AuditingEntityListener.class)
 @Audited
 @Getter
-@Setter
-@ToString
 public abstract class BaseEntity {
 
     @CreatedDate
@@ -59,5 +57,5 @@ public abstract class BaseEntity {
 
     @Version
     @Column(name = "version", nullable = false)
-    private long version;
+    private Long version;
 }

@@ -1,14 +1,29 @@
 package com.carsharing.booking.domain.model;
 
-import com.carsharing.shared.domain.AggregateRoot;
+import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Guard;
 import com.carsharing.shared.domain.Money;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.NotAudited;
+import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: the reservation calendar of one listed car. All reservations of a car live here,
@@ -16,32 +31,53 @@ import lombok.Getter;
  * <p>
  * Booking's local copy of what it needs from Listing (host, daily price, bookable) is kept up to date
  * from Listing events.
+ * <p>
+ * Also the persisted model (table {@code booking.car_calendars}, made a JPA entity by jMolecules). Its id is the
+ * listing's id. The {@link Reservation} entities inside it are saved and loaded with it.
  */
+@Table(name = "car_calendars", schema = "booking")
+@Audited
+@SQLDelete(sql = "UPDATE booking.car_calendars SET deleted = true, deleted_at = now() WHERE listing_id = ? AND version = ?")
+@SQLRestriction("deleted = false")
 @Getter
-public class CarCalendar extends AggregateRoot<ListingId> {
+public class CarCalendar extends BaseAggregateRoot implements AggregateRoot<CarCalendar, ListingId> {
 
-    private final ListingId listingId;
+    @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "listing_id"))
+    private ListingId listingId;
+
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "host_id"))
     private HostId hostId;
-    private Money dailyPrice;
-    private boolean bookable;
-    private final List<Reservation> reservations;
 
-    private CarCalendar(ListingId listingId, HostId hostId, Money dailyPrice, boolean bookable,
-                        List<Reservation> reservations) {
+    @Embedded
+    @AttributeOverride(name = "amount", column = @Column(name = "daily_price_amount"))
+    @AttributeOverride(name = "currency", column = @Column(name = "daily_price_currency"))
+    private Money dailyPrice;
+
+    private boolean bookable;
+
+    /**
+     * Reservations are never removed: released ones are kept with {@code active = false}.
+     * Each reservation writes its own {@code listing_id}, so the join column is read-only here. The collection is not
+     * audited on the calendar; every reservation row has its own history in {@code calendar_reservations_aud}.
+     */
+    @OneToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.EAGER)
+    @JoinColumn(name = "listing_id", insertable = false, updatable = false)
+    @OrderBy("period.startDate")
+    @NotAudited
+    private List<Reservation> reservations;
+
+    private CarCalendar(ListingId listingId, HostId hostId, Money dailyPrice, boolean bookable) {
         this.listingId = Guard.notNull(listingId, "listingId");
         this.hostId = Guard.notNull(hostId, "hostId");
         this.dailyPrice = Guard.notNull(dailyPrice, "dailyPrice");
         this.bookable = bookable;
-        this.reservations = new ArrayList<>(reservations == null ? List.of() : reservations);
+        this.reservations = new ArrayList<>();
     }
 
     public static CarCalendar open(ListingId listingId, HostId hostId, Money dailyPrice) {
-        return new CarCalendar(listingId, hostId, dailyPrice, true, List.of());
-    }
-
-    public static CarCalendar rehydrate(ListingId listingId, HostId hostId, Money dailyPrice, boolean bookable,
-                                        List<Reservation> reservations) {
-        return new CarCalendar(listingId, hostId, dailyPrice, bookable, reservations);
+        return new CarCalendar(listingId, hostId, dailyPrice, true);
     }
 
     /**
@@ -81,7 +117,7 @@ public class CarCalendar extends AggregateRoot<ListingId> {
         if (!isAvailable(period)) {
             throw new BusinessRuleViolationException("The car is already booked for some of these dates");
         }
-        reservations.add(Reservation.hold(bookingId, period));
+        reservations.add(Reservation.hold(listingId, bookingId, period));
         return dailyPrice.times(period.days());
     }
 
@@ -89,9 +125,9 @@ public class CarCalendar extends AggregateRoot<ListingId> {
      * Frees the dates held by a booking. Idempotent.
      */
     public void release(BookingId bookingId) {
-        reservations.replaceAll(reservation -> reservation.bookingId().equals(bookingId)
-                ? reservation.release()
-                : reservation);
+        reservations.stream()
+                .filter(reservation -> reservation.getBookingId().equals(bookingId))
+                .forEach(Reservation::release);
     }
 
     @Override

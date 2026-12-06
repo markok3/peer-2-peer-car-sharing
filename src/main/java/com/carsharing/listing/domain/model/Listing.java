@@ -3,36 +3,82 @@ package com.carsharing.listing.domain.model;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.ListingDelisted;
 import com.carsharing.listing.events.ListingPriceChanged;
-import com.carsharing.shared.domain.AggregateRoot;
+import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.ForbiddenOperationException;
 import com.carsharing.shared.domain.Guard;
 import com.carsharing.shared.domain.Money;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
 import java.net.URI;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import lombok.Getter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.Audited;
+import org.hibernate.type.SqlTypes;
+import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: a host's offer to rent out one car.
  * <p>
  * Rules: only the owning host changes it; the daily price is above zero; only ACTIVE listings appear in search
  * and can be booked.
+ * <p>
+ * Also the persisted model (table {@code listing.listings}, made a JPA entity by jMolecules). Car, rental terms,
+ * location and price are embedded value objects (plain, searchable columns); features and photo URLs are JSONB.
  */
+@Table(name = "listings", schema = "listing")
+@Audited
+@SQLDelete(sql = "UPDATE listing.listings SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = false")
 @Getter
-public class Listing extends AggregateRoot<ListingId> {
+public class Listing extends BaseAggregateRoot implements AggregateRoot<Listing, ListingId> {
 
     public static final int MAX_PHOTOS = 20;
 
-    private final ListingId id;
-    private final HostId hostId;
+    @EmbeddedId
+    @AttributeOverride(name = "value", column = @Column(name = "id"))
+    private ListingId id;
+
+    /**
+     * The owning host account, referenced by id only.
+     */
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "host_id"))
+    private HostId hostId;
+
+    @Embedded
     private Car car;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "features", columnDefinition = "jsonb")
     private Set<Feature> features;
+
+    @Embedded
     private RentalTerms rentalTerms;
+
+    @Embedded
     private Location location;
+
+    @Embedded
+    @AttributeOverride(name = "amount", column = @Column(name = "daily_price_amount"))
+    @AttributeOverride(name = "currency", column = @Column(name = "daily_price_currency"))
     private Money dailyPrice;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "photo_urls", columnDefinition = "jsonb")
     private List<String> photoUrls;
+
+    @Enumerated(EnumType.STRING)
     private ListingStatus status;
 
     private Listing(ListingId id, HostId hostId, Car car, Set<Feature> features, RentalTerms rentalTerms,
@@ -57,14 +103,6 @@ public class Listing extends AggregateRoot<ListingId> {
                 ListingStatus.DRAFT);
     }
 
-    /**
-     * Rebuilds a listing from storage. Raises no events.
-     */
-    public static Listing rehydrate(ListingId id, HostId hostId, Car car, Set<Feature> features,
-                                    RentalTerms rentalTerms, Location location, Money dailyPrice,
-                                    List<String> photoUrls, ListingStatus status) {
-        return new Listing(id, hostId, car, features, rentalTerms, location, dailyPrice, photoUrls, status);
-    }
 
     public void ensureOwnedBy(HostId actor) {
         if (!hostId.equals(actor)) {

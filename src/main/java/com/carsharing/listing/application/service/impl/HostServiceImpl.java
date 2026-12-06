@@ -6,7 +6,6 @@ import com.carsharing.listing.domain.model.HostId;
 import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.repository.HostRepository;
 import com.carsharing.listing.domain.repository.ListingRepository;
-import com.carsharing.shared.application.DomainEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +20,6 @@ public class HostServiceImpl implements IHostService {
 
     private final HostRepository hosts;
     private final ListingRepository listings;
-    private final DomainEventPublisher events;
 
     /**
      * Idempotent: an event delivered twice changes nothing the second time.
@@ -47,7 +45,6 @@ public class HostServiceImpl implements IHostService {
                 if (listing.isActive()) {
                     listing.delist();
                     listings.save(listing);
-                    events.publishEventsOf(listing);
                 }
             }
         });

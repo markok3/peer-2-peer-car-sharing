@@ -1,11 +1,13 @@
 package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
+import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * Where the renter picks the car up.
  */
-public record Location(double latitude, double longitude, String address, String city) {
+public record Location(double latitude, double longitude, String address, String city)
+        implements ValueObject {
 
     private static final double EARTH_RADIUS_KM = 6371.0088;
 

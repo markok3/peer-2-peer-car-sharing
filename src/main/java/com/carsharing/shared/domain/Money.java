@@ -3,11 +3,12 @@ package com.carsharing.shared.domain;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
+import org.jmolecules.ddd.types.ValueObject;
 
 /**
  * An amount of money in a currency. Never negative.
  */
-public record Money(BigDecimal amount, String currency) {
+public record Money(BigDecimal amount, String currency) implements ValueObject {
 
     public Money {
         Guard.notNull(amount, "amount");

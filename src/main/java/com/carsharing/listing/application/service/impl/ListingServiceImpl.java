@@ -21,7 +21,6 @@ import com.carsharing.listing.domain.model.ListingId;
 import com.carsharing.listing.domain.repository.HostRepository;
 import com.carsharing.listing.domain.repository.ListingRepository;
 import com.carsharing.listing.domain.repository.ListingSearchCriteria;
-import com.carsharing.shared.application.DomainEventPublisher;
 import com.carsharing.shared.domain.Guard;
 import java.util.Comparator;
 import java.util.List;
@@ -49,7 +48,6 @@ public class ListingServiceImpl implements IListingService {
     private final HostRepository hosts;
     private final ObjectProvider<ListingAvailability> availability;
     private final ListingDtoMapper mapper;
-    private final DomainEventPublisher events;
 
     @Override
     public ListingResponse createDraft(UUID actor, CreateListingRequest request) {
@@ -58,7 +56,7 @@ public class ListingServiceImpl implements IListingService {
         ListingDetails details = mapper.toDetails(request);
         Listing listing = Listing.draft(hostId, details.car(), details.features(), details.rentalTerms(),
                 details.location(), mapper.toMoney(request.dailyPrice()), details.photoUrls());
-        return mapper.toResponse(saveAndPublish(listing));
+        return mapper.toResponse(listings.save(listing));
     }
 
     @Override
@@ -153,16 +151,11 @@ public class ListingServiceImpl implements IListingService {
         Listing listing = load(mapper.toListingId(listingId));
         listing.ensureOwnedBy(mapper.toHostId(actor));
         change.accept(listing);
-        return mapper.toResponse(saveAndPublish(listing));
+        return mapper.toResponse(listings.save(listing));
     }
 
     private Listing load(ListingId id) {
         return listings.findById(id).orElseThrow(() -> new ListingNotFoundException(id));
     }
 
-    private Listing saveAndPublish(Listing listing) {
-        Listing saved = listings.save(listing);
-        events.publishEventsOf(listing);
-        return saved;
-    }
 }

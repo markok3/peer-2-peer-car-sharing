@@ -2,8 +2,12 @@ package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
 import java.util.UUID;
+import org.jmolecules.ddd.types.Identifier;
 
-public record ListingId(UUID value) {
+/**
+ * Identifies a listing. A jMolecules {@link Identifier}: stored as an embedded id in a single UUID column.
+ */
+public record ListingId(UUID value) implements Identifier {
 
     public ListingId {
         Guard.notNull(value, "ListingId");

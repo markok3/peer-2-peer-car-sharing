@@ -2,8 +2,12 @@ package com.carsharing.booking.domain.model;
 
 import com.carsharing.shared.domain.Guard;
 import java.util.UUID;
+import org.jmolecules.ddd.types.Identifier;
 
-public record RenterId(UUID value) {
+/**
+ * Booking's reference to a renter account, by id only.
+ */
+public record RenterId(UUID value) implements Identifier {
 
     public RenterId {
         Guard.notNull(value, "RenterId");
