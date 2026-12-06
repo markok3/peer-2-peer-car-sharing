@@ -8,7 +8,6 @@ import org.springframework.data.repository.Repository;
 /**
  * Spring Data repository of the {@link Host} aggregate. Only the operations declared here exist.
  */
-@org.jmolecules.ddd.annotation.Repository
 public interface HostRepository extends Repository<Host, HostId> {
 
     Host save(Host host);

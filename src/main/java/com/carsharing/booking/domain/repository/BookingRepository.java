@@ -13,7 +13,6 @@ import org.springframework.data.repository.Repository;
  * <p>
  * Spring Data repository of the {@link Booking} aggregate. Saving publishes the booking's domain events.
  */
-@org.jmolecules.ddd.annotation.Repository
 public interface BookingRepository extends Repository<Booking, BookingId> {
 
     Booking save(Booking booking);

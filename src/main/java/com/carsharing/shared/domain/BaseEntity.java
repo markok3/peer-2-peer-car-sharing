@@ -5,7 +5,9 @@ import jakarta.persistence.EntityListeners;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Version;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.Getter;
+import org.hibernate.Hibernate;
 import org.hibernate.envers.Audited;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
@@ -25,6 +27,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
  *       into an update of {@code deleted}) and {@code @SQLRestriction("deleted = false")} (hides deleted rows).</li>
  *   <li><b>Optimistic locking:</b> {@code version} protects against lost updates. It is {@code null} until the
  *       first save, which is how Spring Data tells a new aggregate (insert) from an existing one (update).</li>
+ *   <li><b>Identity:</b> two instances are equal when they are the same entity type with the same id
+ *       ({@link #getId()}, the typed id each subclass declares).</li>
  * </ul>
  */
 @MappedSuperclass
@@ -58,4 +62,25 @@ public abstract class BaseEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Long version;
+
+    /**
+     * The typed id of the aggregate or entity (for example {@code BookingId}).
+     */
+    public abstract Object getId();
+
+    @Override
+    public final boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (other == null || Hibernate.getClass(this) != Hibernate.getClass(other)) {
+            return false;
+        }
+        return getId() != null && getId().equals(((BaseEntity) other).getId());
+    }
+
+    @Override
+    public final int hashCode() {
+        return Objects.hash(Hibernate.getClass(this));
+    }
 }

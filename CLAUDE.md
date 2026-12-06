@@ -14,7 +14,6 @@ This file is the source of truth for how code in this project is structured. Fol
 | Database | PostgreSQL 18, run in Docker (`docker-compose/`) |
 | Migrations | Flyway |
 | Persistence | Spring Data JPA (Hibernate 7), `ddl-auto: validate` (schema comes only from Flyway) |
-| DDD building blocks | jMolecules (`jmolecules-ddd`, `jmolecules-events` via `jmolecules-bom`) + the jMolecules ByteBuddy Maven plugin (`jmolecules-bytebuddy`, `jmolecules-jpa`), which makes aggregates JPA entities at build time |
 | Auditing | Spring Data auditing (who/when) + Hibernate Envers (full change history) |
 | Mapping | MapStruct 1.6.x |
 | Boilerplate | Lombok (`lombok-mapstruct-binding` keeps it working with MapStruct; processor order in `pom.xml`: Lombok, binding, MapStruct) |
@@ -55,7 +54,7 @@ api  ──▶  application  ──▶  domain
 |---|---|---|---|
 | `api` | REST controllers only: HTTP mapping, `@Valid`, headers, status codes | `application` (services and `dto`), `shared` | Mapping code, domain types, business rules, JPA, repositories |
 | `application` | Use cases (application services): take request DTOs, map them to domain values, load the aggregate, call domain behavior, save it (which publishes its events), map the result to a response DTO. Owns transactions. Request/response DTO records (`dto`) and DTO mappers (`mapper`). Listeners for other modules' events. Ports implemented for other modules | `domain`, `shared` | HTTP types, JPA queries, business rules |
-| `domain` | Aggregates, entities, value objects, repository interfaces (Spring Data), query specifications, domain exceptions | `shared.domain`, its own `events`, jMolecules, Spring Data (`Repository`, `Specification`), and the persistence annotations listed in section 8a | Web, Jackson, MapStruct, application services, business rules spread outside the aggregates |
+| `domain` | Aggregates, entities, value objects, repository interfaces (Spring Data), query specifications, domain exceptions | `shared.domain`, its own `events`, Spring Data (`Repository`, `Specification`), and the persistence annotations listed in section 8a | Web, Jackson, MapStruct, application services, business rules spread outside the aggregates |
 
 Rules:
 - **Mapping happens in the application service, not in the controller.** Controllers receive request records, pass them (with path IDs and the acting account as `UUID`) to a service, and return the response record they get back. Controllers never see an aggregate or a domain value object.
@@ -68,7 +67,7 @@ Rules:
 
 - **Every application service is accessed through an interface** (same convention as the course services): `application/service/IListingService` is the access point, `application/service/impl/ListingServiceImpl` implements it and carries `@Service` and `@Transactional`. Controllers, listeners and other services depend only on the `I...Service` interface, never on an `...Impl`.
 - **Dependency injection by constructor only.** Beans declare their dependencies as `private final` fields and use Lombok `@RequiredArgsConstructor`. No `@Autowired` fields or setters, and never `new` a service, repository, mapper or other bean.
-- **Lombok usage:** `@RequiredArgsConstructor` on Spring beans; `@Getter` on aggregates and entities. Records stay plain records. Never `@Setter`, `@Data`, `@Builder` or `@NoArgsConstructor` on domain classes (jMolecules adds the no-arg constructor JPA needs).
+- **Lombok usage:** `@RequiredArgsConstructor` on Spring beans; `@Getter` on aggregates and entities. Records stay plain records. Persisted aggregates and entities also get `@NoArgsConstructor(access = AccessLevel.PROTECTED)`, for JPA only. Never `@Setter`, `@Data`, `@Builder` or a public no-arg constructor on domain classes.
 
 ## 5. Project layout
 
@@ -99,7 +98,7 @@ peer-2-peer-car-sharing/
 
 Use Java records for:
 - **DTOs**: every request and response body.
-- **Value objects**: `Money`, `DateRange`, `Car`, `RentalTerms`, `Location`, `DriverLicense`, and so on, each `implements org.jmolecules.ddd.types.ValueObject`. Typed IDs (`RenterId`, `ListingId`, ...) are records that `implements org.jmolecules.ddd.types.Identifier`. Validate invariants in the compact constructor (use `Guard`) and throw a domain exception when invalid. They are stored as embedded columns of their aggregate's table.
+- **Value objects**: `Money`, `DateRange`, `Car`, `RentalTerms`, `Location`, `DriverLicense`, and so on, each annotated `@Embeddable`. Typed IDs (`RenterId`, `ListingId`, ...) are `@Embeddable` records that `implements Serializable`. Validate invariants in the compact constructor (use `Guard`) and throw a domain exception when invalid. They are stored as embedded columns of their aggregate's table.
 - **Domain events**.
 - **Application-layer inputs/outputs** that group domain values (for example `ListingDetails`, `ListingSearch`, `ListingMatch`).
 
@@ -122,25 +121,25 @@ Mappers sit at the boundary between the API records and the domain. All mappers 
 
 ## 8. Aggregates and DDD rules
 
-- One repository per aggregate root: an interface in `domain.repository` that extends Spring Data's bare `Repository<Aggregate, AggregateId>` and is marked `@org.jmolecules.ddd.annotation.Repository`. Spring Data implements it; declare only the methods the domain needs (`save`, `findById`, finders). Repositories have **no delete methods**. Search queries are Spring Data `Specification`s next to the repository (`ListingSpecifications`).
+- One repository per aggregate root: an interface in `domain.repository` that extends Spring Data's bare `Repository<Aggregate, AggregateId>`. Spring Data implements it; declare only the methods the domain needs (`save`, `findById`, finders). Repositories have **no delete methods**. Search queries are Spring Data `Specification`s next to the repository (`ListingSpecifications`).
 - Reference other aggregates by ID, never by object, and never across modules by JPA relationship or foreign key.
 - Create aggregates through static factory methods (`Listing.draft(...)`, `Booking.confirm(...)`) that enforce invariants.
 - Business rules live in the domain. Application services orchestrate; they do not decide.
 - One aggregate changed per transaction. The single documented exception is `BookingServiceImpl.book`: `CarCalendar` guards the no-overlap rule and the new `Booking` is created from its result, so both commit together.
 - Concurrency is protected by optimistic locking (`version`); a conflict returns HTTP 409.
-- Entities inside an aggregate (`Reservation` in `CarCalendar`) implement `org.jmolecules.ddd.types.Entity<Root, Id>`, are created and changed only by their root (package-private methods), and refer to their root by ID, never by object.
+- Entities inside an aggregate (`Reservation` in `CarCalendar`) are created and changed only by their root (package-private methods), and refer to their root by ID, never by object.
 
-## 8a. One model with jMolecules
+## 8a. One model: aggregates are the JPA entities
 
-The aggregates are both the domain model and the JPA model. jMolecules expresses the DDD role in the type; its ByteBuddy Maven plugin (runs after compilation, `byte-buddy-maven-plugin` in `pom.xml`) derives the JPA plumbing from that role.
+The aggregates are both the domain model and the JPA model, mapped with plain JPA annotations. There are no separate entity classes, persistence mappers or repository adapters.
 
-- **Aggregate root:** `public class Booking extends BaseAggregateRoot implements AggregateRoot<Booking, BookingId>` (`org.jmolecules.ddd.types.AggregateRoot`). Implement the jMolecules interface **directly on the class** (the plugin only looks at directly declared interfaces).
-- **The plugin adds, so do not write them by hand:** `@Entity`, `@Embeddable` on identifiers and value objects, the protected no-arg constructor, `equals`/`hashCode` by ID, and Spring Data `Persistable` (so a new aggregate is inserted without a select first).
-- **Written by hand on the class:** `@Table(name, schema)`, `@Audited`, `@SQLDelete`, `@SQLRestriction`, `@EmbeddedId` with `@AttributeOverride(name = "value", column = @Column(name = "id"))`, `@Embedded` + `@AttributeOverride` for value objects whose columns are renamed (references by ID such as `host_id`, `Money` as `daily_price_amount`/`daily_price_currency`), `@Enumerated(EnumType.STRING)`, `@JdbcTypeCode(SqlTypes.JSON)` for JSONB, and relationship annotations inside an aggregate.
-- **Value-object columns:** column names come from the record components (`firstName` → `first_name`). Put `@Column`/`@Enumerated` on a record component only when the default is wrong (`Car.year` → `production_year`, enums as strings).
+- **Aggregate root:** `@Entity @Table(name, schema) @Audited @SQLDelete @SQLRestriction @Getter @NoArgsConstructor(access = AccessLevel.PROTECTED)`, `extends BaseAggregateRoot`. The protected no-arg constructor exists only for JPA; code creates aggregates through their static factories.
+- **Id:** a typed-ID record as `@EmbeddedId` with `@AttributeOverride(name = "value", column = @Column(name = "id"))`. References to other aggregates are the same records as `@Embedded` with an override (`host_id`, `listing_id`, ...).
+- **Value objects:** `@Embeddable` records, used as `@Embedded` fields. Column names come from the record components (`firstName` → `first_name`); rename with `@AttributeOverride` on the field (`Money` as `daily_price_amount`/`daily_price_currency`), or with `@Column`/`@Enumerated(EnumType.STRING)` on the record component when the default is always wrong (`Car.year` → `production_year`, enums as strings). An embedded value whose columns are all NULL loads as `null` (`RenterAccount.driverLicense`).
+- **Fields** are private and not `final` (Hibernate sets them when loading). `equals`/`hashCode` come from `BaseEntity` (same type and same id); each class exposes its typed id through `getId()`.
+- Collections of plain values (features, photo URLs) are JSONB columns with `@JdbcTypeCode(SqlTypes.JSON)`.
 - Only these persistence annotations are allowed in `domain`: `jakarta.persistence` mapping annotations, Hibernate `@SQLDelete`, `@SQLRestriction`, `@JdbcTypeCode`, Envers `@Audited`/`@NotAudited`. No JPA queries or `EntityManager` in the domain.
-- Do not name aggregate methods `with...`: the plugin treats them as "withers" (copy methods).
-- Aggregates are loaded by Hibernate through the no-arg constructor, so the invariants are enforced by the factory and business methods, which are the only way to change state.
+- Invariants are enforced by the factory and business methods, which are the only way to change state.
 
 ## 9. Domain events
 
@@ -157,12 +156,14 @@ The aggregates are both the domain model and the JPA model. jMolecules expresses
 Every aggregate root extends `shared.domain.BaseAggregateRoot` (which extends `shared.domain.BaseEntity`); entities inside an aggregate extend `BaseEntity`. Each is annotated:
 
 ```java
-@Table(name = "bookings", schema = "booking")                              // @Entity is added by jMolecules
+@Entity
+@Table(name = "bookings", schema = "booking")
 @Audited                                                                   // Envers change history
 @SQLDelete(sql = "UPDATE booking.bookings SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")                                         // hide soft-deleted rows
 @Getter
-public class Booking extends BaseAggregateRoot implements AggregateRoot<Booking, BookingId> { ... }
+@NoArgsConstructor(access = AccessLevel.PROTECTED)                         // for JPA only
+public class Booking extends BaseAggregateRoot { ... }
 ```
 
 - **No hard deletes.** Rows are never physically removed. Business "removal" is a state change in the domain (`Listing.delist()`, `Booking.cancel()`, `RenterAccount.deactivate()`, `HostAccount.deactivate()`, a released `Reservation` keeps its row with `active = false`). `@SQLDelete` is the safety net that turns any accidental delete into a soft delete. Child collections (`CarCalendar.reservations`) only ever grow; children are changed in place, never removed (no `orphanRemoval`).
@@ -175,7 +176,7 @@ public class Booking extends BaseAggregateRoot implements AggregateRoot<Booking,
 
 - Use the ubiquitous language of each module in class, method, and field names. The same word can mean different things in different modules: do not share domain classes between modules; only `shared` is common.
 - Suffixes: `XxxController`, `IXxxService` / `XxxServiceImpl` (application), `XxxRequest` / `XxxResponse` / `XxxDto` (DTOs), `XxxDtoMapper`, `XxxRepository`, `XxxEventsListener`. Aggregates carry no suffix (`Booking`, not `BookingEntity`).
-- Typed IDs as records wrapping `UUID` and implementing jMolecules `Identifier`: `RenterId`, `HostId`, `ListingId`, `BookingId`. Each module defines its own (Accounts, Listing and Booking each have their own `HostId`/`RenterId` for their own view of that account).
+- Typed IDs as records wrapping `UUID` and annotated `@Embeddable`: `RenterId`, `HostId`, `ListingId`, `BookingId`. Each module defines its own (Accounts, Listing and Booking each have their own `HostId`/`RenterId` for their own view of that account).
 - REST paths: plural nouns, kebab-case, versioned (`/api/v1/bookings`). State changes are sub-resources named as nouns: `POST /listings/{id}/publication`, `POST /bookings/{id}/cancellation`.
 - Database: snake_case, plural table names, one schema per module.
 

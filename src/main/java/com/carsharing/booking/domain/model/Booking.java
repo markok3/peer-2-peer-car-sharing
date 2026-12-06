@@ -13,16 +13,18 @@ import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.UUID;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: a renter's booking of a car for a period, with the price agreed at booking time.
@@ -30,15 +32,17 @@ import org.jmolecules.ddd.types.AggregateRoot;
  * Rules: only the renter or the host can see or cancel it; it can be cancelled only before it starts;
  * the host completes it once the car is back.
  * <p>
- * Also the persisted model (table {@code booking.bookings}, made a JPA entity by jMolecules). Listing, renter and
+ * Also the persisted model (table {@code booking.bookings}). Listing, renter and
  * host are other aggregates, referenced by id only.
  */
+@Entity
 @Table(name = "bookings", schema = "booking")
 @Audited
 @SQLDelete(sql = "UPDATE booking.bookings SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
-public class Booking extends BaseAggregateRoot implements AggregateRoot<Booking, BookingId> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
+public class Booking extends BaseAggregateRoot {
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))

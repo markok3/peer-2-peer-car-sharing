@@ -6,24 +6,28 @@ import com.carsharing.shared.domain.Guard;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Booking's own view of a renter account (host accounts never appear here, so hosts cannot book): whether their driver's license is verified, and until when.
- * Kept up to date from Accounts events. Persisted in {@code booking.renters} (made a JPA entity by jMolecules).
+ * Kept up to date from Accounts events. Persisted in {@code booking.renters}.
  */
+@Entity
 @Table(name = "renters", schema = "booking")
 @Audited
 @SQLDelete(sql = "UPDATE booking.renters SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
-public class Renter extends BaseAggregateRoot implements AggregateRoot<Renter, RenterId> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
+public class Renter extends BaseAggregateRoot {
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -41,7 +45,7 @@ public class Renter extends BaseAggregateRoot implements AggregateRoot<Renter, R
         this.active = active;
     }
 
-    public static Renter licensedUntil(RenterId id, LocalDate licenseValidUntil) {
+    public static Renter withVerifiedLicense(RenterId id, LocalDate licenseValidUntil) {
         return new Renter(id, Guard.notNull(licenseValidUntil, "licenseValidUntil"), true);
     }
 

@@ -1,13 +1,13 @@
 package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
-import org.jmolecules.ddd.types.ValueObject;
+import jakarta.persistence.Embeddable;
 
 /**
  * Where the renter picks the car up.
  */
-public record Location(double latitude, double longitude, String address, String city)
-        implements ValueObject {
+@Embeddable
+public record Location(double latitude, double longitude, String address, String city) {
 
     private static final double EARTH_RADIUS_KM = 6371.0088;
 

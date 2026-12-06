@@ -12,6 +12,7 @@ import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
@@ -19,13 +20,14 @@ import java.net.URI;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
-import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: a host's offer to rent out one car.
@@ -33,15 +35,17 @@ import org.jmolecules.ddd.types.AggregateRoot;
  * Rules: only the owning host changes it; the daily price is above zero; only ACTIVE listings appear in search
  * and can be booked.
  * <p>
- * Also the persisted model (table {@code listing.listings}, made a JPA entity by jMolecules). Car, rental terms,
+ * Also the persisted model (table {@code listing.listings}). Car, rental terms,
  * location and price are embedded value objects (plain, searchable columns); features and photo URLs are JSONB.
  */
+@Entity
 @Table(name = "listings", schema = "listing")
 @Audited
 @SQLDelete(sql = "UPDATE listing.listings SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
-public class Listing extends BaseAggregateRoot implements AggregateRoot<Listing, ListingId> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
+public class Listing extends BaseAggregateRoot {
 
     public static final int MAX_PHOTOS = 20;
 

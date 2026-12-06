@@ -9,28 +9,31 @@ import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Aggregate root: the account of a person who lists cars for rent.
  * Renter and host are separate accounts: a host account can never book cars.
  * <p>
- * Also the persisted model (table {@code accounts.host_accounts}); see {@link RenterAccount} for how jMolecules
- * turns an aggregate into a JPA entity.
+ * Also the persisted model (table {@code accounts.host_accounts}), like {@link RenterAccount}.
  */
+@Entity
 @Table(name = "host_accounts", schema = "accounts")
 @Audited
 @SQLDelete(sql = "UPDATE accounts.host_accounts SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
-public class HostAccount extends BaseAggregateRoot implements AggregateRoot<HostAccount, HostId> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
+public class HostAccount extends BaseAggregateRoot {
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))

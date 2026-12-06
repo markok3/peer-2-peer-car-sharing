@@ -8,7 +8,6 @@ import org.springframework.data.repository.Repository;
 /**
  * Spring Data repository of Booking's {@link Renter} aggregate.
  */
-@org.jmolecules.ddd.annotation.Repository
 public interface RenterRepository extends Repository<Renter, RenterId> {
 
     Renter save(Renter renter);

@@ -5,23 +5,27 @@ import com.carsharing.shared.domain.Guard;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
+import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
-import org.jmolecules.ddd.types.AggregateRoot;
 
 /**
  * Listing's own view of a host account: who may list cars. Created when Accounts reports HostRegistered.
- * Persisted in {@code listing.hosts} (made a JPA entity by jMolecules).
+ * Persisted in {@code listing.hosts}.
  */
+@Entity
 @Table(name = "hosts", schema = "listing")
 @Audited
 @SQLDelete(sql = "UPDATE listing.hosts SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
-public class Host extends BaseAggregateRoot implements AggregateRoot<Host, HostId> {
+@NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
+public class Host extends BaseAggregateRoot {
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))

@@ -1,9 +1,10 @@
 package com.carsharing.accounts.domain.model;
 
 import com.carsharing.shared.domain.Guard;
-import org.jmolecules.ddd.types.ValueObject;
+import jakarta.persistence.Embeddable;
 
-public record PersonName(String firstName, String lastName) implements ValueObject {
+@Embeddable
+public record PersonName(String firstName, String lastName) {
 
     public PersonName {
         firstName = Guard.notBlank(firstName, "firstName");
