@@ -1,4 +1,4 @@
-package com.carsharing.listing.domain.model;
+package com.carsharing.listing.domain.enums;
 
 public enum ListingStatus {
     /** Being prepared by the host; not visible in search. */

@@ -1,7 +1,7 @@
 package com.carsharing.listing.domain.repository;
 
+import com.carsharing.listing.domain.enums.ListingStatus;
 import com.carsharing.listing.domain.model.Listing;
-import com.carsharing.listing.domain.model.ListingStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

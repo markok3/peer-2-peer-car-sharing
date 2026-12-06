@@ -12,6 +12,12 @@
   "resetPasswordAllowed": false,
   "rememberMe": true,
   "verifyEmail": false,
+  "smtpServer": {
+    "host": "smtp4dev",
+    "port": "25",
+    "from": "no-reply@carsharing.local",
+    "fromDisplayName": "Car Sharing"
+  },
   "bruteForceProtected": true,
   "accessTokenLifespan": 300,
   "revokeRefreshToken": true,

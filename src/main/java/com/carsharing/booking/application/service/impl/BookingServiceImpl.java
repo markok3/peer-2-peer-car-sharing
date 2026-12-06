@@ -1,7 +1,7 @@
 package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.application.dto.BookingResponse;
-import com.carsharing.booking.application.dto.BookingRole;
+import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.application.mapper.BookingDtoMapper;
 import com.carsharing.booking.application.service.IBookingService;

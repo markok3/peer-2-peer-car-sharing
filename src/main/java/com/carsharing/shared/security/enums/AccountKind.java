@@ -1,4 +1,4 @@
-package com.carsharing.shared.security;
+package com.carsharing.shared.security.enums;
 
 import java.util.Arrays;
 import java.util.Optional;

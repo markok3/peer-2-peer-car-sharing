@@ -1,6 +1,6 @@
 package com.carsharing.listing.application.dto;
 
-import com.carsharing.listing.domain.model.Feature;
+import com.carsharing.listing.domain.enums.Feature;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

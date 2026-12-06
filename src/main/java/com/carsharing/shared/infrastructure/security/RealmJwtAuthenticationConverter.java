@@ -1,6 +1,6 @@
 package com.carsharing.shared.infrastructure.security;
 
-import com.carsharing.shared.security.AccountKind;
+import com.carsharing.shared.security.enums.AccountKind;
 import com.carsharing.shared.security.AuthenticatedUser;
 import java.util.Collection;
 import java.util.List;
