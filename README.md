@@ -1,12 +1,13 @@
 # Peer-to-Peer Car Sharing
 
-Hosts list their cars, renters book them. A Spring Modulith modular monolith with six modules:
+Hosts list their cars, renters book them. A Spring Modulith modular monolith with seven modules:
 
 | Module | What it does |
 |---|---|
 | **Renters** | Renter accounts: opened on the first login, driver's license submitted by the renter and verified by staff, suspended by staff or closed by the renter. |
-| **Hosts** | Host accounts. Hosts are independent contractors: they add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
-| **Listing** | Hosts create, edit, price, publish and delist cars. Renters search by location, dates and car type. |
+| **Hosts** | Host accounts. Hosts are independent contractors: they add a profile photo, confirm a mobile number, submit a driver's license, add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
+| **Listing** | Hosts list a car step by step (Turo style, resumable), publish, pause, resume and delist it. Renters search by location, dates and car type. |
+| **Vehicle catalog** | Makes, models and model years (at most 20 years old) for the "Your car" step, and VIN decoding. Stateless: NHTSA vPIC plus a curated list of EU models. |
 | **Booking** | Renters book and cancel; hosts complete bookings. Each car's calendar prevents overlapping bookings. |
 | **Notifications** | Emails renters and hosts when something happens to their account or booking. Stateless: reacts to events and looks up the recipient by id. |
 | **Media** | Image uploads straight to S3 (one or many files at once), checked, cleaned of EXIF/GPS and resized to WebP variants in the background. Other modules refer to images by id. |
@@ -79,6 +80,17 @@ A listing has a list of photo links (`photoUrls`, up to 20, http/https). They ar
 or revised, returned with the listing and in search results, and at least one is needed to publish.
 There is no upload, storage or image processing yet: the links are stored as given. The demo data uses
 placeholder images from `picsum.photos`, for example `https://picsum.photos/seed/rav4-front/1200/800`.
+
+## Listing a car step by step
+
+Design and reasons: [v1, step by step](docs/listing/listing-wizard-v1-step-by-step.md). The host portal's wizard
+(`/host/vehicles/new`) saves each step to the module that owns it: car steps to Listing, host steps (profile photo,
+mobile number, driver's license, payout) to Hosts. A listing is `IN_PROGRESS` until submitted, then `ACTIVE` (or
+`SUBMITTED` until the host account is activated); an active listing can be paused and resumed. `GET /listings/mine/{id}`
+returns `completedSteps` and `nextStep`, so the wizard resumes where the host stopped.
+
+Phone codes are only written to the log (no SMS provider yet). For scripts, start the backend with
+`PHONE_VERIFICATION_FIXED_CODE=000000` so every code is `000000`; `scripts/seed-demo.sh` relies on it.
 
 ## Images (Media module)
 
@@ -177,7 +189,14 @@ STAFF_TOKEN=$(token staff admin@example.com admin)
 curl -s -X PUT $API/hosts/me -H "Authorization: Bearer $HOST_TOKEN"
 RENTER=$(curl -s -X PUT $API/renters/me -H "Authorization: Bearer $RENTER_TOKEN" | jq -r .id)
 
-# Ana onboards as a host: payout account, host agreement, activation
+# Ana onboards as a host: profile photo (an image she uploaded through Media, see "Images"), mobile number, driver's
+# license, payout account, host agreement, activation. scripts/seed-demo.sh shows the profile photo upload.
+curl -s -X POST $API/hosts/me/phone-verification -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"phoneNumber":"+38970123456"}'
+curl -s -X PUT $API/hosts/me/phone-number -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"phoneNumber":"+38970123456","code":"000000"}'   # the code from the log, or PHONE_VERIFICATION_FIXED_CODE
+curl -s -X PUT $API/hosts/me/driver-license -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"country":"MK","number":"MK1234567","firstName":"Ana","lastName":"Host","dateOfBirth":"1990-04-12","expiresOn":"2032-04-12"}'
 curl -s -X PUT $API/hosts/me/payout-account -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}'
 curl -s -X POST $API/hosts/me/agreement-acceptance -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
@@ -189,7 +208,7 @@ curl -s -X PUT $API/renters/me/driver-license -H "Authorization: Bearer $RENTER_
   -d '{"number":"DL-123456","issuedOn":"2015-01-01","expiresOn":"2031-01-01"}'
 curl -s -X POST $API/admin/renters/$RENTER/driver-license/verification -H "Authorization: Bearer $STAFF_TOKEN"
 
-# Ana lists a car (DRAFT) and publishes it (ACTIVE)
+# Ana lists a car in one request (the older way; the web app goes step by step, see above) and publishes it (ACTIVE)
 LISTING=$(curl -s -X POST $API/listings -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' -d '{
   "car": {"make":"Toyota","model":"RAV4","year":2022,"plate":"SK-1234-AB","bodyType":"SUV",
           "transmission":"AUTOMATIC","fuelType":"HYBRID","seats":5,"doors":5},
@@ -226,26 +245,45 @@ listing and booking it.
 | `GET /hosts/me` | HOST | The caller's host account, with the agreement version to accept |
 | `PUT /hosts/me/payout-account` | HOST | Set the payout account (IBAN, account holder) |
 | `POST /hosts/me/agreement-acceptance` | HOST | Accept the current host agreement |
-| `POST /hosts/me/activation` | HOST | Activate (needs payout account and current agreement); the host can then list |
+| `PUT /hosts/me/profile-photo` | HOST | Set the profile photo (`imageId` of a public image the host uploaded) |
+| `POST /hosts/me/phone-verification` | HOST | Send a code to a mobile number (202) |
+| `PUT /hosts/me/phone-number` | HOST | Confirm the mobile number with the code |
+| `PUT /hosts/me/driver-license` | HOST | Submit the host's driver's license (host at least 21, license valid) |
+| `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, driver's license, payout account and current agreement); the host can then list |
 | `POST /hosts/me/closure` | HOST | Close the account; the host's cars are delisted |
 | `GET /admin/renters/{id}` | STAFF | Get a renter account |
 | `POST /admin/renters/{id}/driver-license/verification` | STAFF | Verify the renter's license |
 | `POST /admin/renters/{id}/suspension` | STAFF | Suspend a renter |
 | `GET /admin/hosts/{id}` | STAFF | Get a host account |
 | `POST /admin/hosts/{id}/suspension` | STAFF | Suspend a host; their cars are delisted |
-| `POST /listings` | HOST | Create a draft listing (active hosts only) |
-| `GET /listings/{id}` | public | Get a listing |
+| `POST /listings/drafts` | HOST | Start a listing step by step (`IN_PROGRESS`) |
+| `PUT /listings/{id}/car` | HOST | Step "Your car": make, model, year, VIN, transmission, odometer, clean title, location |
+| `PUT /listings/{id}/goals` | HOST | Step "Your goals" (optional) |
+| `PUT /listings/{id}/monthly-trips` | HOST | Step "Monthly trips" (optional) |
+| `PUT /listings/{id}/availability` | HOST | Step "Car availability": notice, shortest and longest trip, daily price |
+| `PUT /listings/{id}/vehicle-details` | HOST | Step "Vehicle details": plate, body, fuel, seats, doors, features, description |
+| `PUT /listings/{id}/photos` | HOST | Step "Car photos": ordered image ids (first is the cover) |
+| `POST /listings/{id}/safety-standards-acknowledgement` | HOST | Step "Safety & quality standards" |
+| `GET /listings/mine/{id}` | HOST | One of the caller's listings in any status, with `completedSteps` and `nextStep` |
+| `POST /listings/{id}/pause` | HOST | Pause an active listing (not bookable) |
+| `POST /listings/{id}/resumption` | HOST | Resume a paused listing |
+| `POST /listings` | HOST | Create a listing in one request (older API, used by the seed script) |
+| `GET /listings/{id}` | public | Get an active listing |
 | `GET /listings/mine` | HOST | The caller's listings |
 | `GET /listings/search` | public | Active listings near a point, optionally free for `startDate`–`endDate`, filterable by `bodyType`, `transmission`, `fuelType`, `minSeats`, `maxDailyPrice` |
 | `PUT /listings/{id}` | HOST | Revise car details, features, terms, location and photo links (owner) |
 | `PUT /listings/{id}/daily-price` | HOST | Change the daily price (owner) |
-| `POST /listings/{id}/publication` | HOST | Publish or relist (owner) |
+| `POST /listings/{id}/publication` | HOST | Submit (every required step done), publish or relist (owner) |
 | `POST /listings/{id}/delisting` | HOST | Delist (owner) |
 | `POST /bookings` | RENTER | Book a car (verified license only) |
 | `GET /bookings/{id}` | RENTER, HOST | Get a booking (its renter or host) |
 | `GET /bookings/mine?role=RENTER\|HOST` | RENTER, HOST | The caller's bookings |
 | `POST /bookings/{id}/cancellation` | RENTER, HOST | Cancel before the start date (renter or host) |
 | `POST /bookings/{id}/completion` | HOST | Complete on or after the end date (host) |
+| `GET /vehicle-catalog/model-years` | any login | Model years offered (at most 20 years old) |
+| `GET /vehicle-catalog/makes?year=` | any login | Makes, optionally for a model year |
+| `GET /vehicle-catalog/models?make=&year=&query=` | any login | Models of a make and year |
+| `GET /vehicle-catalog/vins/{vin}` | any login | Decode a VIN (make, model, year, transmission when known) |
 | `POST /media/images` | any login | Announce 1..20 files, get one presigned upload ticket per file |
 | `POST /media/images/{id}/completion` | uploader | The file is uploaded; processing starts |
 | `GET /media/images/{id}` | public (private: uploader, staff) | Status and variant URLs |
