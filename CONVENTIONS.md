@@ -17,17 +17,18 @@ This file is the source of truth for how code in this project is structured. Fol
 | Auditing | Spring Data auditing (who/when) + Hibernate Envers (full change history) |
 | Mapping | MapStruct 1.6.x |
 | Boilerplate | Lombok (`lombok-mapstruct-binding` keeps it working with MapStruct; processor order in `pom.xml`: Lombok, binding, MapStruct) |
-| API docs | springdoc-openapi (Swagger UI at `/swagger-ui.html`) |
+| Security | Spring Security OAuth2 resource server; Keycloak 26.8 in Docker (realms `renters`, `hosts`, `staff`) |
+| API docs | springdoc-openapi (Swagger UI at `/swagger-ui.html`, "Authorize" with a bearer token) |
 | Tests | **None.** This project does not have tests; do not add test code or test dependencies. |
 
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `accounts`, `listing`, `booking`, plus the `shared` kernel.
-- **Renter and host are separate accounts**, modelled as two aggregates in Accounts: `RenterAccount` (with its `DriverLicense`) and `HostAccount`, each with its own ID (`RenterId`, `HostId`), repository, service (`IRenterAccountService`, `IHostAccountService`), endpoints (`/renters`, `/hosts`), table and events. A renter account never becomes a host account or the other way around. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, plus the `shared` kernel.
+- **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
-- **Each context names its own view of an account.** Accounts owns `RenterAccount`/`HostAccount`; Listing keeps a local `Host` (may this host list?); Booking keeps a local `Renter` (may this renter book, until when?). Local copies are filled only from Accounts' events.
+- **Each context names its own view of an account.** Renters owns `RenterAccount`, Hosts owns `HostAccount`; Listing keeps a local `Host` (may this host list?); Booking keeps a local `Renter` (may this renter book, until when?). Local copies are filled only from the owning module's events.
 - **Modules talk through events.** A module reacts to another module's published events and keeps its own local copy of what it needs (for example Booking's `CarCalendar` holds the listing's host and daily price).
 - **No CQRS.** One model per module, used for both reads and writes. No separate read models, command/query buses, query handlers, or event-sourced projections. Searches use the same repositories as writes.
 
@@ -38,11 +39,11 @@ This file is the source of truth for how code in this project is structured. Fol
   - `<module>.events`: event records other modules may listen to, marked `@NamedInterface("events")` in `package-info.java`.
   - Interfaces in the module root, such as the port `listing.ListingAvailability`.
 - Each module declares its allowed dependencies in `package-info.java` with `@ApplicationModule(allowedDependencies = {...})`.
-- **Dependency direction (no cycles):** `accounts` ← `listing` ← `booking`.
-  - Listing listens to Accounts' host events (`HostRegistered`, `HostDeactivated`) and ignores renters.
-  - Booking listens to Accounts' renter events (`DriverLicenseVerified`, `DriverLicenseSubmitted`, `RenterDeactivated`) and ignores hosts, and Listing (`CarListed`, `ListingPriceChanged`, `ListingDelisted`).
+- **Dependency direction (no cycles):** `hosts` ← `listing` ← `booking`, and `renters` ← `booking`. `renters` and `hosts` never depend on each other or on anything but `shared`.
+  - Listing listens to Hosts' events (`HostActivated` enrolls the host; `HostSuspended`, `HostClosed` stop listing) and ignores renters.
+  - Booking listens to Renters' events (`DriverLicenseSubmitted`, `DriverLicenseVerified`, `RenterSuspended`, `RenterClosed`) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingDelisted`), and ignores hosts.
   - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a port in its root package and Booking implements it (dependency inversion).
-- `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, `Money`, `DateRange`, domain exceptions, auditing, the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
+- `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, the shared value objects `Money`, `DateRange`, `Email`, `PersonName`, domain exceptions, auditing, the security setup (`shared.security`, `shared.infrastructure.security`), the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
 
 ## 4. Layers inside a module
 
@@ -52,7 +53,7 @@ api  ──▶  application  ──▶  domain
 
 | Layer | Responsibility | May depend on | Must NOT contain |
 |---|---|---|---|
-| `api` | REST controllers only: HTTP mapping, `@Valid`, headers, status codes | `application` (services and `dto`), `shared` | Mapping code, domain types, business rules, JPA, repositories |
+| `api` | REST controllers only: HTTP mapping, `@Valid`, `@CurrentAccount`, status codes | `application` (services and `dto`), `shared` | Mapping code, domain types, business rules, JPA, repositories |
 | `application` | Use cases (application services): take request DTOs, map them to domain values, load the aggregate, call domain behavior, save it (which publishes its events), map the result to a response DTO. Owns transactions. Request/response DTO records (`dto`) and DTO mappers (`mapper`). Listeners for other modules' events. Ports implemented for other modules | `domain`, `shared` | HTTP types, JPA queries, business rules |
 | `domain` | Aggregates, entities, value objects, repository interfaces (Spring Data), query specifications, domain exceptions | `shared.domain`, its own `events`, Spring Data (`Repository`, `Specification`), and the persistence annotations listed in section 8a | Web, Jackson, MapStruct, application services, business rules spread outside the aggregates |
 
@@ -61,7 +62,7 @@ Rules:
 - Controllers call application services only, never repositories or mappers.
 - Public application service methods take request DTOs / `UUID`s and return response DTOs, never aggregates or JPA entities. Services used only by event listeners (for example `ICarCalendarService`) take domain values.
 - **One model.** The aggregates are the persisted model: there are no separate JPA entity classes, persistence mappers or repository adapters (section 8a). Infrastructure-only code (Spring config, auditing) lives in `shared`.
-- The acting account (renter or host) comes from the `X-Account-Id` header (`ApiHeaders.ACCOUNT_ID`) until authentication is added. Controllers pass it to services for permission checks. Auditing never reads it in business code: see section 10.
+- The acting account comes from the access token: a controller parameter `@CurrentAccount UUID actor` (the token's `sub`) or `@CurrentAccount AuthenticatedUser user` (id, kind, name, email). Controllers pass it to services. Never read it from a header or the request body. Auditing never reads it in business code: see section 10.
 
 ## 4a. Services behind interfaces, dependency injection and Lombok
 
@@ -69,21 +70,39 @@ Rules:
 - **Dependency injection by constructor only.** Beans declare their dependencies as `private final` fields and use Lombok `@RequiredArgsConstructor`. No `@Autowired` fields or setters, and never `new` a service, repository, mapper or other bean.
 - **Lombok usage:** `@RequiredArgsConstructor` on Spring beans; `@Getter` on aggregates and entities. Records stay plain records. Persisted aggregates and entities also get `@NoArgsConstructor(access = AccessLevel.PROTECTED)`, for JPA only. Never `@Setter`, `@Data`, `@Builder` or a public no-arg constructor on domain classes.
 
+## 4b. Security and roles
+
+One security setup for the whole application, in the shared kernel. No module has its own security code.
+
+- **Who may log in where:** three Keycloak realms, three user bases. `renters` (self sign-up), `hosts` (self sign-up), `staff` (no sign-up, accounts created by an admin). Each realm has the client `carsharing-web` (the Next.js app, code flow + PKCE) and `carsharing-dev-cli` (password grant, local scripts only). Realm files: `docker-compose/keycloak/realms/*.json`, imported on the first start.
+- **Roles:** each realm gives every user one realm role as its default role: `RENTER`, `HOST` or `STAFF`. `SecurityConfig` trusts exactly the three issuers (explicit allow-list, `JwtIssuerAuthenticationManagerResolver`), checks signature, expiry, issuer and audience `carsharing-api`. `RealmJwtAuthenticationConverter` grants `ROLE_<role>` only when the token carries its own realm's role (`realm_access.roles`), so a role and an issuer that don't match grant nothing.
+- **Identity is (issuer, sub), never the email.** The issuer fixes the kind (`AccountKind`), the `sub` is the account id inside it. Emails are not unique across kinds.
+- **What goes where:**
+  | Question | Where |
+  |---|---|
+  | Is the token valid, and may this kind of account call this endpoint at all? | `SecurityConfig` URL rules (`/api/v1/renters/**` RENTER, `/api/v1/hosts/**` and listing writes HOST, `/api/v1/admin/**` STAFF, `POST /bookings` RENTER, ...) |
+  | Who is calling? | `@CurrentAccount` / `CurrentUser` |
+  | Is this the caller's own resource? | the application service now (pure ownership), or the aggregate when ownership is a business rule (`Listing.ensureOwnedBy`) |
+  | Does the business allow it (verified license, active host, no overlap)? | the aggregate (`renter.ensureCanRent`, `host.ensureCanList`) |
+- **Account linking:** the first login calls `PUT /api/v1/renters/me` or `PUT /api/v1/hosts/me`, which opens the account with id = `sub` (idempotent; later calls copy name and email from the token).
+- **Refresh tokens** are rotated and single-use (`revokeRefreshToken`, max reuse 0). The frontend refreshes them; the API only ever sees access tokens (5 minutes).
+
 ## 5. Project layout
 
 ```
 peer-2-peer-car-sharing/
 ├── CONVENTIONS.md, README.md, pom.xml, mvnw
-├── docker-compose/                           PostgreSQL for local development
+├── docker-compose/                           PostgreSQL and Keycloak for local development (keycloak/realms: realm imports)
 └── src/main
     ├── java/com/carsharing
     │   ├── CarSharingApplication.java
     │   ├── shared                            open shared kernel
     │   │   ├── domain                        BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
-    │   │   ├── api                           GlobalExceptionHandler, ErrorResponse, ApiHeaders
+    │   │   ├── api                           GlobalExceptionHandler, ErrorResponse
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
-    │   │   └── infrastructure/config         SharedMappingConfig, Clock
-    │   ├── accounts | listing | booking
+    │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
+    │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
+    │   ├── renters | hosts | listing | booking
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -91,7 +110,7 @@ peer-2-peer-car-sharing/
     │   │   └── domain/{model,repository,exception}
     └── resources
         ├── application.yml
-        └── db/migration/{shared,accounts,listing,booking}
+        └── db/migration/{shared,renters,hosts,listing,booking}
 ```
 
 ## 6. Records
@@ -127,7 +146,7 @@ Mappers sit at the boundary between the API records and the domain. All mappers 
 - **Business rules live in the aggregates.** Every decision about what is allowed (who may list, who may book, whether a booking can be cancelled, whether dates overlap) is a method on the aggregate that throws a domain exception, for example `renter.ensureCanRent(period)` or `host.ensureCanList()`. Application services never make that decision with their own `if`/`throw`.
 - **Services stay thin:** load the aggregate(s), call one business method, save, map the result. Checks that need a repository (email uniqueness) are the only rule-related code allowed in a service.
 - **Base classes hold technical concerns only.** `BaseEntity` and `BaseAggregateRoot` contain id-based equality, `version`, created/updated by and at, the soft-delete flag and domain-event recording. Never put business rules or business state in them.
-- **Ownership and security checks.** A pure access check ("is the caller this account?", as in the account services) stays in the application service for now and moves to Spring Security when authentication is added. When ownership is itself a business rule of the aggregate (only the owning host changes a listing: `Listing.ensureOwnedBy`), it lives in the aggregate.
+- **Ownership and security checks.** Role checks are Spring Security's (section 4b). A pure ownership check ("is this booking the caller's?") stays in the application service. When ownership is itself a business rule of the aggregate (only the owning host changes a listing: `Listing.ensureOwnedBy`), it lives in the aggregate.
 - One aggregate changed per transaction. The single documented exception is `BookingServiceImpl.book`: `CarCalendar` guards the no-overlap rule and the new `Booking` is created from its result, so both commit together.
 - Concurrency is protected by optimistic locking (`version`); a conflict returns HTTP 409.
 - Entities inside an aggregate (`Reservation` in `CarCalendar`) are created and changed only by their root (package-private methods), and refer to their root by ID, never by object.
@@ -169,8 +188,8 @@ Every aggregate root extends `shared.domain.BaseAggregateRoot` (which extends `s
 public class Booking extends BaseAggregateRoot { ... }
 ```
 
-- **No hard deletes.** Rows are never physically removed. Business "removal" is a state change in the domain (`Listing.delist()`, `Booking.cancel()`, `RenterAccount.deactivate()`, `HostAccount.deactivate()`, a released `Reservation` keeps its row with `active = false`). `@SQLDelete` is the safety net that turns any accidental delete into a soft delete. Child collections (`CarCalendar.reservations`) only ever grow; children are changed in place, never removed (no `orphanRemoval`).
-- **Who and when** (same pattern as the course services): `BaseEntity` has `createdAt`/`createdBy` (`updatable = false`) and `updatedAt`/`updatedBy` (`insertable = false`, so they stay empty until the first update), filled by Spring Data auditing (`AuditingEntityListener`). Who performed the action is registered in one place, `shared.audit.AuditAwareImpl` (`@Component("auditAwareImpl") implements AuditorAware<String>`), enabled with `@EnableJpaAuditing(auditorAwareRef = "auditAwareImpl")` on `CarSharingApplication`. It returns the `X-Account-Id` of the current request, `SYSTEM` outside a request (event listeners) and `ANONYMOUS` when the header is missing. When Spring Security is added, only `AuditAwareImpl` changes.
+- **No hard deletes.** Rows are never physically removed. Business "removal" is a state change in the domain (`Listing.delist()`, `Booking.cancel()`, `RenterAccount.close()`, `HostAccount.suspend()`, a released `Reservation` keeps its row with `active = false`). `@SQLDelete` is the safety net that turns any accidental delete into a soft delete. Child collections (`CarCalendar.reservations`) only ever grow; children are changed in place, never removed (no `orphanRemoval`).
+- **Who and when** (same pattern as the course services): `BaseEntity` has `createdAt`/`createdBy` (`updatable = false`) and `updatedAt`/`updatedBy` (`insertable = false`, so they stay empty until the first update), filled by Spring Data auditing (`AuditingEntityListener`). Who performed the action is registered in one place, `shared.audit.AuditAwareImpl` (`@Component("auditAwareImpl") implements AuditorAware<String>`), enabled with `@EnableJpaAuditing(auditorAwareRef = "auditAwareImpl")` on `CarSharingApplication`. It returns the principal name of the access token, `<kind>:<sub>` (for example `host:9f8e...`, `staff:...`), `SYSTEM` outside a request (event listeners) and `ANONYMOUS` for an unauthenticated request (public endpoints).
 - **Full change history.** Hibernate Envers writes every version of every row to `audit.<table>_aud`, with `revtype` (0 insert, 1 update, 2 delete) and a revision in `audit.revisions` holding the time and `changed_by`. `AuditRevisionListener` takes `changed_by` from the same `AuditorAware`, so both always agree.
 - Every new aggregate or entity needs its table **and** its `audit.<table>_aud` table in the Flyway migration.
 - `BaseEntity` has getters only; Spring Data auditing, Hibernate and the database fill its fields.
@@ -179,13 +198,13 @@ public class Booking extends BaseAggregateRoot { ... }
 
 - Use the ubiquitous language of each module in class, method, and field names. The same word can mean different things in different modules: do not share domain classes between modules; only `shared` is common.
 - Suffixes: `XxxController`, `IXxxService` / `XxxServiceImpl` (application), `XxxRequest` / `XxxResponse` / `XxxDto` (DTOs), `XxxDtoMapper`, `XxxRepository`, `XxxEventsListener`. Aggregates carry no suffix (`Booking`, not `BookingEntity`).
-- Typed IDs as records wrapping `UUID` and annotated `@Embeddable`: `RenterId`, `HostId`, `ListingId`, `BookingId`. Each module defines its own (Accounts, Listing and Booking each have their own `HostId`/`RenterId` for their own view of that account).
+- Typed IDs as records wrapping `UUID` and annotated `@Embeddable`: `RenterId`, `HostId`, `ListingId`, `BookingId`. Each module defines its own (Renters/Hosts, Listing and Booking each have their own `HostId`/`RenterId` for their own view of that account).
 - REST paths: plural nouns, kebab-case, versioned (`/api/v1/bookings`). State changes are sub-resources named as nouns: `POST /listings/{id}/publication`, `POST /bookings/{id}/cancellation`.
 - Database: snake_case, plural table names, one schema per module.
 
 ## 12. Database and Docker
 
-- One PostgreSQL container and one database (`carsharing`) for local development: `docker compose -f docker-compose/docker-compose.yml up -d`.
-- **One schema per module** (`accounts`, `listing`, `booking`) plus `audit` (Envers history). A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
+- One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`) plus `audit` (Envers history). A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
