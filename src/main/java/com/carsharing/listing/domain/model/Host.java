@@ -16,7 +16,7 @@ import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 
 /**
- * Listing's own view of a host account: who may list cars. Created when Accounts reports HostRegistered.
+ * Listing's own view of a host account: who may list cars. Created when Hosts reports HostActivated.
  * Persisted in {@code listing.hosts}.
  */
 @Entity

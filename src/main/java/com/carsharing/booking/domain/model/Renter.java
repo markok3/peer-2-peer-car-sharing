@@ -19,7 +19,7 @@ import org.hibernate.envers.Audited;
 
 /**
  * Booking's own view of a renter account (host accounts never appear here, so hosts cannot book): whether their driver's license is verified, and until when.
- * Kept up to date from Accounts events. Persisted in {@code booking.renters}.
+ * Kept up to date from Renters events. Persisted in {@code booking.renters}.
  */
 @Entity
 @Table(name = "renters", schema = "booking")

@@ -1,0 +1,117 @@
+package com.carsharing.shared.infrastructure.security;
+
+import com.carsharing.shared.security.AccountKind;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
+import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerAuthenticationManagerResolver;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+/**
+ * The API is a stateless OAuth2 resource server. It trusts access tokens from exactly three Keycloak realms
+ * ({@code renters}, {@code hosts}, {@code staff}), an explicit allow-list; any other issuer gets 401.
+ * The role comes from the token's realm role, cross-checked against the issuer (see {@link RealmJwtAuthenticationConverter}).
+ * <p>
+ * This class answers "is the token valid, and may this kind of account call this endpoint at all?".
+ * Whether the business allows the action (owning the listing, a verified license, an active host) is decided by the
+ * aggregates, never here.
+ */
+@Configuration
+@EnableWebSecurity
+@EnableConfigurationProperties(SecurityProperties.class)
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+    private static final String RENTER = AccountKind.RENTER.role();
+    private static final String HOST = AccountKind.HOST.role();
+    private static final String STAFF = AccountKind.STAFF.role();
+
+    private final SecurityProperties properties;
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                .csrf(AbstractHttpConfigurer::disable)            // stateless API, no cookies
+                .cors(Customizer.withDefaults())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
+                                "/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers("/api/v1/admin/**").hasRole(STAFF)
+                        .requestMatchers("/api/v1/renters/**").hasRole(RENTER)
+                        .requestMatchers("/api/v1/hosts/**").hasRole(HOST)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/listings/mine").hasRole(HOST)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/listings/**").permitAll()
+                        .requestMatchers("/api/v1/listings/**").hasRole(HOST)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole(RENTER)
+                        .requestMatchers("/api/v1/bookings/**").hasAnyRole(RENTER, HOST)
+                        .anyRequest().authenticated())
+                .oauth2ResourceServer(oauth2 -> oauth2.authenticationManagerResolver(issuerResolver()));
+        return http.build();
+    }
+
+    /**
+     * Picks the realm by the token's {@code iss}, from an explicit allow-list (Spring Security's "dynamic tenants"
+     * setup). {@code JwtIssuerAuthenticationManagerResolver.fromTrustedIssuers(...)} does the same lookup but cannot
+     * add the audience check or the role converter, so the managers are built here.
+     * Tokens from any other issuer are rejected (401). The decoder of each realm is created on its first token, so
+     * the API starts even when Keycloak is down.
+     */
+    private JwtIssuerAuthenticationManagerResolver issuerResolver() {
+        Map<String, AccountKind> trustedIssuers = Arrays.stream(AccountKind.values())
+                .collect(Collectors.toMap(properties::issuerOf, Function.identity()));
+        Map<String, AuthenticationManager> managers = new ConcurrentHashMap<>();
+        return new JwtIssuerAuthenticationManagerResolver(issuer -> {
+            AccountKind kind = trustedIssuers.get(issuer);
+            return kind == null ? null : managers.computeIfAbsent(issuer, i -> authenticationManager(i, kind));
+        });
+    }
+
+    private AuthenticationManager authenticationManager(String issuer, AccountKind kind) {
+        NimbusJwtDecoder decoder = JwtDecoders.fromIssuerLocation(issuer);
+        OAuth2TokenValidator<Jwt> audience = new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
+                aud -> aud != null && aud.contains(properties.audience()));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
+                audience));
+        JwtAuthenticationProvider provider = new JwtAuthenticationProvider(decoder);
+        provider.setJwtAuthenticationConverter(new RealmJwtAuthenticationConverter(kind));
+        return provider::authenticate;
+    }
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration cors = new CorsConfiguration();
+        cors.setAllowedOrigins(properties.corsAllowedOrigins());
+        cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", cors);
+        return source;
+    }
+}

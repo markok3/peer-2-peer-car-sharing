@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps Listing's view of hosts in step with Accounts.
+ * Keeps Listing's view of hosts in step with the Hosts module.
  */
 @Service
 @Transactional
@@ -32,7 +32,7 @@ public class HostServiceImpl implements IHostService {
     }
 
     /**
-     * A deactivated host account can no longer list cars: their active listings are delisted.
+     * A suspended or closed host account can no longer list cars: their active listings are delisted.
      */
     @Override
     public void deactivate(HostId hostId) {

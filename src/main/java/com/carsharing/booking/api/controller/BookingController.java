@@ -4,7 +4,7 @@ import com.carsharing.booking.application.dto.BookingResponse;
 import com.carsharing.booking.application.dto.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.application.service.IBookingService;
-import com.carsharing.shared.api.ApiHeaders;
+import com.carsharing.shared.security.CurrentAccount;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
@@ -15,14 +15,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * HTTP only: validates request records, passes them to the service, returns response records.
- * The acting account is passed in the {@code X-Account-Id} header until authentication is added.
+ * The acting account comes from the access token ({@code @CurrentAccount}). Spring Security lets only renters
+ * book; renters and hosts may read, cancel and complete, and {@code Booking} decides whether this account may.
  */
 @RestController
 @RequestMapping("/api/v1/bookings")
@@ -32,30 +32,30 @@ public class BookingController {
     private final IBookingService bookingService;
 
     @PostMapping
-    public ResponseEntity<BookingResponse> book(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor,
+    public ResponseEntity<BookingResponse> book(@CurrentAccount UUID actor,
                                                 @Valid @RequestBody CreateBookingRequest request) {
         BookingResponse booking = bookingService.book(actor, request);
         return ResponseEntity.created(URI.create("/api/v1/bookings/" + booking.id())).body(booking);
     }
 
     @GetMapping("/{bookingId}")
-    public BookingResponse get(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor, @PathVariable UUID bookingId) {
+    public BookingResponse get(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
         return bookingService.getBooking(actor, bookingId);
     }
 
     @GetMapping("/mine")
-    public List<BookingResponse> mine(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor,
+    public List<BookingResponse> mine(@CurrentAccount UUID actor,
                                       @RequestParam(defaultValue = "RENTER") BookingRole role) {
         return bookingService.bookingsOf(actor, role);
     }
 
     @PostMapping("/{bookingId}/cancellation")
-    public BookingResponse cancel(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor, @PathVariable UUID bookingId) {
+    public BookingResponse cancel(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
         return bookingService.cancel(actor, bookingId);
     }
 
     @PostMapping("/{bookingId}/completion")
-    public BookingResponse complete(@RequestHeader(ApiHeaders.ACCOUNT_ID) UUID actor, @PathVariable UUID bookingId) {
+    public BookingResponse complete(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
         return bookingService.complete(actor, bookingId);
     }
 }
