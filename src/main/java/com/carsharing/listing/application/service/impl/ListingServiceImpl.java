@@ -1,6 +1,19 @@
 package com.carsharing.listing.application.service.impl;
 
 import com.carsharing.listing.ListingAvailability;
+import com.carsharing.listing.application.dto.AcknowledgeSafetyStandardsRequest;
+import com.carsharing.listing.application.dto.ArrangePhotosRequest;
+import com.carsharing.listing.application.dto.DescribeCarRequest;
+import com.carsharing.listing.application.dto.DescribeVehicleRequest;
+import com.carsharing.listing.application.dto.SetAvailabilityRequest;
+import com.carsharing.listing.application.dto.SetGoalsRequest;
+import com.carsharing.listing.application.dto.SetMonthlyTripsRequest;
+import com.carsharing.listing.domain.model.ImageId;
+import com.carsharing.listing.domain.repository.HostImageRepository;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.Year;
+import java.util.Optional;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.ListingResponse;
@@ -48,15 +61,70 @@ public class ListingServiceImpl implements IListingService {
     private final ListingRepository listings;
     private final HostRepository hosts;
     private final ObjectProvider<ListingAvailability> availability;
+    private final HostImageRepository hostImages;
     private final ListingDtoMapper mapper;
+    private final Clock clock;
+
+    // --- Listing a car step by step -----------------------------------------------------------------------------
+
+    @Override
+    public ListingResponse start(UUID actor) {
+        HostId hostId = mapper.toHostId(actor);
+        return mapper.toResponse(listings.save(Listing.start(hostId, hosts.findById(hostId))));
+    }
+
+    @Override
+    public ListingResponse describeCar(UUID actor, UUID listingId, DescribeCarRequest request) {
+        return changeOwn(actor, listingId, listing -> listing.describeCar(mapper.toCar(request),
+                mapper.toCondition(request), mapper.toLocation(request.location()), Year.now(clock).getValue()));
+    }
+
+    @Override
+    public ListingResponse setGoals(UUID actor, UUID listingId, SetGoalsRequest request) {
+        return changeOwn(actor, listingId, listing -> listing.setGoals(request.goals(), request.carUsage()));
+    }
+
+    @Override
+    public ListingResponse setMonthlyTrips(UUID actor, UUID listingId, SetMonthlyTripsRequest request) {
+        return changeOwn(actor, listingId, listing -> listing.setMonthlySharingTarget(request.target()));
+    }
+
+    @Override
+    public ListingResponse setAvailability(UUID actor, UUID listingId, SetAvailabilityRequest request) {
+        return changeOwn(actor, listingId, listing -> listing.setAvailability(mapper.toAvailability(request),
+                mapper.toMoney(request.dailyPrice())));
+    }
+
+    @Override
+    public ListingResponse describeVehicle(UUID actor, UUID listingId, DescribeVehicleRequest request) {
+        return changeOwn(actor, listingId, listing -> listing.describeVehicle(mapper.toSpecs(request),
+                request.features(), request.description()));
+    }
+
+    @Override
+    public ListingResponse arrangePhotos(UUID actor, UUID listingId, ArrangePhotosRequest request) {
+        List<ImageId> imageIds = mapper.toImageIds(request.photoIds());
+        return changeOwn(actor, listingId,
+                listing -> listing.arrangePhotos(imageIds, hostImages.findAllByIdIn(imageIds)));
+    }
+
+    @Override
+    public ListingResponse acknowledgeSafetyStandards(UUID actor, UUID listingId,
+                                                      AcknowledgeSafetyStandardsRequest request) {
+        return changeOwn(actor, listingId,
+                listing -> listing.acknowledgeSafetyStandards(request.version(), LocalDate.now(clock)));
+    }
+
+    // --- Creating in one go -------------------------------------------------------------------------------------
 
     @Override
     public ListingResponse createDraft(UUID actor, CreateListingRequest request) {
         HostId hostId = mapper.toHostId(actor);
         Host host = loadHost(hostId);
         ListingDetails details = mapper.toDetails(request);
-        Listing listing = Listing.draft(host, details.car(), details.features(), details.rentalTerms(),
-                details.location(), mapper.toMoney(request.dailyPrice()), details.photoUrls());
+        Listing listing = Listing.draft(host, details.car(), details.specs(), details.features(),
+                details.rentalTerms(), details.location(), mapper.toMoney(request.dailyPrice()), details.photoUrls(),
+                Year.now(clock).getValue());
         return mapper.toResponse(listings.save(listing));
     }
 
@@ -64,7 +132,7 @@ public class ListingServiceImpl implements IListingService {
     public ListingResponse reviseDetails(UUID actor, UUID listingId, ReviseListingRequest request) {
         ListingDetails details = mapper.toDetails(request);
         return changeOwn(actor, listingId, listing -> {
-            listing.updateCarDetails(details.car());
+            listing.updateCarDetails(details.car(), details.specs(), Year.now(clock).getValue());
             listing.updateFeatures(details.features());
             listing.updateRentalTerms(details.rentalTerms());
             listing.relocate(details.location());
@@ -77,10 +145,24 @@ public class ListingServiceImpl implements IListingService {
         return changeOwn(actor, listingId, listing -> listing.changeDailyPrice(mapper.toMoney(request.dailyPrice())));
     }
 
+    // --- Lifecycle ----------------------------------------------------------------------------------------------
+
+    /** Loads Listing's view of the host (empty while the host account is not activated); the listing decides. */
     @Override
     public ListingResponse publish(UUID actor, UUID listingId) {
-        Host host = loadHost(mapper.toHostId(actor));
+        Optional<Host> host = hosts.findById(mapper.toHostId(actor));
         return changeOwn(actor, listingId, listing -> listing.publish(host));
+    }
+
+    @Override
+    public ListingResponse pause(UUID actor, UUID listingId) {
+        return changeOwn(actor, listingId, Listing::pause);
+    }
+
+    @Override
+    public ListingResponse resume(UUID actor, UUID listingId) {
+        Host host = loadHost(mapper.toHostId(actor));
+        return changeOwn(actor, listingId, listing -> listing.resume(host));
     }
 
     @Override
@@ -88,10 +170,26 @@ public class ListingServiceImpl implements IListingService {
         return changeOwn(actor, listingId, Listing::delist);
     }
 
+    // --- Reading ------------------------------------------------------------------------------------------------
+
+    /** Only active listings are public; any other status is "not found" for everyone but the owner. */
     @Transactional(readOnly = true)
     @Override
     public ListingResponse getListing(UUID listingId) {
-        return mapper.toResponse(load(mapper.toListingId(listingId)));
+        ListingId id = mapper.toListingId(listingId);
+        Listing listing = load(id);
+        if (!listing.isActive()) {
+            throw new ListingNotFoundException(id);
+        }
+        return mapper.toResponse(listing);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public ListingResponse getMine(UUID actor, UUID listingId) {
+        Listing listing = load(mapper.toListingId(listingId));
+        listing.ensureOwnedBy(mapper.toHostId(actor));
+        return mapper.toResponse(listing);
     }
 
     @Transactional(readOnly = true)

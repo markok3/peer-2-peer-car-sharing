@@ -5,13 +5,15 @@ import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.ListingDelisted;
+import com.carsharing.listing.events.ListingPaused;
 import com.carsharing.listing.events.ListingPriceChanged;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Reacts to Listing events: opens, reprices and closes car calendars.
+ * Reacts to Listing events: opens, reprices and closes car calendars. A paused listing closes its calendar like a
+ * delisted one (no new bookings, existing ones stay); resuming it publishes {@code CarListed}, which reopens it.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,6 +33,11 @@ public class ListingEventsListener {
 
     @ApplicationModuleListener
     void on(ListingDelisted event) {
+        calendarService.carDelisted(new ListingId(event.listingId()));
+    }
+
+    @ApplicationModuleListener
+    void on(ListingPaused event) {
         calendarService.carDelisted(new ListingId(event.listingId()));
     }
 }
