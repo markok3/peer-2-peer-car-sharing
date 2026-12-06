@@ -1,30 +1,54 @@
 #!/usr/bin/env bash
-# Seeds demo data for showcasing: one host with three published cars (with photo links) and one verified renter.
-# Photos are plain URLs (placeholder images from picsum.photos); there is no upload or storage yet.
+# Seeds demo data for showcasing, using the demo users of the Keycloak realms (docker-compose/keycloak/realms):
+#   host   ana.host@example.com / host     -> linked, payout account, agreement accepted, ACTIVE, three published cars
+#   renter bo.renter@example.com / renter  -> linked, driver's license submitted and verified by staff
+#   staff  admin@example.com / admin      -> verifies the license
+# Tokens come from Keycloak's password grant on the public client carsharing-dev-cli (local development only;
+# the web app uses the authorization code flow). Photos are plain URLs (placeholder images from picsum.photos).
 #
-# Usage: ./scripts/seed-demo.sh [base-url]     (default http://localhost:8080)
+# Usage: ./scripts/seed-demo.sh [api-base-url] [keycloak-url]
+#        (defaults http://localhost:8080 and http://localhost:8180). Safe to run again: it adds three more cars.
 set -euo pipefail
 
 API="${1:-http://localhost:8080}/api/v1"
+KEYCLOAK="${2:-http://localhost:8180}"
 JSON='Content-Type: application/json'
-SUFFIX=$(date +%s)   # keeps emails unique, so the script can be run more than once
 
 id_of() { grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4; }
 
-HOST=$(curl -sf -X POST "$API/hosts" -H "$JSON" \
-  -d '{"firstName":"Ana","lastName":"Host","email":"ana.'"$SUFFIX"'@example.com"}' | id_of)
-RENTER=$(curl -sf -X POST "$API/renters" -H "$JSON" \
-  -d '{"firstName":"Bo","lastName":"Renter","email":"bo.'"$SUFFIX"'@example.com"}' | id_of)
-curl -sf -X PUT "$API/renters/$RENTER/driver-license" -H "X-Account-Id: $RENTER" -H "$JSON" \
-  -d '{"number":"DL-'"$SUFFIX"'","issuedOn":"2015-01-01","expiresOn":"2031-01-01"}' > /dev/null
-curl -sf -X POST "$API/renters/$RENTER/driver-license/verification" > /dev/null
+token() { # realm username password
+  curl -sf -X POST "$KEYCLOAK/realms/$1/protocol/openid-connect/token" \
+    -d grant_type=password -d client_id=carsharing-dev-cli -d "username=$2" -d "password=$3" \
+    | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
+}
 
-sleep 2   # Listing learns about the new host account from an event, asynchronously
+HOST_TOKEN=$(token hosts ana.host@example.com host)
+RENTER_TOKEN=$(token renters bo.renter@example.com renter)
+STAFF_TOKEN=$(token staff admin@example.com admin)
+as_host=(-H "Authorization: Bearer $HOST_TOKEN")
+as_renter=(-H "Authorization: Bearer $RENTER_TOKEN")
+as_staff=(-H "Authorization: Bearer $STAFF_TOKEN")
+
+# Host: first login opens the account (ONBOARDING); payout account + current agreement, then activation.
+HOST=$(curl -sf -X PUT "$API/hosts/me" "${as_host[@]}" | id_of)
+curl -sf -X PUT "$API/hosts/me/payout-account" "${as_host[@]}" -H "$JSON" \
+  -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}' > /dev/null
+VERSION=$(curl -sf "$API/hosts/me" "${as_host[@]}" | grep -o '"requiredAgreementVersion":"[^"]*"' | cut -d'"' -f4)
+curl -sf -X POST "$API/hosts/me/agreement-acceptance" "${as_host[@]}" -H "$JSON" -d '{"version":"'"$VERSION"'"}' > /dev/null
+curl -s -o /dev/null -X POST "$API/hosts/me/activation" "${as_host[@]}"   # 422 when already active: fine
+
+# Renter: first login opens the account; license submitted by the renter, verified by staff.
+RENTER=$(curl -sf -X PUT "$API/renters/me" "${as_renter[@]}" | id_of)
+curl -sf -X PUT "$API/renters/me/driver-license" "${as_renter[@]}" -H "$JSON" \
+  -d '{"number":"DL-123456","issuedOn":"2015-01-01","expiresOn":"2031-01-01"}' > /dev/null
+curl -sf -X POST "$API/admin/renters/$RENTER/driver-license/verification" "${as_staff[@]}" > /dev/null
+
+sleep 2   # Listing learns about the activated host from an event, asynchronously
 
 create_listing() {
   local id
-  id=$(curl -sf -X POST "$API/listings" -H "X-Account-Id: $HOST" -H "$JSON" -d "$1" | id_of)
-  curl -sf -X POST "$API/listings/$id/publication" -H "X-Account-Id: $HOST" > /dev/null
+  id=$(curl -sf -X POST "$API/listings" "${as_host[@]}" -H "$JSON" -d "$1" | id_of)
+  curl -sf -X POST "$API/listings/$id/publication" "${as_host[@]}" > /dev/null
   echo "$id"
 }
 
@@ -63,11 +87,13 @@ L3=$(create_listing '{
 
 cat <<OUT
 Demo data created.
-  Host   (X-Account-Id): $HOST
-  Renter (X-Account-Id): $RENTER
+  Host   ana.host@example.com / host     id $HOST
+  Renter bo.renter@example.com / renter  id $RENTER
   Listings: $L1 $L2 $L3
 
-Try:
+Log in at http://localhost:3000 with those users, or call the API with a token:
+  TOKEN=\$(curl -s -d grant_type=password -d client_id=carsharing-dev-cli -d username=bo.renter@example.com \\
+    -d password=renter $KEYCLOAK/realms/renters/protocol/openid-connect/token | jq -r .access_token)
+  curl -H "Authorization: Bearer \$TOKEN" $API/renters/me
   curl "$API/listings/search?latitude=42.0&longitude=21.43&radiusKm=5"
-  curl "$API/listings/$L1"
 OUT
