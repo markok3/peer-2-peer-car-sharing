@@ -1,5 +1,6 @@
 package com.carsharing.shared.audit;
 
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.data.domain.AuditorAware;
 import org.springframework.security.core.Authentication;
@@ -34,6 +35,6 @@ public class AuditAwareImpl implements AuditorAware<String> {
         if (authentication instanceof JwtAuthenticationToken token) {
             return Optional.of(token.getName());
         }
-        return Optional.of(RequestContextHolder.getRequestAttributes() == null ? SYSTEM : ANONYMOUS);
+        return Optional.of(Objects.isNull(RequestContextHolder.getRequestAttributes()) ? SYSTEM : ANONYMOUS);
     }
 }

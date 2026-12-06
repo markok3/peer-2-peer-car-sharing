@@ -38,10 +38,13 @@ server:
   port: ${SERVER_PORT:8080}
 
 # Authentication: Keycloak (docker-compose) issues the access tokens; this API only validates them.
-# Trusted issuers are <keycloak-url>/realms/{renters,hosts,staff}; the realm decides the role (RENTER, HOST, ADMIN).
+# Trusted issuers are <keycloak-url>/realms/{renters,hosts,staff}; the realm decides the role (RENTER, HOST, STAFF).
+# keycloak-url is Keycloak's public URL (in the tokens' iss): the browser reaches it under the frontend's origin.
+# The signing keys are fetched from keycloak-internal-url, straight from Keycloak.
 app:
   security:
-    keycloak-url: ${KEYCLOAK_URL:http://localhost:8180}
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
+    keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
     audience: carsharing-api
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 

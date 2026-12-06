@@ -73,10 +73,10 @@ public abstract class BaseEntity {
         if (this == other) {
             return true;
         }
-        if (other == null || Hibernate.getClass(this) != Hibernate.getClass(other)) {
+        if (Objects.isNull(other) || Hibernate.getClass(this) != Hibernate.getClass(other)) {
             return false;
         }
-        return getId() != null && getId().equals(((BaseEntity) other).getId());
+        return Objects.nonNull(getId()) && getId().equals(((BaseEntity) other).getId());
     }
 
     @Override

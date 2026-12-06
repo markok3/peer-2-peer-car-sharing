@@ -4,6 +4,7 @@ import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.model.ListingStatus;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -22,19 +23,19 @@ final class ListingSpecifications {
                 c.minLatitude(), c.maxLatitude()));
         specs.add((root, query, cb) -> cb.between(root.get("location").get("longitude"),
                 c.minLongitude(), c.maxLongitude()));
-        if (c.bodyType() != null) {
+        if (Objects.nonNull(c.bodyType())) {
             specs.add((root, query, cb) -> cb.equal(root.get("car").get("bodyType"), c.bodyType()));
         }
-        if (c.transmission() != null) {
+        if (Objects.nonNull(c.transmission())) {
             specs.add((root, query, cb) -> cb.equal(root.get("car").get("transmission"), c.transmission()));
         }
-        if (c.fuelType() != null) {
+        if (Objects.nonNull(c.fuelType())) {
             specs.add((root, query, cb) -> cb.equal(root.get("car").get("fuelType"), c.fuelType()));
         }
-        if (c.minSeats() != null) {
+        if (Objects.nonNull(c.minSeats())) {
             specs.add((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("car").get("seats"), c.minSeats()));
         }
-        if (c.maxDailyPrice() != null) {
+        if (Objects.nonNull(c.maxDailyPrice())) {
             specs.add((root, query, cb) -> cb.lessThanOrEqualTo(root.get("dailyPrice").get("amount"),
                     c.maxDailyPrice()));
         }

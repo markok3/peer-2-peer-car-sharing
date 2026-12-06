@@ -18,6 +18,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -115,10 +116,10 @@ public class HostAccount extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("Only an onboarding host can be activated; host %s is %s"
                     .formatted(id, status.name().toLowerCase()));
         }
-        if (payoutAccount == null) {
+        if (Objects.isNull(payoutAccount)) {
             throw new BusinessRuleViolationException("A payout account is required before hosting");
         }
-        if (agreement == null || !agreement.isCurrent()) {
+        if (Objects.isNull(agreement) || !agreement.isCurrent()) {
             throw new BusinessRuleViolationException(
                     "The current contractor agreement must be accepted before hosting");
         }
