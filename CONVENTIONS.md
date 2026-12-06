@@ -18,13 +18,15 @@ This file is the source of truth for how code in this project is structured. Fol
 | Mapping | MapStruct 1.6.x |
 | Boilerplate | Lombok (`lombok-mapstruct-binding` keeps it working with MapStruct; processor order in `pom.xml`: Lombok, binding, MapStruct) |
 | Security | Spring Security OAuth2 resource server; Keycloak 26.8 in Docker (realms `renters`, `hosts`, `staff`) |
+| Object storage | Amazon S3 through the AWS SDK for Java v2 (`software.amazon.awssdk:s3`, BOM); locally S3Mock in Docker |
+| Image processing | Thumbnailator (resize, EXIF orientation), TwelveMonkeys `imageio-jpeg`, `webp-imageio` (libwebp, WebP read/write) |
 | API docs | springdoc-openapi (Swagger UI at `/swagger-ui.html`, "Authorize" with a bearer token) |
 | Tests | **None.** This project does not have tests; do not add test code or test dependencies. |
 
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `renters`, `hosts`, `listing`, `booking`, `notifications`, plus the `shared` kernel.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, `notifications`, `media`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
@@ -43,6 +45,7 @@ This file is the source of truth for how code in this project is structured. Fol
   - Listing listens to Hosts' events (`HostActivated` enrolls the host; `HostSuspended`, `HostClosed` stop listing) and ignores renters.
   - Booking listens to Renters' events (`DriverLicenseSubmitted`, `DriverLicenseVerified`, `RenterSuspended`, `RenterClosed`) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingDelisted`), and ignores hosts.
   - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `RenterSuspended`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`) and Booking (`BookingConfirmed`, `BookingCancelled`, `BookingCompleted`), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (only from its event listeners, never to serve a request). Nothing depends on Notifications.
+  - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageReady`, `ImageRejected`).
   - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a port in its root package and Booking implements it (dependency inversion).
 - `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, the shared value objects `Money`, `DateRange`, `Email`, `PersonName`, `PhoneNumber`, domain exceptions, auditing, the security setup (`shared.security`, `shared.infrastructure.security`), the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
 
@@ -103,7 +106,7 @@ peer-2-peer-car-sharing/
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
     │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
-    │   ├── renters | hosts | listing | booking | notifications
+    │   ├── renters | hosts | listing | booking | notifications | media
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -215,7 +218,8 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 12. Database and Docker
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`) plus `audit` (Envers history). Notifications is stateless and has no schema. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `media`) plus `audit` (Envers history). Notifications is stateless and has no schema.
+- S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
 
@@ -227,3 +231,15 @@ public class Booking extends BaseAggregateRoot { ... }
 - **One email per listener method** (for example `notifyRenter(BookingConfirmed)` and `notifyHost(BookingConfirmed)`), so each email is its own event publication: a temporary failure is rethrown and only that email is retried by the event publication registry; a permanent failure is logged and dropped. Emails are not deduplicated (no state), so a publication that is redelivered after its email went out sends it again.
 - **Public API (root package):** `IEmailSender` + `EmailTemplate` (send a template to an address), `IPhoneVerification` (send / check a one-time code; only a log implementation so far, `app.notifications.phone-verification.provider=log`), `NotificationDeliveryException`. Keycloak is not involved in either.
 - Enums of the module live in `domain/enums` (`RecipientKind`). Only email is sent today; SMS was left out on purpose.
+
+## 14. Media (images)
+
+Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `docs/media/media-module-v2-permanent-public-urls.md` (keep later iterations as new `-v3-...` files).
+
+- **Generic subdomain.** `media` stores images and knows nothing about cars, listings, renters or hosts; it depends only on `shared`. Other modules keep image ids (`UUID`), never files or foreign keys. From `media.events.ImageProcessed` (published after every processing, upsert by `imageId`, ignore a lower `specVersion`) they may store the permanent URLs of **public** images in their own entities, and keep `imageId` + `uploaderId` to check that a caller attaches only their own images. Private images (`url = null`) are stored by id only and read through Media.
+- **Own table** `media.images` (aggregate `Image`): uploader (kind + id), access (`PUBLIC`/`PRIVATE`), status `AWAITING_UPLOAD → UPLOADED → READY | REJECTED`, declared and detected format, master size, keys, variants (JSONB), `spec_version`. Image bytes never go into the database.
+- **Upload:** `POST /api/v1/media/images` announces 1..20 files (all-or-nothing) and returns one presigned PUT ticket per file; the browser uploads straight to S3; `POST /images/{id}/completion` checks the stored size and registers `ImageUploaded`. Creating several new `Image`s in one transaction is a documented exception to "one aggregate per transaction" (new, independent aggregates).
+- **Processing** is asynchronous (`ImageProcessingListener` on Media's internal events in `domain.event`): sniff the format from the content, refuse > 50 MP before decoding, apply EXIF orientation, strip all metadata by re-encoding, write a WebP master and the variants of `VariantSpec.CURRENT` (thumbnail 320, small 640, medium 1280, large 1920; never enlarged). Bad files are `REJECTED` (permanent); storage errors are thrown so the event publication is retried.
+- **Keys are deterministic:** `uploads/<id>` (raw, expired after a day), `masters/<id>.webp`, `public/<id>/v<spec>/<variant>.webp`, `private/<id>/v<spec>/<variant>.webp` (variants immutable, cached forever). To resize existing images, bump `VariantSpec.CURRENT` and call `POST /api/v1/admin/media/reprocessing` (STAFF).
+- **Ports:** `application.port.IObjectStorage` (adapter `infrastructure.storage.S3ObjectStorage`, AWS SDK v2) and `application.port.IImageProcessor` (adapter `infrastructure.processing.ImageIoImageProcessor`). Configuration `app.media.*` (`MediaProperties`); static keys only locally, the IAM role in AWS.
+- **Reads:** the bucket is private. Public variants have permanent URLs: `app.media.public-base-url` (CloudFront serving only `public/*` in production, S3Mock locally) + key, built by the domain interface `PublicImageUrls`. Private images get presigned GET URLs (1 hour) and only for their uploader and staff (`Image.isViewableBy`); never store those.

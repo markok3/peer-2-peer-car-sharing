@@ -1,6 +1,6 @@
 # Peer-to-Peer Car Sharing
 
-Hosts list their cars, renters book them. A Spring Modulith modular monolith with five modules:
+Hosts list their cars, renters book them. A Spring Modulith modular monolith with six modules:
 
 | Module | What it does |
 |---|---|
@@ -9,6 +9,7 @@ Hosts list their cars, renters book them. A Spring Modulith modular monolith wit
 | **Listing** | Hosts create, edit, price, publish and delist cars. Renters search by location, dates and car type. |
 | **Booking** | Renters book and cancel; hosts complete bookings. Each car's calendar prevents overlapping bookings. |
 | **Notifications** | Emails renters and hosts when something happens to their account or booking. Stateless: reacts to events and looks up the recipient by id. |
+| **Media** | Image uploads straight to S3 (one or many files at once), checked, cleaned of EXIF/GPS and resized to WebP variants in the background. Other modules refer to images by id. |
 
 Renters and hosts are separate accounts with separate logins (separate Keycloak realms), like a delivery app's
 customer and courier apps. A renter never becomes a host; someone who wants both signs up twice.
@@ -78,6 +79,27 @@ A listing has a list of photo links (`photoUrls`, up to 20, http/https). They ar
 or revised, returned with the listing and in search results, and at least one is needed to publish.
 There is no upload, storage or image processing yet: the links are stored as given. The demo data uses
 placeholder images from `picsum.photos`, for example `https://picsum.photos/seed/rav4-front/1200/800`.
+
+## Images (Media module)
+
+Uploads go straight from the browser to S3 with presigned URLs; the API only hands out tickets and processes the
+files afterwards. Locally, S3 is S3Mock from docker-compose (http://localhost:9090, bucket `carsharing-media`; list the
+files at http://localhost:9090/carsharing-media?list-type=2). Design and reasons:
+[v1, presigned uploads and WebP variants](docs/media/media-module-v1-presigned-s3-webp.md) and
+[v2, permanent public URLs](docs/media/media-module-v2-permanent-public-urls.md).
+
+1. `POST /api/v1/media/images` with `{"access":"PUBLIC","files":[{"contentType":"image/jpeg","sizeBytes":123456}, ...]}`
+   (1..20 files) → one ticket per file: `imageId`, `uploadUrl`, `method` (PUT), `headers`, `expiresAt`.
+2. `PUT` each file to its `uploadUrl` with the given headers (in parallel).
+3. `POST /api/v1/media/images/{imageId}/completion` for each → `UPLOADED`; processing runs in the background.
+4. `GET /api/v1/media/images?ids=...` until `READY`: every ready image has `thumbnail`, `small`, `medium` and `large`
+   WebP variants with URLs. A file that is not a JPEG, PNG or WebP image ends `REJECTED` with a reason.
+
+`PUBLIC` images (car photos, avatars) have permanent URLs, for example
+`http://localhost:9090/carsharing-media/public/<id>/v1/medium.webp` locally and the CloudFront domain in production
+(`MEDIA_PUBLIC_BASE_URL`); Listing and Hosts store them from the `ImageProcessed` event. `PRIVATE` images (for
+example a driver's license photo) get short-lived presigned URLs, only for their uploader and staff.
+When running the jar, `--enable-native-access=ALL-UNNAMED` silences the JDK warning about libwebp's native code.
 
 ## Notifications
 
@@ -224,12 +246,18 @@ listing and booking it.
 | `GET /bookings/mine?role=RENTER\|HOST` | RENTER, HOST | The caller's bookings |
 | `POST /bookings/{id}/cancellation` | RENTER, HOST | Cancel before the start date (renter or host) |
 | `POST /bookings/{id}/completion` | HOST | Complete on or after the end date (host) |
+| `POST /media/images` | any login | Announce 1..20 files, get one presigned upload ticket per file |
+| `POST /media/images/{id}/completion` | uploader | The file is uploaded; processing starts |
+| `GET /media/images/{id}` | public (private: uploader, staff) | Status and variant URLs |
+| `GET /media/images?ids=a,b` | public (private: uploader, staff) | Up to 100 images at once |
+| `POST /admin/media/reprocessing` | STAFF | Regenerate variants after the variant sizes changed |
 
 `endDate` is the return day, so a booking from the 10th to the 13th is 3 days, and the next renter can pick the car up on the 13th.
 
 ## Data, history and deletes
 
-- One database, one schema per module: `renters`, `hosts`, `listing`, `booking`. Keycloak has its own database
+- One database, one schema per module: `renters`, `hosts`, `listing`, `booking`, `media`. Image files live in S3
+  (S3Mock locally), never in the database. Keycloak has its own database
   (`keycloak`) in the same PostgreSQL container.
 - Nothing is ever hard-deleted: cars are delisted, bookings cancelled, accounts suspended or closed.
 - Every row records who created and last changed it (`renter:<sub>`, `host:<sub>`, `staff:<sub>` or `SYSTEM`), and when.
