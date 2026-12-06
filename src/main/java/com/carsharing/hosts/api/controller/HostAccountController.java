@@ -2,6 +2,10 @@ package com.carsharing.hosts.api.controller;
 
 import com.carsharing.hosts.application.dto.AcceptAgreementRequest;
 import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
+import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
+import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
+import com.carsharing.hosts.application.dto.SubmitDriverLicenseRequest;
+import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
 import com.carsharing.hosts.application.service.IHostAccountService;
 import com.carsharing.shared.security.AuthenticatedUser;
@@ -9,6 +13,7 @@ import com.carsharing.shared.security.CurrentAccount;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -38,6 +43,34 @@ public class HostAccountController {
         return hostAccountService.getMine(me);
     }
 
+    @PutMapping("/profile-photo")
+    public HostAccountResponse changeProfilePhoto(@CurrentAccount UUID me,
+                                                  @Valid @RequestBody ChangeProfilePhotoRequest request) {
+        return hostAccountService.changeProfilePhoto(me, request);
+    }
+
+    /** Sends a one-time code by SMS to the number (202: the code is on its way). */
+    @PostMapping("/phone-verification")
+    public ResponseEntity<Void> requestPhoneCode(@CurrentAccount UUID me,
+                                                 @Valid @RequestBody RequestPhoneCodeRequest request) {
+        hostAccountService.requestPhoneCode(me, request);
+        return ResponseEntity.accepted().build();
+    }
+
+    /** Keeps the number when the code is right. */
+    @PutMapping("/phone-number")
+    public HostAccountResponse verifyPhoneNumber(@CurrentAccount UUID me,
+                                                 @Valid @RequestBody VerifyPhoneNumberRequest request) {
+        return hostAccountService.verifyPhoneNumber(me, request);
+    }
+
+    @PutMapping("/driver-license")
+    public HostAccountResponse submitDriverLicense(@CurrentAccount UUID me,
+                                                   @Valid @RequestBody SubmitDriverLicenseRequest request) {
+        return hostAccountService.submitDriverLicense(me, request);
+    }
+
+    /** Payout placeholder: the account is saved, no payment provider is connected yet. */
     @PutMapping("/payout-account")
     public HostAccountResponse changePayoutAccount(@CurrentAccount UUID me,
                                                    @Valid @RequestBody ChangePayoutAccountRequest request) {
