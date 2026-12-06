@@ -1,8 +1,13 @@
 package com.carsharing.hosts.application.dto;
 
+import java.util.Set;
 import java.util.UUID;
 
 /**
+ * @param profilePhoto             with its permanent URLs, {@code null} until the host adds one
+ * @param phoneNumber              the verified mobile number, {@code null} until verified
+ * @param missingForActivation     what is still needed before activation: PROFILE_PHOTO, PHONE_NUMBER,
+ *                                 DRIVER_LICENSE, PAYOUT_ACCOUNT, CONTRACTOR_AGREEMENT
  * @param requiredAgreementVersion the contractor agreement version the host must accept before activation
  */
 public record HostAccountResponse(
@@ -11,8 +16,12 @@ public record HostAccountResponse(
         String lastName,
         String email,
         String status,
+        ProfilePhotoResponse profilePhoto,
+        String phoneNumber,
+        HostDriverLicenseResponse driverLicense,
         PayoutAccountResponse payoutAccount,
         ContractorAgreementResponse agreement,
+        Set<String> missingForActivation,
         String requiredAgreementVersion
 ) {
 }
