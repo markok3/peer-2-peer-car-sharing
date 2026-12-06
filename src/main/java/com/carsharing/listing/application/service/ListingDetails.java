@@ -1,7 +1,7 @@
 package com.carsharing.listing.application.service;
 
+import com.carsharing.listing.domain.enums.Feature;
 import com.carsharing.listing.domain.model.Car;
-import com.carsharing.listing.domain.model.Feature;
 import com.carsharing.listing.domain.model.Location;
 import com.carsharing.listing.domain.model.RentalTerms;
 import java.util.List;

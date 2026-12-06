@@ -1,6 +1,6 @@
 package com.carsharing.listing.application.dto;
 
-import com.carsharing.listing.domain.model.Feature;
+import com.carsharing.listing.domain.enums.Feature;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;

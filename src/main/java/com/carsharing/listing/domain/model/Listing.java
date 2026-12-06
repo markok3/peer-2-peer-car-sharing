@@ -1,5 +1,7 @@
 package com.carsharing.listing.domain.model;
 
+import com.carsharing.listing.domain.enums.Feature;
+import com.carsharing.listing.domain.enums.ListingStatus;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.ListingDelisted;
 import com.carsharing.listing.events.ListingPriceChanged;

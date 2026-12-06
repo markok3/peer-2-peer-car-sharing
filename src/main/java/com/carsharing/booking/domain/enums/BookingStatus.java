@@ -1,4 +1,4 @@
-package com.carsharing.booking.domain.model;
+package com.carsharing.booking.domain.enums;
 
 public enum BookingStatus {
     CONFIRMED,

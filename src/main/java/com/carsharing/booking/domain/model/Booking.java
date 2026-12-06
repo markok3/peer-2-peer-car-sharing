@@ -1,5 +1,6 @@
 package com.carsharing.booking.domain.model;
 
+import com.carsharing.booking.domain.enums.BookingStatus;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
 import com.carsharing.booking.events.BookingConfirmed;

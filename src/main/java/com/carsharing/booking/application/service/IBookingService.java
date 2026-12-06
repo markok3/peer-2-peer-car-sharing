@@ -1,7 +1,7 @@
 package com.carsharing.booking.application.service;
 
 import com.carsharing.booking.application.dto.BookingResponse;
-import com.carsharing.booking.application.dto.BookingRole;
+import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import java.util.List;
 import java.util.UUID;
