@@ -1,9 +1,14 @@
 package com.carsharing.listing.application.service.impl;
 
 import com.carsharing.listing.application.service.IHostService;
+import com.carsharing.listing.domain.enums.ListingStatus;
 import com.carsharing.listing.domain.model.Host;
 import com.carsharing.listing.domain.model.HostId;
+import com.carsharing.listing.domain.model.HostImage;
+import com.carsharing.listing.domain.model.ImageId;
+import com.carsharing.listing.domain.model.ImageUrls;
 import com.carsharing.listing.domain.model.Listing;
+import com.carsharing.listing.domain.repository.HostImageRepository;
 import com.carsharing.listing.domain.repository.HostRepository;
 import com.carsharing.listing.domain.repository.ListingRepository;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps Listing's view of hosts in step with the Hosts module.
+ * Keeps Listing's view of hosts (and of their ready images) in step with the Hosts and Media modules.
  */
 @Service
 @Transactional
@@ -20,15 +25,21 @@ public class HostServiceImpl implements IHostService {
 
     private final HostRepository hosts;
     private final ListingRepository listings;
+    private final HostImageRepository hostImages;
 
     /**
-     * Idempotent: an event delivered twice changes nothing the second time.
+     * Idempotent: an event delivered twice changes nothing the second time. Listings the host submitted while
+     * onboarding go live now.
      */
     @Override
     public void enroll(HostId hostId) {
         Host host = hosts.findById(hostId).orElseGet(() -> Host.enroll(hostId));
         host.reactivate();
         hosts.save(host);
+        for (Listing listing : listings.findByHostIdAndStatus(hostId, ListingStatus.SUBMITTED)) {
+            listing.hostActivated(host);
+            listings.save(listing);
+        }
     }
 
     /**
@@ -44,5 +55,33 @@ public class HostServiceImpl implements IHostService {
                 listings.save(listing);
             }
         });
+    }
+
+    /** Idempotent: a version already known (or an older one) changes nothing. */
+    @Override
+    public void imageProcessed(ImageId imageId, HostId uploadedBy, int specVersion, ImageUrls urls) {
+        HostImage image = hostImages.findById(imageId)
+                .map(known -> {
+                    known.reprocessed(specVersion, urls);
+                    return known;
+                })
+                .orElseGet(() -> HostImage.processed(imageId, uploadedBy, specVersion, urls));
+        hostImages.save(image);
+        for (Listing listing : listings.findByHostId(uploadedBy)) {
+            if (listing.hasPhoto(imageId)) {
+                listing.imageProcessed(image);
+                listings.save(listing);
+            }
+        }
+    }
+
+    @Override
+    public void imageRejected(ImageId imageId, HostId uploadedBy) {
+        for (Listing listing : listings.findByHostId(uploadedBy)) {
+            if (listing.hasPhoto(imageId)) {
+                listing.imageRejected(imageId);
+                listings.save(listing);
+            }
+        }
     }
 }

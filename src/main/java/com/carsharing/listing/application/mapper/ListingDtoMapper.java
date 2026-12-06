@@ -1,7 +1,10 @@
 package com.carsharing.listing.application.mapper;
 
 import com.carsharing.listing.application.dto.CarDto;
+import com.carsharing.listing.application.dto.CarPhotoDto;
 import com.carsharing.listing.application.dto.CreateListingRequest;
+import com.carsharing.listing.application.dto.DescribeCarRequest;
+import com.carsharing.listing.application.dto.DescribeVehicleRequest;
 import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
@@ -9,15 +12,22 @@ import com.carsharing.listing.application.dto.LocationDto;
 import com.carsharing.listing.application.dto.MoneyDto;
 import com.carsharing.listing.application.dto.RentalTermsDto;
 import com.carsharing.listing.application.dto.ReviseListingRequest;
+import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.service.ListingDetails;
 import com.carsharing.listing.application.service.ListingMatch;
 import com.carsharing.listing.application.service.ListingSearch;
+import com.carsharing.listing.domain.model.Availability;
 import com.carsharing.listing.domain.model.Car;
+import com.carsharing.listing.domain.model.CarPhoto;
+import com.carsharing.listing.domain.model.CarCondition;
+import com.carsharing.listing.domain.model.CarSpecs;
 import com.carsharing.listing.domain.model.HostId;
+import com.carsharing.listing.domain.model.ImageId;
 import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.model.ListingId;
 import com.carsharing.listing.domain.model.Location;
 import com.carsharing.listing.domain.model.RentalTerms;
+import com.carsharing.listing.domain.model.SafetyStandardsAcknowledgement;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
@@ -28,10 +38,22 @@ import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-@Mapper(config = SharedMappingConfig.class)
+@Mapper(config = SharedMappingConfig.class, imports = SafetyStandardsAcknowledgement.class)
 public interface ListingDtoMapper {
 
+    // --- Requests to domain values --------------------------------------------------------------------------------
+
     Car toCar(CarDto dto);
+
+    CarSpecs toSpecs(CarDto dto);
+
+    Car toCar(DescribeCarRequest request);
+
+    CarCondition toCondition(DescribeCarRequest request);
+
+    CarSpecs toSpecs(DescribeVehicleRequest request);
+
+    Availability toAvailability(SetAvailabilityRequest request);
 
     RentalTerms toRentalTerms(RentalTermsDto dto);
 
@@ -44,17 +66,35 @@ public interface ListingDtoMapper {
         return Objects.isNull(dto) ? null : Money.of(dto.amount(), dto.currency());
     }
 
+    default List<ImageId> toImageIds(List<UUID> ids) {
+        return Objects.requireNonNullElse(ids, List.<UUID>of()).stream().map(ImageId::new).toList();
+    }
+
+    @Mapping(target = "specs", source = "car")
     ListingDetails toDetails(CreateListingRequest request);
 
+    @Mapping(target = "specs", source = "car")
     ListingDetails toDetails(ReviseListingRequest request);
 
     @Mapping(target = "radiusKm", expression = "java(request.radiusKmOrDefault())")
     @Mapping(target = "period", expression = "java(toPeriod(request))")
     ListingSearch toSearch(ListingSearchRequest request);
 
+    // --- Aggregate to responses -----------------------------------------------------------------------------------
+
+    @Mapping(target = "nextStep", expression = "java(listing.nextStep().orElse(null))")
+    @Mapping(target = "requiredSafetyStandardsVersion",
+            expression = "java(SafetyStandardsAcknowledgement.CURRENT_VERSION)")
     ListingResponse toResponse(Listing listing);
 
     List<ListingResponse> toResponses(List<Listing> listings);
+
+    @Mapping(target = "processed", expression = "java(photo.processed())")
+    @Mapping(target = "thumbnailUrl", source = "urls.thumbnailUrl")
+    @Mapping(target = "smallUrl", source = "urls.smallUrl")
+    @Mapping(target = "mediumUrl", source = "urls.mediumUrl")
+    @Mapping(target = "largeUrl", source = "urls.largeUrl")
+    CarPhotoDto toDto(CarPhoto photo);
 
     ListingSearchResultResponse toResponse(ListingMatch match);
 

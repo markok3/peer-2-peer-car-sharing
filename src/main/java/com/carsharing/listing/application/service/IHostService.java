@@ -1,19 +1,29 @@
 package com.carsharing.listing.application.service;
 
 import com.carsharing.listing.domain.model.HostId;
+import com.carsharing.listing.domain.model.ImageId;
+import com.carsharing.listing.domain.model.ImageUrls;
 
 /**
- * Keeps Listing's view of hosts in step with the Hosts module.
+ * Keeps Listing's view of hosts (and of their ready images) in step with the Hosts and Media modules.
+ * Called only by event listeners; every operation is idempotent.
  */
 public interface IHostService {
 
-    /**
-     * Idempotent: an event delivered twice changes nothing the second time.
-     */
+    /** The host account was activated: the host may list cars, and listings it submitted go live. */
     void enroll(HostId hostId);
 
     /**
      * A suspended or closed host account can no longer list cars: their active listings are delisted.
      */
     void deactivate(HostId hostId);
+
+    /**
+     * Media processed (or reprocessed) a public image a host uploaded: Listing keeps its URLs, and photos of that
+     * host's listings showing it are filled in.
+     */
+    void imageProcessed(ImageId imageId, HostId uploadedBy, int specVersion, ImageUrls urls);
+
+    /** Media rejected an image a host uploaded: it is taken off that host's listings in progress. */
+    void imageRejected(ImageId imageId, HostId uploadedBy);
 }
