@@ -1,5 +1,6 @@
 package com.carsharing.renters.domain.model;
 
+import com.carsharing.renters.domain.enums.RenterStatus;
 import com.carsharing.renters.events.DriverLicenseSubmitted;
 import com.carsharing.renters.events.DriverLicenseVerified;
 import com.carsharing.renters.events.RenterClosed;

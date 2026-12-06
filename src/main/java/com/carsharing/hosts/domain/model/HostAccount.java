@@ -1,5 +1,6 @@
 package com.carsharing.hosts.domain.model;
 
+import com.carsharing.hosts.domain.enums.HostStatus;
 import com.carsharing.hosts.events.HostActivated;
 import com.carsharing.hosts.events.HostClosed;
 import com.carsharing.hosts.events.HostRegistered;

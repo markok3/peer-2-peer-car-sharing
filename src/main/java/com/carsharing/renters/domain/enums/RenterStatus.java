@@ -1,4 +1,4 @@
-package com.carsharing.renters.domain.model;
+package com.carsharing.renters.domain.enums;
 
 public enum RenterStatus {
 

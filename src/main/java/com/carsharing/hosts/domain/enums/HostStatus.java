@@ -1,4 +1,4 @@
-package com.carsharing.hosts.domain.model;
+package com.carsharing.hosts.domain.enums;
 
 public enum HostStatus {
 

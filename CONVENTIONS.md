@@ -205,6 +205,7 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 11. Naming
 
 - Use the ubiquitous language of each module in class, method, and field names. The same word can mean different things in different modules: do not share domain classes between modules; only `shared` is common.
+- **Enums live in an `enums` package of their layer**: `<module>/domain/enums` (`BookingStatus`, `FuelType`), `<module>/application/enums` (`BookingRole`), `shared/<area>/enums` (`shared/security/enums/AccountKind`). Exception: an enum in a module's root package is part of its public API (`notifications.EmailTemplate`) and stays there. Records are not grouped by kind: value objects, DTOs and events stay with the concept they belong to.
 - Suffixes: `XxxController`, `IXxxService` / `XxxServiceImpl` (application), `XxxRequest` / `XxxResponse` / `XxxDto` (DTOs), `XxxDtoMapper`, `XxxRepository`, `XxxEventsListener`. Aggregates carry no suffix (`Booking`, not `BookingEntity`).
 - Typed IDs as records wrapping `UUID` and annotated `@Embeddable`: `RenterId`, `HostId`, `ListingId`, `BookingId`. Each module defines its own (Renters/Hosts, Listing and Booking each have their own `HostId`/`RenterId` for their own view of that account).
 - REST paths: plural nouns, kebab-case, versioned (`/api/v1/bookings`). State changes are sub-resources named as nouns: `POST /listings/{id}/publication`, `POST /bookings/{id}/cancellation`.

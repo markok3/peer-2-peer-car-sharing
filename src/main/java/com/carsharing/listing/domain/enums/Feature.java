@@ -1,4 +1,4 @@
-package com.carsharing.listing.domain.model;
+package com.carsharing.listing.domain.enums;
 
 public enum Feature {
     AIR_CONDITIONING, GPS, BLUETOOTH, APPLE_CARPLAY, ANDROID_AUTO, CRUISE_CONTROL, PARKING_SENSORS,
