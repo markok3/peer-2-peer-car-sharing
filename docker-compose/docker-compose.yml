@@ -31,7 +31,10 @@ services:
   #   renters  - people who rent cars (self sign-up)
   #   hosts    - people who list cars as contractors (self sign-up)
   #   staff    - back office (no sign-up)
-  # Admin console: http://localhost:8180/admin  (KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD)
+  # Served under /auth. The browser reaches it through the frontend's origin, http://localhost:3000/auth (the Next.js
+  # app forwards /auth here), so the login looks like part of the app. The API and the Next.js server call it
+  # directly on http://localhost:8180/auth.
+  # Admin console: http://localhost:8180/auth/admin  (KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD)
   keycloak:
     image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.8}
     container_name: car-sharing-keycloak
@@ -49,8 +52,14 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/${KEYCLOAK_DB_NAME:-keycloak}
       KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
-      # Tokens carry iss=http://localhost:8180/realms/<realm>, whoever calls Keycloak; the API trusts exactly these.
-      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
+      KC_HTTP_RELATIVE_PATH: /auth
+      # Public URL: login pages, redirects and the tokens' iss (http://localhost:3000/auth/realms/<realm>) use it,
+      # whoever calls Keycloak. The API trusts exactly these issuers.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:3000/auth}
+      # Back-channel endpoints (token, keys) follow the address the caller used, so servers can call 8180 directly.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # The admin console stays on Keycloak's own port.
+      KC_HOSTNAME_ADMIN: http://localhost:${KEYCLOAK_PORT:-8180}/auth
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
       # Read by the login theme: where "Switch to host/renter" and the logo link go.
