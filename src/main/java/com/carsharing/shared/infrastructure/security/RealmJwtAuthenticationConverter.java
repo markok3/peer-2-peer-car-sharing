@@ -5,6 +5,7 @@ import com.carsharing.shared.security.AuthenticatedUser;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.convert.converter.Converter;
@@ -52,7 +53,7 @@ class RealmJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenti
 
     private static Collection<?> realmRoles(Jwt jwt) {
         Map<String, Object> realmAccess = jwt.getClaimAsMap(REALM_ACCESS);
-        if (realmAccess != null && realmAccess.get(ROLES) instanceof Collection<?> roles) {
+        if (Objects.nonNull(realmAccess) && realmAccess.get(ROLES) instanceof Collection<?> roles) {
             return roles;
         }
         return List.of();

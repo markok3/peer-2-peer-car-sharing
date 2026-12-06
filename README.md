@@ -30,7 +30,11 @@ docker compose -f docker-compose/docker-compose.yml up -d
 - API: http://localhost:8080/api/v1
 - Swagger UI: http://localhost:8080/swagger-ui.html (click "Authorize" and paste an access token)
 - Health: http://localhost:8080/actuator/health
-- Keycloak admin console: http://localhost:8180 (admin / admin)
+- Keycloak admin console: http://localhost:8180/auth/admin (admin / admin)
+- Keycloak for the browser: http://localhost:3000/auth (the frontend forwards `/auth` to Keycloak, so the login
+  pages share the app's URL and cookies). The tokens' issuer is therefore `http://localhost:3000/auth/realms/<realm>`,
+  even for tokens fetched from 8180 directly. The API checks that issuer and fetches the signing keys from
+  `http://localhost:8180/auth`, so it does not need the frontend to be running.
 
 In IntelliJ, you can also run `CarSharingApplication` directly once the containers are up.
 
@@ -95,7 +99,7 @@ The web app logs in with the authorization code flow. For curl, the realms have 
 ```bash
 API=http://localhost:8080/api/v1
 token() { curl -s -d grant_type=password -d client_id=carsharing-dev-cli -d "username=$2" -d "password=$3" \
-  "http://localhost:8180/realms/$1/protocol/openid-connect/token" | jq -r .access_token; }
+  "http://localhost:8180/auth/realms/$1/protocol/openid-connect/token" | jq -r .access_token; }
 HOST_TOKEN=$(token hosts ana.host@example.com host)
 RENTER_TOKEN=$(token renters bo.renter@example.com renter)
 STAFF_TOKEN=$(token staff admin@example.com admin)

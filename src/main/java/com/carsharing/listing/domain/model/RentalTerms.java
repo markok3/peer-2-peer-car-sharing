@@ -2,6 +2,7 @@ package com.carsharing.listing.domain.model;
 
 import com.carsharing.shared.domain.Guard;
 import jakarta.persistence.Embeddable;
+import java.util.Objects;
 
 /**
  * The host's rules for renting the car.
@@ -20,7 +21,7 @@ public record RentalTerms(
     public RentalTerms {
         Guard.isTrue(minAge >= 18 && minAge <= 99, "minAge must be between 18 and 99");
         Guard.isTrue(minLicenseYears >= 0 && minLicenseYears <= 50, "minLicenseYears must be between 0 and 50");
-        Guard.isTrue(dailyMileageLimit == null || dailyMileageLimit > 0, "dailyMileageLimit must be positive");
+        Guard.isTrue(Objects.isNull(dailyMileageLimit) || dailyMileageLimit > 0, "dailyMileageLimit must be positive");
     }
 
     public static RentalTerms standard() {

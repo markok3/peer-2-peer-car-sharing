@@ -24,6 +24,7 @@ import com.carsharing.listing.domain.repository.ListingSearchCriteria;
 import com.carsharing.shared.domain.Guard;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -127,11 +128,11 @@ public class ListingServiceImpl implements IListingService {
                 .sorted(Comparator.comparingDouble(ListingMatch::distanceKm))
                 .toList();
 
-        if (search.period() == null || matches.isEmpty()) {
+        if (Objects.isNull(search.period()) || matches.isEmpty()) {
             return matches;
         }
         ListingAvailability port = availability.getIfAvailable();
-        if (port == null) {
+        if (Objects.isNull(port)) {
             return matches;
         }
         Set<UUID> taken = port.unavailableListingIds(

@@ -19,6 +19,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -112,7 +113,7 @@ public class RenterAccount extends BaseAggregateRoot {
      */
     public void verifyDriverLicense(LocalDate today) {
         ensureActive();
-        if (driverLicense == null) {
+        if (Objects.isNull(driverLicense)) {
             throw new BusinessRuleViolationException("No driver's license has been submitted");
         }
         if (driverLicense.verified()) {

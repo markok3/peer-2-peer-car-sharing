@@ -10,6 +10,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -80,6 +81,6 @@ public class Renter extends BaseAggregateRoot {
      * The license must be verified and valid for the whole rental.
      */
     public boolean canRent(DateRange period) {
-        return active && licenseValidUntil != null && licenseValidUntil.isAfter(period.endDate());
+        return active && Objects.nonNull(licenseValidUntil) && licenseValidUntil.isAfter(period.endDate());
     }
 }

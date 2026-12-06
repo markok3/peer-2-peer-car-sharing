@@ -4,6 +4,7 @@ import com.carsharing.shared.security.AccountKind;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -23,7 +24,6 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
-import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
@@ -80,8 +80,8 @@ public class SecurityConfig {
      * Picks the realm by the token's {@code iss}, from an explicit allow-list (Spring Security's "dynamic tenants"
      * setup). {@code JwtIssuerAuthenticationManagerResolver.fromTrustedIssuers(...)} does the same lookup but cannot
      * add the audience check or the role converter, so the managers are built here.
-     * Tokens from any other issuer are rejected (401). The decoder of each realm is created on its first token, so
-     * the API starts even when Keycloak is down.
+     * Tokens from any other issuer are rejected (401). The decoder of each realm is created on its first token and
+     * fetches the realm's keys only then, so the API starts even when Keycloak is down.
      */
     private JwtIssuerAuthenticationManagerResolver issuerResolver() {
         Map<String, AccountKind> trustedIssuers = Arrays.stream(AccountKind.values())
@@ -89,14 +89,15 @@ public class SecurityConfig {
         Map<String, AuthenticationManager> managers = new ConcurrentHashMap<>();
         return new JwtIssuerAuthenticationManagerResolver(issuer -> {
             AccountKind kind = trustedIssuers.get(issuer);
-            return kind == null ? null : managers.computeIfAbsent(issuer, i -> authenticationManager(i, kind));
+            return Objects.isNull(kind) ? null : managers.computeIfAbsent(issuer, i -> authenticationManager(i, kind));
         });
     }
 
     private AuthenticationManager authenticationManager(String issuer, AccountKind kind) {
-        NimbusJwtDecoder decoder = JwtDecoders.fromIssuerLocation(issuer);
+        // The keys come straight from Keycloak; the issuer is still checked against the public URL in the token.
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwkSetUriOf(kind)).build();
         OAuth2TokenValidator<Jwt> audience = new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
-                aud -> aud != null && aud.contains(properties.audience()));
+                aud -> Objects.nonNull(aud) && aud.contains(properties.audience()));
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
                 audience));
         JwtAuthenticationProvider provider = new JwtAuthenticationProvider(decoder);

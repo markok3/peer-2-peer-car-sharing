@@ -124,6 +124,14 @@ Use Java records for:
 Do not use records for:
 - **Aggregates and entities**: classes with private (non-final) fields, Lombok `@Getter`, no setters (never `@Setter`, `@Data` or `@Builder`), and behavior methods named in the ubiquitous language (`booking.cancel(...)`, not `booking.setStatus(CANCELLED)`). Write a getter by hand only when it must return a defensive copy (for example `Listing.getFeatures()`, `CarCalendar.getReservations()`).
 
+## 6a. Null checks
+
+- Required values in value objects and aggregates go through `Guard.notNull(x, "x")` (also `Guard.notBlank`, `Guard.isTrue`). A broken invariant is a `BusinessRuleViolationException`, which the client gets as 422.
+- Everywhere else, never write `x == null` or `x != null`. Use `java.util.Objects`:
+  - `Objects.isNull(x)` / `Objects.nonNull(x)` in conditions, and `Objects::nonNull` in streams;
+  - `Objects.requireNonNullElse(x, fallback)` instead of `x == null ? fallback : x`;
+  - `Optional` for a value a method may not return.
+
 ## 7. Mappers
 
 Mappers sit at the boundary between the API records and the domain. All mappers are **MapStruct** interfaces annotated `@Mapper(config = SharedMappingConfig.class)`:
@@ -204,7 +212,7 @@ public class Booking extends BaseAggregateRoot { ... }
 
 ## 12. Database and Docker
 
-- One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
+- One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
 - **One schema per module** (`renters`, `hosts`, `listing`, `booking`) plus `audit` (Envers history). A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.

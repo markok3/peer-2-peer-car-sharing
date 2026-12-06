@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Objects;
 
 /**
  * Query parameters of {@code GET /api/v1/listings/search}. Give both dates or neither.
@@ -30,6 +31,6 @@ public record ListingSearchRequest(
     public static final double DEFAULT_RADIUS_KM = 10;
 
     public double radiusKmOrDefault() {
-        return radiusKm == null ? DEFAULT_RADIUS_KM : radiusKm;
+        return Objects.requireNonNullElse(radiusKm, DEFAULT_RADIUS_KM);
     }
 }
