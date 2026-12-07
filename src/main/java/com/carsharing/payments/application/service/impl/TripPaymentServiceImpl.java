@@ -20,6 +20,7 @@ import com.carsharing.payments.domain.enums.TripPaymentStatus;
 import com.carsharing.payments.domain.exception.TripPaymentNotFoundException;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.BookingId;
+import com.carsharing.payments.domain.model.DeliveryPlace;
 import com.carsharing.payments.domain.model.DisputeId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.PaymentProfile;
@@ -108,13 +109,15 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
         Instant now = clock.instant();
         SavedCard card = profile.startTripPayment(new SavedCardId(request.paymentMethodId()), YearMonth.now(clock),
                 now);
-        TripPriceQuote quote = tripQuotes.quote(renterId, mapper.toListingId(request.listingId()), period)
+        DeliveryPlace delivery = mapper.toDeliveryPlace(request.delivery());
+        TripPriceQuote quote = tripQuotes.quote(renterId, mapper.toListingId(request.listingId()), period, delivery)
                 .orElseThrow(() -> new BusinessRuleViolationException("This car can't be booked"));
         if (!quote.bookable()) {
             throw new BusinessRuleViolationException(quote.notBookableReason());
         }
         TripPayment payment = TripPayment.start(TripPaymentId.newId(), renterId, quote.listingId(), quote.hostId(),
                 quote.period(), quote.carName(), quote.price(), card, properties.settlementCurrency(), now);
+        payment.deliverTo(delivery, quote.deliveryFee());
         profiles.save(profile);
         payments.save(payment);
         return new Started(payment.getId(), profile.getPayer(), card.getGatewayReference(), payment.getAmount());

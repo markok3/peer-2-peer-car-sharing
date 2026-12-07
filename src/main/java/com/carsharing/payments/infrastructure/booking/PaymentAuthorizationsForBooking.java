@@ -2,6 +2,7 @@ package com.carsharing.payments.infrastructure.booking;
 
 import com.carsharing.booking.PaymentAuthorization;
 import com.carsharing.booking.PaymentAuthorizations;
+import com.carsharing.payments.domain.model.DeliveryPlace;
 import com.carsharing.payments.domain.model.TripPayment;
 import com.carsharing.payments.domain.model.TripPaymentId;
 import com.carsharing.payments.domain.repository.TripPaymentRepository;
@@ -37,6 +38,9 @@ public class PaymentAuthorizationsForBooking implements PaymentAuthorizations {
                 payment.getListingId().value(), payment.getPeriod().startDate(), payment.getPeriod().endDate(),
                 Money.of(payment.getAmount().major(), payment.getAmount().currency()),
                 payment.isUsableForNewBooking(clock.instant()),
-                Objects.isNull(payment.getBookingId()) ? null : payment.getBookingId().value());
+                Objects.isNull(payment.getBookingId()) ? null : payment.getBookingId().value(),
+                payment.deliveryPlace().map(DeliveryPlace::airportCode).orElse(null),
+                payment.deliveryPlace().map(DeliveryPlace::latitude).orElse(null),
+                payment.deliveryPlace().map(DeliveryPlace::longitude).orElse(null));
     }
 }
