@@ -12,6 +12,8 @@ import java.util.UUID;
  * @param endDate                the return day (moved forward when the host accepted an early return)
  * @param days                   days from pick-up to return; with an early return fewer than were paid for
  * @param pickupAddress          shown once the booking is confirmed
+ * @param pickupSpot             the host's pin and instructions, shown once the booking is confirmed; {@code null}
+ *                               before that and on trips booked before map location v1
  * @param responseDeadline       requests only: when the request expires unless the host answers
  * @param cancelledBy            cancelled bookings only: RENTER or HOST
  * @param overlapsPendingRequest hosts' lists only: another request for this car asks for some of the same days
@@ -40,6 +42,7 @@ public record BookingResponse(
         String thumbnailUrl,
         String city,
         String pickupAddress,
+        PickupSpotResponse pickupSpot,
         String renterFirstName,
         String cancelledBy,
         Instant cancelledAt,
@@ -54,7 +57,7 @@ public record BookingResponse(
     public BookingResponse withHost(String firstName, String photoUrl) {
         return new BookingResponse(id, listingId, renterId, hostId, startDate, endDate, days, totalPriceAmount,
                 totalPriceCurrency, dailyPriceAmount, status, bookingMode, placedAt, responseDeadline, declineReason,
-                declineMessage, carName, thumbnailUrl, city, pickupAddress, renterFirstName, cancelledBy, cancelledAt,
+                declineMessage, carName, thumbnailUrl, city, pickupAddress, pickupSpot, renterFirstName, cancelledBy, cancelledAt,
                 cancelReason, cancelMessage, overlapsPendingRequest, firstName, photoUrl, earlyReturn);
     }
 }

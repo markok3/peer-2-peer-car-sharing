@@ -116,6 +116,9 @@ public class Booking extends BaseAggregateRoot {
     @AttributeOverride(name = "thumbnailUrl", column = @Column(name = "car_thumbnail_url"))
     @AttributeOverride(name = "city", column = @Column(name = "car_city"))
     @AttributeOverride(name = "pickupAddress", column = @Column(name = "car_pickup_address"))
+    @AttributeOverride(name = "pickupLatitude", column = @Column(name = "car_pickup_latitude"))
+    @AttributeOverride(name = "pickupLongitude", column = @Column(name = "car_pickup_longitude"))
+    @AttributeOverride(name = "pickupInstructions", column = @Column(name = "car_pickup_instructions"))
     private CarSummary carSummary;
 
     /** The renter's first name, for the host ("Bo wants to book"). {@code null} on bookings before plan v5. */
@@ -357,9 +360,21 @@ public class Booking extends BaseAggregateRoot {
 
     /** The pick-up address is only for a renter whose trip is confirmed (or over), not for requests. */
     public String visiblePickupAddress() {
-        boolean confirmedOnce = status == BookingStatus.CONFIRMED || status == BookingStatus.IN_PROGRESS
+        return Objects.isNull(carSummary) || !confirmedOnce() ? null : carSummary.pickupAddress();
+    }
+
+    /**
+     * The pick-up spot with the host's pin and instructions (map location v1), on the same terms as the address:
+     * only once the trip is confirmed. Empty for requests and for trips booked before the pin was kept.
+     */
+    public Optional<CarSummary> visiblePickupSpot() {
+        return Objects.nonNull(carSummary) && confirmedOnce() && carSummary.hasPickupPoint()
+                ? Optional.of(carSummary) : Optional.empty();
+    }
+
+    private boolean confirmedOnce() {
+        return status == BookingStatus.CONFIRMED || status == BookingStatus.IN_PROGRESS
                 || status == BookingStatus.COMPLETED;
-        return Objects.isNull(carSummary) || !confirmedOnce ? null : carSummary.pickupAddress();
     }
 
     private String city() {

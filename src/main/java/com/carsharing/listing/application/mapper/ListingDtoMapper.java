@@ -15,12 +15,14 @@ import com.carsharing.listing.application.dto.LocationDto;
 import com.carsharing.listing.application.dto.MoneyDto;
 import com.carsharing.listing.application.dto.PublicHostResponse;
 import com.carsharing.listing.application.dto.PublicListingResponse;
+import com.carsharing.listing.application.dto.PublicLocationResponse;
 import com.carsharing.listing.application.dto.RentalTermsDto;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.service.ListingBrowse;
 import com.carsharing.listing.application.service.ListingDetails;
 import com.carsharing.listing.application.service.ListingMatch;
 import com.carsharing.listing.application.service.ListingSearch;
+import com.carsharing.listing.domain.model.ApproximateLocation;
 import com.carsharing.listing.domain.model.Availability;
 import com.carsharing.listing.domain.model.Car;
 import com.carsharing.listing.domain.model.CarPhoto;
@@ -106,13 +108,20 @@ public interface ListingDtoMapper {
 
     List<ListingResponse> toResponses(List<Listing> listings);
 
-    /** What anyone may see of an active listing: no host id, plate, VIN, street address or listing steps. */
+    /**
+     * What anyone may see of an active listing: no host id, plate, VIN, street address, exact pick-up spot or listing
+     * steps. The location is the car's approximate area.
+     */
     @Mapping(target = "host", ignore = true)
+    @Mapping(target = "location", expression = "java(toPublicLocation(listing.approximateLocation()))")
     PublicListingResponse toPublicResponse(Listing listing);
 
     /** The car page: the public listing with its host's first name and photo thumbnail (no host id). */
     @Mapping(target = "host", expression = "java(java.util.Objects.isNull(host) ? null : toPublicHost(host))")
+    @Mapping(target = "location", expression = "java(toPublicLocation(listing.approximateLocation()))")
     PublicListingResponse toPublicResponse(Listing listing, @Context HostProfile host);
+
+    PublicLocationResponse toPublicLocation(ApproximateLocation location);
 
     @Mapping(target = "photoUrl", source = "photoThumbnailUrl")
     PublicHostResponse toPublicHost(HostProfile host);

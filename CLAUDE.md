@@ -388,3 +388,19 @@ Research and definitions: `docs/host-portal/host-dashboard-v1-research-and-plan.
 - **Booking** answers trips, utilization and reliability: `GET /api/v1/host-performance?months=` (HOST, 1–24, default 12; `HostPerformanceController` → `IHostPerformanceService` → value object `booking.domain.model.HostTrackRecord`, built from the host's bookings and car calendars). Every number is defined there: a trip holds the car's days (confirmed, in progress, completed); bookable days = days since the calendar opened minus active blocks (`CarCalendar.bookableDaysWithin`; paused periods count as bookable, Booking has no history of them); utilization = booked ÷ bookable; acceptance = accepted ÷ (accepted + declined by the host + expired), requests declined because the dates were taken left out; response rate; median response time from `Booking.answeredAt` (V90, set by `accept` and the host's `decline`); cancellation rate = host cancellations ÷ bookings ever confirmed, last 365 days. The window is whole calendar months, the current one to date.
 - **Balances** answers money: `GET /api/v1/balances/me/earnings-history?months=` (value object `balances.domain.model.EarningsHistory`: the host's share after fee and refunds, `remainingNetMinor`, by the month of the trip's pick-up day, and by car; this month and last month). `app.balances.zone` is bound in `BalancesProperties.zone`.
 - **Reviews** answers ratings: `GET /api/v1/car-reviews/mine/rating` (section 21; `null` until 3 shown reviews, shown as "New"). Listing views and conversion are not recorded yet (plan section 7).
+
+## 23. Map locations (pick-up spot)
+
+Research and plan: `docs/listing/map-location-v1-research-and-plan.md` (later iterations as new `-v2-...` files).
+- Listing's `Location` is the car's pick-up spot: the host's pin (`latitude`, `longitude`, confirmed on a map, not a
+  geocoder's guess), `address`, `city` and optional `pickupInstructions` (at most 500 characters).
+- **The exact spot is private until a trip is confirmed.** Every public response (`PublicLocationResponse`: car page,
+  search, home rows) shows `Listing.approximateLocation()`: the pin moved 200 to 500 m in a direction fixed by the
+  listing id, with `radiusMeters` 600 that always contains the real spot. Search's `distanceKm` is measured to it too.
+  Only the host's own `ListingResponse` has the exact `LocationDto`.
+- `CarListed` and `ListingSummaryChanged` carry `pickupLatitude`, `pickupLongitude`, `pickupInstructions`; Booking's
+  `CarSummary` copies them (calendar, then each booking as booked). `BookingResponse.pickupSpot` shows them only once
+  the trip was confirmed (`Booking.visiblePickupSpot()`), like `pickupAddress`.
+- Copies from before v1 have no pin until Listing publishes the car's summary again; `scripts/backfill-pickup-points.sql`
+  fills a local database once (a dev script, not a migration, because migrations never read another module's schema).
+- Delivery, a different return spot and "where did you park" at check-out are v2 (see the plan).
