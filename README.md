@@ -10,6 +10,7 @@ Hosts list their cars, renters book them. A Spring Modulith modular monolith wit
 | **Vehicle catalog** | Makes, models and model years (at most 20 years old) for the "Your car" step, and VIN decoding. Stateless: NHTSA vPIC plus a curated list of EU models. |
 | **Booking** | Renters book instantly or send a request the host accepts or declines; renters start and end their trips; hosts block days. Each car's calendar prevents overlapping bookings. |
 | **Favourites** | Renters save cars they like with the heart and find them again on their Favourites page. Keeps its own copy of each listed car from Listing's events, so saved cars that are paused or delisted show as not available. |
+| **Reviews** | After a trip ends the renter reviews the car and host and the host reviews the renter, within 14 days. Double-blind: neither sees the other's review until both have written or the time is up. Cars and hosts get a public rating from 3 reviews; hosts reply once; staff can remove a review that breaks the rules. |
 | **Notifications** | Emails renters and hosts when something happens to their account or booking. Stateless: reacts to events and looks up the recipient by id. |
 | **Media** | Image uploads straight to S3 (one or many files at once), checked, cleaned of EXIF/GPS and resized to WebP variants in the background. Other modules refer to images by id. |
 
@@ -285,11 +286,17 @@ To use **Stripe in test mode**:
    STRIPE_SECRET_KEY=rk_test_...
    STRIPE_WEBHOOK_SECRET=whsec_...
    STRIPE_ACCOUNTS_WEBHOOK_SECRET=whsec_...
+   BALANCES_PAYOUT_COUNTRY=US
    ```
 
    Each `stripe listen` prints its `whsec_...`: the first is `STRIPE_WEBHOOK_SECRET`, the second
-   `STRIPE_ACCOUNTS_WEBHOOK_SECRET` (often the same value; it doesn't change between restarts). `BALANCES_PAYOUT_COUNTRY` (two letters, for
-   example `DE`) opens hosts' payout accounts in that country; left empty, the host picks it in Stripe's form.
+   `STRIPE_ACCOUNTS_WEBHOOK_SECRET` (often the same value; it doesn't change between restarts).
+   `BALANCES_PAYOUT_COUNTRY` (two letters) is **required** with Stripe: Stripe needs the country when a host's payout
+   account is opened, and the API refuses to start without it. It must be a country the platform account can open
+   transfer-only accounts in: a **US** sandbox platform can only open `US` ones (an EU account is refused with
+   `capability_not_available_without_other_capability`), so use `US` there; hosts in the EU need an **EU platform
+   account**. If Stripe still refuses to set up an account, the API answers 422 (and logs Stripe's code and request
+   id), not 503.
 4. In the frontend's `.env.local` set `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` and restart both apps.
 
 Test cards: `4242 4242 4242 4242` (works), `4000 0025 0000 3155` (asks for 3-D Secure), `4000 0000 0000 9995`
@@ -474,13 +481,23 @@ listing and booking it.
 | `GET /favourites/listing-ids` | RENTER | Only the ids of my saved cars (to fill in the hearts) |
 | `PUT /favourites/{listingId}` | RENTER | Save a listed car (idempotent) |
 | `DELETE /favourites/{listingId}` | RENTER | Remove it (idempotent; the row is kept as `REMOVED`) |
+| `GET /trip-reviews/to-write` | RENTER or HOST | Trips I can still review |
+| `GET /trip-reviews/{bookingId}` | renter or host of the trip | The trip's reviews as I may see them (double-blind until published) |
+| `PUT /trip-reviews/{bookingId}/car-review` | RENTER | Write or edit my review of the car and host |
+| `PUT /trip-reviews/{bookingId}/renter-review` | HOST | Write or edit my review of the renter |
+| `PUT /trip-reviews/{bookingId}/car-review/reply` | HOST | Reply once to the published car review |
+| `GET /car-reviews?listingId=&page=&size=` | public | A car's rating, the host's rating and the published reviews |
+| `GET /car-reviews/mine`, `GET /car-reviews/mine/rating` | HOST | Reviews of all my cars, and my rating |
+| `GET /renter-reviews?bookingId=` | HOST of that booking | What other hosts said about the renter |
+| `GET /renter-reviews/mine` | RENTER | What hosts said about me |
+| `POST /admin/trip-reviews/{bookingId}/car-review/removal` (and `/renter-review/removal`) | STAFF | Remove a review that breaks the rules (kept, hidden) |
 | `POST /admin/media/reprocessing` | STAFF | Regenerate variants after the variant sizes changed |
 
 `endDate` is the return day, so a booking from the 10th to the 13th is 3 days, and the next renter can pick the car up on the 13th.
 
 ## Data, history and deletes
 
-- One database, one schema per module: `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `favourites`, `media`. Image files live in S3
+- One database, one schema per module: `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `media`. Image files live in S3
   (S3Mock locally), never in the database. Keycloak has its own database
   (`keycloak`) in the same PostgreSQL container.
 - Nothing is ever hard-deleted: cars are delisted, bookings cancelled, accounts suspended or closed.

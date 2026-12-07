@@ -99,6 +99,16 @@ public class SecurityConfig {
                         // single-use ticket from /api/v1/messaging/realtime-tickets (messaging module).
                         .requestMatchers("/ws", "/ws/**").permitAll()
                         .requestMatchers("/api/v1/conversations/**", "/api/v1/messaging/**").hasAnyRole(RENTER, HOST)
+                        // Reviews: car reviews are public; a host's own list and rating, renters' reviews for hosts.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/car-reviews/mine", "/api/v1/car-reviews/mine/**")
+                        .hasRole(HOST)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/car-reviews").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/renter-reviews/mine").hasRole(RENTER)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/renter-reviews").hasRole(HOST)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/trip-reviews/*/car-review").hasRole(RENTER)
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/trip-reviews/*/renter-review",
+                                "/api/v1/trip-reviews/*/car-review/reply").hasRole(HOST)
+                        .requestMatchers("/api/v1/trip-reviews/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers(HttpMethod.GET, "/api/v1/trip-inspections/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers("/api/v1/trip-inspections/**").hasRole(RENTER)
                         .anyRequest().authenticated())

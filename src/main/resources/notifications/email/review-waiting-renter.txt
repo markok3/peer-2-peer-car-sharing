@@ -1,0 +1,11 @@
+Subject: {hostName} reviewed your trip in the {carName}
+
+Hi {firstName},
+
+{hostName} has left a review of your trip in their {carName}. Reviews stay hidden until you both have written yours,
+so review the car and {hostName} to read it. You can until {closesAt}; after that their review is published on its
+own.
+
+Write your review: {appUrl}/trips/{bookingId}
+
+The Car Sharing team

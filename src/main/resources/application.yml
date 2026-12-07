@@ -92,6 +92,13 @@ app:
   inspections:
     zone: ${BOOKING_ZONE:Europe/Skopje}
 
+  # Reviews (docs/reviews/reviews-v1-plan.md): both sides may review a trip for this long after it ends (double-blind:
+  # published when both wrote or when the period ends); the job closes ended periods.
+  reviews:
+    period: ${REVIEWS_PERIOD:P14D}
+    period-check: ${REVIEWS_PERIOD_CHECK:PT15M}
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+
   notifications:
     app-url: ${APP_URL:http://localhost:3000}
     zone: ${BOOKING_ZONE:Europe/Skopje}     # times in emails (a request's deadline) are written in this zone
@@ -182,7 +189,7 @@ app:
     currency: ${PAYMENTS_SETTLEMENT_CURRENCY:EUR}
     gateway: ${PAYMENTS_GATEWAY:fake}             # fake | stripe (the same provider as Payments)
     live-mode: ${PAYMENTS_LIVE_MODE:false}
-    payout-country: ${BALANCES_PAYOUT_COUNTRY:}   # hosts' payout account country (two letters); empty = host picks it
+    payout-country: ${BALANCES_PAYOUT_COUNTRY:}   # hosts' payout account country (two letters); required with stripe
     payout-cron: ${BALANCES_PAYOUT_CRON:0 0 7 * * *}  # when released earnings are sent to hosts (daily, in zone)
     reconciliation-cron: ${BALANCES_RECONCILIATION_CRON:0 30 3 * * *}  # balances vs ledger vs provider (daily, in zone)
     zone: ${BOOKING_ZONE:Europe/Skopje}

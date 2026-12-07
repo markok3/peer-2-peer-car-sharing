@@ -4,6 +4,7 @@ import com.carsharing.balances.application.config.BalancesProperties;
 import com.carsharing.balances.application.port.AccountEvent;
 import com.carsharing.balances.application.port.IPayoutGateway;
 import com.carsharing.balances.application.port.InvalidWebhookException;
+import com.carsharing.balances.application.port.PayoutAccountRefusedException;
 import com.carsharing.balances.application.port.PayoutAccountState;
 import com.carsharing.balances.application.port.PayoutProviderUnavailableException;
 import com.carsharing.balances.application.port.TransferResult;
@@ -108,12 +109,10 @@ public class StripePayoutGateway implements IPayoutGateway {
         if (Objects.nonNull(contactEmail) && !contactEmail.isBlank()) {
             params.setContactEmail(contactEmail);
         }
-        if (!properties.payoutCountry().isBlank()) {
-            params.setIdentity(AccountCreateParams.Identity.builder()
-                    .setCountry(properties.payoutCountry().toLowerCase(Locale.ROOT))
-                    .build());
-        }
-        Account account = call("open payout account", () -> stripe.v2().core().accounts().create(params.build(),
+        params.setIdentity(AccountCreateParams.Identity.builder()   // required by Stripe, checked by StripeKeys
+                .setCountry(properties.payoutCountry().toLowerCase(Locale.ROOT))
+                .build());
+        Account account = callRefusable("open payout account", () -> stripe.v2().core().accounts().create(params.build(),
                 idempotent("payout-account:" + host)));
         log.info("Opened payout account {} for host {}", account.getId(), host);
         return toState(account);
@@ -155,7 +154,7 @@ public class StripePayoutGateway implements IPayoutGateway {
                                 .build())
                         .build())
                 .build();
-        AccountSession session = call("start onboarding session", () -> stripe.v1().accountSessions().create(params,
+        AccountSession session = callRefusable("start onboarding session", () -> stripe.v1().accountSessions().create(params,
                 RequestOptions.getDefault()));
         return session.getClientSecret();
     }
@@ -255,6 +254,32 @@ public class StripePayoutGateway implements IPayoutGateway {
         } catch (StripeException ex) {
             throw unavailable(what, ex);
         }
+    }
+
+    /**
+     * Like {@link #call}, but a request Stripe refused (4xx other than 429: our account set-up does not allow it, for
+     * example a country the platform cannot open accounts in) is a {@link PayoutAccountRefusedException}, not a
+     * provider outage: retrying would not help. Network errors, 429 and 5xx stay "unavailable".
+     */
+    private <T> T callRefusable(String what, StripeCall<T> call) {
+        try {
+            return call.run();
+        } catch (InvalidRequestException ex) {
+            log.error("Stripe refused '{}': status {}, code {}, request {}", what, ex.getStatusCode(), ex.getCode(),
+                    ex.getRequestId());
+            return refusedOrUnavailable(what, ex);
+        } catch (StripeException ex) {
+            throw unavailable(what, ex);
+        }
+    }
+
+    private static <T> T refusedOrUnavailable(String what, InvalidRequestException ex) {
+        Integer status = ex.getStatusCode();
+        if (Objects.nonNull(status) && status >= 400 && status < 500 && status != 429) {
+            throw new PayoutAccountRefusedException("Stripe refused '" + what + "' (code " + ex.getCode()
+                    + ", request " + ex.getRequestId() + ")", ex);
+        }
+        throw unavailable(what, ex);
     }
 
     private static PayoutProviderUnavailableException unavailable(String what, StripeException ex) {
