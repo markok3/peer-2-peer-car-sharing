@@ -8,14 +8,17 @@ import com.carsharing.messaging.application.port.PresenceChanged;
 import com.carsharing.messaging.application.service.IRealtimeService;
 import com.carsharing.messaging.domain.enums.ParticipantRole;
 import com.carsharing.messaging.domain.event.ConversationRead;
+import com.carsharing.messaging.domain.event.MessagePhotosChanged;
 import com.carsharing.messaging.domain.event.MessageReactionChanged;
 import com.carsharing.messaging.domain.model.Conversation;
 import com.carsharing.messaging.domain.model.ConversationId;
 import com.carsharing.messaging.domain.model.Message;
 import com.carsharing.messaging.domain.model.MessageId;
+import com.carsharing.messaging.domain.model.ParticipantImage;
 import com.carsharing.messaging.domain.repository.ConversationRepository;
 import com.carsharing.messaging.domain.repository.MessageRepository;
 import com.carsharing.messaging.domain.repository.ParticipantPhotoRepository;
+import com.carsharing.messaging.domain.repository.ParticipantImageRepository;
 import com.carsharing.messaging.events.ConversationStarted;
 import com.carsharing.messaging.events.MessageSent;
 import java.util.List;
@@ -36,6 +39,7 @@ public class RealtimeServiceImpl implements IRealtimeService {
     private final ConversationRepository conversations;
     private final MessageRepository messages;
     private final ParticipantPhotoRepository photos;
+    private final ParticipantImageRepository participantImages;
     private final IRealtimePublisher publisher;
     private final IPresence presence;
     private final MessagingDtoMapper mapper;
@@ -62,10 +66,12 @@ public class RealtimeServiceImpl implements IRealtimeService {
 
     @Override
     public void reactionChanged(MessageReactionChanged event) {
-        messages.findById(new MessageId(event.messageId())).ifPresent(message ->
-                conversations.findById(message.getConversationId()).ifPresent(conversation ->
-                        toBoth(conversation.getRenter().accountId(), conversation.getHost().accountId(),
-                                RealtimeEvent.REACTION_CHANGED, message)));
+        messageChanged(event.messageId(), RealtimeEvent.REACTION_CHANGED);
+    }
+
+    @Override
+    public void photosChanged(MessagePhotosChanged event) {
+        messageChanged(event.messageId(), RealtimeEvent.MESSAGE_UPDATED);
     }
 
     @Override
@@ -89,11 +95,20 @@ public class RealtimeServiceImpl implements IRealtimeService {
         }
     }
 
+    private void messageChanged(UUID messageId, String type) {
+        messages.findById(new MessageId(messageId)).ifPresent(message ->
+                conversations.findById(message.getConversationId()).ifPresent(conversation ->
+                        toBoth(conversation.getRenter().accountId(), conversation.getHost().accountId(), type,
+                                message)));
+    }
+
+    /** Each side gets the message as it is now, its photos too (from Messaging's copy of the images). */
     private void toBoth(UUID renterId, UUID hostId, String type, Message message) {
         UUID conversationId = message.getConversationId().value();
+        List<ParticipantImage> images = participantImages.findAllById(message.getPhotoIds());
         publisher.publish(ParticipantRole.RENTER, renterId,
-                new RealtimeEvent(type, conversationId, mapper.toResponse(message, ParticipantRole.RENTER)));
+                new RealtimeEvent(type, conversationId, mapper.toResponse(message, ParticipantRole.RENTER, images)));
         publisher.publish(ParticipantRole.HOST, hostId,
-                new RealtimeEvent(type, conversationId, mapper.toResponse(message, ParticipantRole.HOST)));
+                new RealtimeEvent(type, conversationId, mapper.toResponse(message, ParticipantRole.HOST, images)));
     }
 }
