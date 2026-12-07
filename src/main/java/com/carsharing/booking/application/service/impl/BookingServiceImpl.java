@@ -110,6 +110,13 @@ public class BookingServiceImpl implements IBookingService {
     }
 
     @Override
+    public BookingResponse startTrip(UUID actor, UUID id) {
+        Booking booking = load(mapper.toBookingId(id));
+        booking.startTrip(actor, today());
+        return mapper.toResponse(bookings.save(booking));
+    }
+
+    @Override
     public BookingResponse complete(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
         booking.complete(actor, today());

@@ -8,7 +8,7 @@ Hosts list their cars, renters book them. A Spring Modulith modular monolith wit
 | **Hosts** | Host accounts. Hosts are independent contractors: they add a profile photo, confirm a mobile number, add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
 | **Listing** | Hosts list a car step by step (Turo style, resumable), publish, pause, resume and delist it. Renters search by location, dates and car type. |
 | **Vehicle catalog** | Makes, models and model years (at most 20 years old) for the "Your car" step, and VIN decoding. Stateless: NHTSA vPIC plus a curated list of EU models. |
-| **Booking** | Renters book and cancel; hosts complete bookings. Each car's calendar prevents overlapping bookings. |
+| **Booking** | Renters book instantly or send a request the host accepts or declines; renters start and end their trips; hosts block days. Each car's calendar prevents overlapping bookings. |
 | **Notifications** | Emails renters and hosts when something happens to their account or booking. Stateless: reacts to events and looks up the recipient by id. |
 | **Media** | Image uploads straight to S3 (one or many files at once), checked, cleaned of EXIF/GPS and resized to WebP variants in the background. Other modules refer to images by id. |
 
@@ -127,9 +127,14 @@ is swapped for a REST client.
 | `HostActivated` | the host (may list cars now) |
 | `DriverLicenseVerified` | the renter (may book now) |
 | `RenterSuspended`, `HostSuspended` | that account |
-| `BookingConfirmed` | the renter and the host |
+| `LicenseCheckNeedsRetry` | the renter (why, and a link to check again) |
+| `BookingRequested` | the host (accept or decline before the deadline) and the renter (request sent) |
+| `BookingConfirmed` | instant: the renter and the host; request accepted: the renter |
+| `BookingDeclined` | the renter (declined by the host, with their message, or dates taken) |
+| `BookingRequestExpired` | the renter and the host |
+| `TripStarted` | the host |
 | `BookingCancelled` | the renter and the host, with who cancelled |
-| `BookingCompleted` | the renter |
+| `BookingCompleted` | the renter and the host |
 
 The texts are plain-text templates in `src/main/resources/notifications/email/` (first line `Subject: ...`,
 `{placeholders}` filled from the event, plus `{firstName}` and `{appUrl}`).
@@ -289,11 +294,18 @@ listing and booking it.
 | `PUT /listings/{id}/daily-price` | HOST | Change the daily price (owner) |
 | `POST /listings/{id}/publication` | HOST | Submit (every required step done), publish or relist (owner) |
 | `POST /listings/{id}/delisting` | HOST | Delist (owner) |
-| `POST /bookings` | RENTER | Book a car (verified license only) |
+| `POST /bookings` | RENTER | Book a car (verified license only): `CONFIRMED` for instant cars, `REQUESTED` for request cars |
 | `GET /bookings/{id}` | RENTER, HOST | Get a booking (its renter or host) |
-| `GET /bookings/mine?role=RENTER\|HOST` | RENTER, HOST | The caller's bookings |
+| `GET /bookings/mine?role=RENTER\|HOST&status=` | RENTER, HOST | The caller's bookings, optionally in one status; hosts see `overlapsPendingRequest` |
+| `POST /bookings/{id}/acceptance` | HOST | Accept a request (overlapping requests are declined) |
+| `POST /bookings/{id}/decline` | HOST | Decline a request, body `{ "message": "..." }` (optional) |
+| `POST /bookings/{id}/trip-start` | RENTER | Start the trip, from the pick-up day |
+| `POST /bookings/{id}/completion` | RENTER | End the trip, from the return day |
 | `POST /bookings/{id}/cancellation` | RENTER, HOST | Cancel before the start date (renter or host) |
-| `POST /bookings/{id}/completion` | HOST | Complete on or after the end date (host) |
+| `GET /car-calendars/{listingId}/unavailable-periods?from&to` | public | Days the car can't be picked up (booked or blocked), merged |
+| `GET /host-calendars/{listingId}?from&to` | HOST, own car | Month view: trips, open requests, blocks |
+| `POST /host-calendars/{listingId}/blocks` | HOST, own car | Block days, body `{ startDate, endDate, note? }` (`endDate` is free again) |
+| `POST /host-calendars/{listingId}/blocks/{blockId}/removal` | HOST, own car | Unblock (kept as history) |
 | `GET /vehicle-catalog/model-years` | any login | Model years offered (at most 20 years old) |
 | `GET /vehicle-catalog/makes?year=` | any login | Makes, optionally for a model year |
 | `GET /vehicle-catalog/models?make=&year=&query=` | any login | Models of a make and year |
