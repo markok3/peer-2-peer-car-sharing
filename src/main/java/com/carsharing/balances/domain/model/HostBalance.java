@@ -82,6 +82,11 @@ public class HostBalance extends BaseAggregateRoot {
         this.lastEntryAt = entry.getOccurredAt();
     }
 
+    /** What may be sent to the host now: the available balance, or nothing while they owe or payouts are stopped. */
+    public long payableMinor() {
+        return frozen ? 0 : Math.max(0, availableMinor);
+    }
+
     /** What the host owes the platform (a refund after the money was sent), or 0. */
     public long debtMinor() {
         return Math.max(0, -availableMinor);

@@ -372,7 +372,7 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
             case AUTHORIZED -> payment.authorized(result.hold(), result.expiresAt(), now);
             case CAPTURED -> {
                 payment.recordHold(result.hold());
-                payment.captured(now);
+                payment.captured(result.charge(), now);
             }
             case CANCELED -> {
                 payment.recordHold(result.hold());

@@ -74,8 +74,10 @@ curl -sf -X POST "$API/hosts/me/phone-verification" "${as_host[@]}" -H "$JSON" -
 curl -sf -X PUT "$API/hosts/me/phone-number" "${as_host[@]}" -H "$JSON" \
   -d '{"phoneNumber":"'"$PHONE"'","code":"'"${PHONE_CODE:-000000}"'"}' > /dev/null
 
-curl -sf -X PUT "$API/hosts/me/payout-account" "${as_host[@]}" -H "$JSON" \
-  -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}' > /dev/null
+# Payout account (Balances): opened at the payout provider, then read back. With the fake provider it is ready at
+# once; with Stripe the host finishes Stripe's onboarding in Settings -> Payouts first.
+curl -sf -X PUT "$API/balances/me/payout-account" "${as_host[@]}" > /dev/null
+curl -sf -X POST "$API/balances/me/payout-account/refresh" "${as_host[@]}" > /dev/null
 VERSION=$(curl -sf "$API/hosts/me" "${as_host[@]}" | grep -o '"requiredAgreementVersion":"[^"]*"' | cut -d'"' -f4)
 curl -sf -X POST "$API/hosts/me/agreement-acceptance" "${as_host[@]}" -H "$JSON" -d '{"version":"'"$VERSION"'"}' > /dev/null
 curl -s -o /dev/null -X POST "$API/hosts/me/activation" "${as_host[@]}"   # 422 when already active: fine

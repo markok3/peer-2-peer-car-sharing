@@ -6,6 +6,7 @@ import com.carsharing.balances.application.service.ILedgerService;
 import com.carsharing.balances.domain.enums.EarningStatus;
 import com.carsharing.balances.domain.model.BookingId;
 import com.carsharing.balances.domain.model.FeePolicy;
+import com.carsharing.balances.domain.model.GatewayReference;
 import com.carsharing.balances.domain.model.HostEarning;
 import com.carsharing.balances.domain.model.HostEarningId;
 import com.carsharing.balances.domain.model.HostId;
@@ -51,7 +52,8 @@ public class HostEarningServiceImpl implements IHostEarningService {
         BookingId booking = new BookingId(event.bookingId());
         HostEarning earning = HostEarning.record(HostEarningId.newId(), host, booking, event.tripPaymentId(),
                 event.listingId(), event.carName(), event.startDate(), event.endDate(), event.amountMinor(),
-                event.currency(), FeePolicy.CURRENT, event.capturedAt());
+                event.currency(), FeePolicy.CURRENT, event.capturedAt(),
+                Objects.isNull(event.chargeReference()) ? null : new GatewayReference(event.chargeReference()));
         earnings.save(earning);
         ledger.record(JournalEntry.tripCharged(host, booking, event.tripPaymentId(), earning.getId().value(),
                 earning.getGrossMinor(), earning.getFeeMinor(), earning.getCurrency(), event.capturedAt()));

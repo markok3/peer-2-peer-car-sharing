@@ -1,13 +1,11 @@
 package com.carsharing.hosts.application.mapper;
 
-import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
 import com.carsharing.hosts.application.dto.ProfilePhotoResponse;
 import com.carsharing.hosts.domain.model.ContractorAgreement;
 import com.carsharing.hosts.domain.model.HostAccount;
 import com.carsharing.hosts.domain.model.HostId;
 import com.carsharing.hosts.domain.model.ImageId;
-import com.carsharing.hosts.domain.model.PayoutAccount;
 import com.carsharing.hosts.domain.model.ProfilePhoto;
 import com.carsharing.shared.domain.Email;
 import com.carsharing.shared.domain.PersonName;
@@ -40,18 +38,16 @@ public interface HostAccountDtoMapper {
         return new Email(email);
     }
 
-    PayoutAccount toPayoutAccount(ChangePayoutAccountRequest request);
-
-    @Mapping(target = "firstName", source = "name.firstName")
-    @Mapping(target = "lastName", source = "name.lastName")
-    @Mapping(target = "email", source = "email.value")
-    @Mapping(target = "pendingEmail", source = "pendingEmailChange.newEmail")
-    @Mapping(target = "pendingEmailExpiresAt", source = "pendingEmailChange.expiresAt")
-    @Mapping(target = "phoneNumber", source = "phoneNumber.value")
-    @Mapping(target = "missingForActivation", expression = "java(account.missingForActivation().stream()"
+    @Mapping(target = "firstName", source = "account.name.firstName")
+    @Mapping(target = "lastName", source = "account.name.lastName")
+    @Mapping(target = "email", source = "account.email.value")
+    @Mapping(target = "pendingEmail", source = "account.pendingEmailChange.newEmail")
+    @Mapping(target = "pendingEmailExpiresAt", source = "account.pendingEmailChange.expiresAt")
+    @Mapping(target = "phoneNumber", source = "account.phoneNumber.value")
+    @Mapping(target = "missingForActivation", expression = "java(account.missingForActivation(payoutAccountReady).stream()"
             + ".map(Enum::name).collect(java.util.stream.Collectors.toSet()))")
     @Mapping(target = "requiredAgreementVersion", expression = "java(ContractorAgreement.CURRENT_VERSION)")
-    HostAccountResponse toResponse(HostAccount account);
+    HostAccountResponse toResponse(HostAccount account, boolean payoutAccountReady);
 
     @Mapping(target = "imageId", source = "imageId.value")
     @Mapping(target = "thumbnailUrl", source = "urls.thumbnailUrl")

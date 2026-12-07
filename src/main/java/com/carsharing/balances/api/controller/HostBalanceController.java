@@ -2,7 +2,9 @@ package com.carsharing.balances.api.controller;
 
 import com.carsharing.balances.application.dto.HostBalanceResponse;
 import com.carsharing.balances.application.dto.HostEarningResponse;
+import com.carsharing.balances.application.dto.PayoutResponse;
 import com.carsharing.balances.application.service.IHostBalanceService;
+import com.carsharing.balances.application.service.IPayoutService;
 import com.carsharing.shared.security.CurrentAccount;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class HostBalanceController {
 
     private final IHostBalanceService hostBalanceService;
+    private final IPayoutService payoutService;
 
     @GetMapping
     public ResponseEntity<HostBalanceResponse> balance(@CurrentAccount UUID me) {
@@ -29,5 +32,11 @@ public class HostBalanceController {
     @GetMapping("/earnings")
     public ResponseEntity<List<HostEarningResponse>> earnings(@CurrentAccount UUID me) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(hostBalanceService.earningsOf(me));
+    }
+
+    /** Earnings sent to the host's payout account, newest first. */
+    @GetMapping("/payouts")
+    public ResponseEntity<List<PayoutResponse>> payouts(@CurrentAccount UUID me) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(payoutService.mine(me));
     }
 }
