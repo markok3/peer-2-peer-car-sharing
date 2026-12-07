@@ -12,6 +12,8 @@ target/
 
 # Local secrets and overrides
 .env
+.env.local
+.env.*.local
 docker-compose/.env
 
 # Scratch folder with files to be removed by hand
