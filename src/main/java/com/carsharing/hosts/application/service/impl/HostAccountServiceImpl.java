@@ -37,6 +37,7 @@ import com.carsharing.shared.security.LoginAccountsUnavailableException;
 import com.carsharing.shared.security.enums.AccountKind;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -83,6 +84,20 @@ public class HostAccountServiceImpl implements IHostAccountService {
     @Transactional(readOnly = true)
     public HostAccountResponse getMine(UUID me) {
         return getHost(me);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> hostsWithUnsharedPublicProfile() {
+        return hosts.findByPublicProfileSharedAtIsNull().stream().map(host -> host.getId().value()).toList();
+    }
+
+    @Override
+    public void shareUnsharedPublicProfile(UUID hostId) {
+        hosts.findById(mapper.toHostId(hostId)).ifPresent(host -> {
+            host.shareUnsharedPublicProfile();
+            hosts.save(host);
+        });
     }
 
     @Override
