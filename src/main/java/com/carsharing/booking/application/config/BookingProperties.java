@@ -14,12 +14,15 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                               production
  * @param paymentRequired        a booking needs an authorized payment hold from Payments; switch off only to book
  *                               without paying while developing
+ * @param tripReminderHour       reminders of tomorrow's pick-ups and returns go out from this hour (0-23) on, local
+ *                               time in {@code zone}
  */
 @ConfigurationProperties("app.booking")
 public record BookingProperties(
         @DefaultValue("Europe/Skopje") ZoneId zone,
         @DefaultValue("PT24H") Duration requestResponseWindow,
         @DefaultValue("false") boolean sameDayBooking,
-        @DefaultValue("true") boolean paymentRequired
+        @DefaultValue("true") boolean paymentRequired,
+        @DefaultValue("10") int tripReminderHour
 ) {
 }
