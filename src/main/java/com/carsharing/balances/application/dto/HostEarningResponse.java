@@ -12,10 +12,12 @@ import java.util.UUID;
  * @param refunded  what went back to the renter
  * @param net       what the host earns: gross − fee − the host's part of refunds
  * @param status    PENDING_TRIP, IN_DISPUTE_WINDOW, AVAILABLE, PAID_OUT or REVERSED
- * @param releaseOn when it becomes available (set once the trip ended or was cancelled)
+ * @param releaseOn    when it becomes available (set once the trip ended or was cancelled)
+ * @param underDispute the renter's bank is disputing the trip's payment right now
  */
 public record HostEarningResponse(UUID id, UUID bookingId, UUID listingId, String carName, LocalDate tripStart,
                                   LocalDate tripEnd, AmountResponse gross, AmountResponse fee,
                                   double feePercent, AmountResponse refunded, AmountResponse net, String status,
-                                  Instant chargedAt, Instant releaseOn, Instant releasedAt) {
+                                  Instant chargedAt, Instant releaseOn, Instant releasedAt,
+                                  boolean underDispute) {
 }

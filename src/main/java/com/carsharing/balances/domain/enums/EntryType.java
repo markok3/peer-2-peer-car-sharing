@@ -10,6 +10,14 @@ public enum EntryType {
     TRIP_REFUNDED,
     /** The host's share was sent to their payout account (slice 5). */
     PAYOUT_SENT,
-    /** A correction by staff (slice 6). */
+    /** A renter's bank disputed a charge and took the money until it decides: held against the host's trip. */
+    DISPUTE_OPENED,
+    /** The bank decided for us: the disputed money is back. */
+    DISPUTE_WON,
+    /** The bank decided for the renter: taken from the platform fee and the host's share, like a refund. */
+    DISPUTE_LOST,
+    /** The payment provider's fee for a transaction (or a fee it gave back), from its records. */
+    PROVIDER_FEE,
+    /** A correction by staff (staff tools come later). */
     ADJUSTMENT
 }

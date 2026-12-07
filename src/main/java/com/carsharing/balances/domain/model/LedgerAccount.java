@@ -11,6 +11,10 @@ import java.util.UUID;
  *   <li>{@code PLATFORM_FEES}: what the platform earned (credit balance).</li>
  *   <li>{@code HOST_PENDING:<host>}: the host's share of trips not released yet (credit balance = owed).</li>
  *   <li>{@code HOST_AVAILABLE:<host>}: released, not sent yet; a debit balance is the host's debt.</li>
+ *   <li>{@code HOST_DISPUTED:<host>}: money a renter's bank holds back from one of the host's trips until it decides
+ *       (debit balance); the host's payouts stop while it is not zero.</li>
+ *   <li>{@code PROVIDER_FEES}: what the payment provider charged the platform (debit balance = cost).</li>
+ *   <li>{@code PLATFORM_LOSSES}: lost disputes the fee and the host's share could not cover (debit balance = cost).</li>
  * </ul>
  *
  * @param code as stored, for example {@code HOST_PENDING:9f49e8ca-...}
@@ -19,13 +23,17 @@ public record LedgerAccount(String code) {
 
     private static final String HOST_PENDING = "HOST_PENDING:";
     private static final String HOST_AVAILABLE = "HOST_AVAILABLE:";
+    private static final String HOST_DISPUTED = "HOST_DISPUTED:";
 
     public static final LedgerAccount PROVIDER_CLEARING = new LedgerAccount("PROVIDER_CLEARING");
     public static final LedgerAccount PLATFORM_FEES = new LedgerAccount("PLATFORM_FEES");
+    public static final LedgerAccount PROVIDER_FEES = new LedgerAccount("PROVIDER_FEES");
+    public static final LedgerAccount PLATFORM_LOSSES = new LedgerAccount("PLATFORM_LOSSES");
 
     public LedgerAccount {
         Guard.notBlank(code, "account");
-        Guard.isTrue(code.matches("PROVIDER_CLEARING|PLATFORM_FEES|HOST_(PENDING|AVAILABLE):[0-9a-f-]{36}"),
+        Guard.isTrue(code.matches(
+                "PROVIDER_CLEARING|PLATFORM_FEES|PROVIDER_FEES|PLATFORM_LOSSES|HOST_(PENDING|AVAILABLE|DISPUTED):[0-9a-f-]{36}"),
                 "unknown ledger account " + code);
     }
 
@@ -37,6 +45,10 @@ public record LedgerAccount(String code) {
         return new LedgerAccount(HOST_AVAILABLE + host.value());
     }
 
+    public static LedgerAccount hostDisputed(HostId host) {
+        return new LedgerAccount(HOST_DISPUTED + host.value());
+    }
+
     public boolean isHostPending() {
         return code.startsWith(HOST_PENDING);
     }
@@ -45,8 +57,15 @@ public record LedgerAccount(String code) {
         return code.startsWith(HOST_AVAILABLE);
     }
 
+    public boolean isHostDisputed() {
+        return code.startsWith(HOST_DISPUTED);
+    }
+
     /** The host this account belongs to, if it is a host account. */
     public Optional<HostId> host() {
+        if (isHostDisputed()) {
+            return Optional.of(new HostId(UUID.fromString(code.substring(HOST_DISPUTED.length()))));
+        }
         if (isHostPending()) {
             return Optional.of(new HostId(UUID.fromString(code.substring(HOST_PENDING.length()))));
         }

@@ -13,6 +13,8 @@ import com.carsharing.balances.domain.model.HostId;
 import com.carsharing.balances.domain.model.JournalEntry;
 import com.carsharing.balances.domain.repository.HostEarningRepository;
 import com.carsharing.payments.events.TripPaymentCaptured;
+import com.carsharing.payments.events.TripPaymentDisputeClosed;
+import com.carsharing.payments.events.TripPaymentDisputed;
 import com.carsharing.payments.events.TripPaymentRefunded;
 import java.time.Clock;
 import java.time.Instant;
@@ -56,7 +58,8 @@ public class HostEarningServiceImpl implements IHostEarningService {
                 Objects.isNull(event.chargeReference()) ? null : new GatewayReference(event.chargeReference()));
         earnings.save(earning);
         ledger.record(JournalEntry.tripCharged(host, booking, event.tripPaymentId(), earning.getId().value(),
-                earning.getGrossMinor(), earning.getFeeMinor(), earning.getCurrency(), event.capturedAt()));
+                earning.getGrossMinor(), earning.getFeeMinor(), earning.getCurrency(), event.chargeReference(),
+                event.capturedAt()));
     }
 
     @Override
@@ -72,7 +75,58 @@ public class HostEarningServiceImpl implements IHostEarningService {
         earnings.save(earning);
         ledger.record(JournalEntry.tripRefunded(earning.getHostId(), earning.getBookingId(), event.tripPaymentId(),
                 event.refundId(), earning.getId().value(), share.feePart(), share.netPart(), share.fromAvailable(),
-                earning.getCurrency(), event.refundedAt()));
+                earning.getCurrency(), event.refundReference(), event.refundedAt()));
+    }
+
+    @Override
+    @Transactional
+    public void disputeOpened(TripPaymentDisputed event) {
+        if (ledger.isRecorded("dispute-opened:" + event.disputeId())) {
+            return;
+        }
+        HostEarning earning = earningOf(event.tripPaymentId());
+        earning.disputeOpened();
+        earnings.save(earning);
+        ledger.record(JournalEntry.disputeOpened(earning.getHostId(), earning.getBookingId(), event.tripPaymentId(),
+                event.disputeId(), earning.getId().value(), event.amountMinor(), event.currency(),
+                event.disputeReference(), event.openedAt()));
+        log.warn("Payouts of host {} stop: trip payment {} is disputed ({})", earning.getHostId(),
+                event.tripPaymentId(), event.reason());
+    }
+
+    @Override
+    @Transactional
+    public void disputeClosed(TripPaymentDisputeClosed event) {
+        String key = (event.lost() ? "dispute-lost:" : "dispute-won:") + event.disputeId();
+        if (ledger.isRecorded(key)) {
+            return;
+        }
+        // Opened first (events may arrive out of order: failing lets this one be delivered again).
+        if (!ledger.isRecorded("dispute-opened:" + event.disputeId())) {
+            throw new IllegalStateException("Dispute " + event.disputeId() + " closed before it was booked as opened");
+        }
+        HostEarning earning = earningOf(event.tripPaymentId());
+        if (event.lost()) {
+            HostEarning.DisputeLoss loss = earning.disputeLost(event.amountMinor());
+            earnings.save(earning);
+            ledger.record(JournalEntry.disputeLost(earning.getHostId(), earning.getBookingId(), event.tripPaymentId(),
+                    event.disputeId(), earning.getId().value(), loss.feePart(), loss.netPart(), loss.uncovered(),
+                    loss.fromAvailable(), event.currency(), event.disputeReference(), event.closedAt()));
+            log.warn("Dispute {} of trip payment {} lost: {} taken back (host {}, platform loss {})",
+                    event.disputeId(), event.tripPaymentId(), event.amountMinor(), loss.netPart(), loss.uncovered());
+        } else {
+            earning.disputeWon();
+            earnings.save(earning);
+            ledger.record(JournalEntry.disputeWon(earning.getHostId(), earning.getBookingId(), event.tripPaymentId(),
+                    event.disputeId(), earning.getId().value(), event.amountMinor(), event.currency(),
+                    event.disputeReference(), event.closedAt()));
+        }
+    }
+
+    /** The trip's earning; not there yet while the charge is still being booked (failing redelivers the event). */
+    private HostEarning earningOf(UUID tripPaymentId) {
+        return earnings.findByTripPaymentId(tripPaymentId).orElseThrow(() ->
+                new IllegalStateException("No earning yet for trip payment " + tripPaymentId));
     }
 
     @Override
