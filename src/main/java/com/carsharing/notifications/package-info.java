@@ -18,7 +18,7 @@
 @ApplicationModule(
         displayName = "Notifications",
         allowedDependencies = {"shared", "renters", "renters :: events", "hosts", "hosts :: events",
-                "booking :: events", "reviews :: events", "support :: events"}
+                "booking :: events", "reviews :: events", "support", "support :: events"}
 )
 package com.carsharing.notifications;
 

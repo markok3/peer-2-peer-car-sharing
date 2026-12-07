@@ -48,6 +48,10 @@ public interface SupportCaseRepository extends Repository<SupportCase, SupportCa
 
     List<SupportCase> findByStatusAndSolvedAtBefore(CaseStatus status, Instant before);
 
+    /** An account's cases in these statuses (internal ones included). */
+    List<SupportCase> findByRequester_KindAndRequester_AccountIdAndStatusIn(RequesterKind kind, UUID accountId,
+                                                                           Collection<CaseStatus> statuses);
+
     long countBySatisfaction_RatingAndSatisfaction_RatedAtAfter(Integer rating, Instant after);
 
     /** At most {@code limit} cases matching the specification, in the given order. */
