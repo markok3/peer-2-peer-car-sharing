@@ -240,6 +240,12 @@ A charged booking that is cancelled is **refunded** to the same card: everything
 renter cancels at least 24 hours before the pick-up day starts or within an hour of booking; otherwise everything
 except the first day's price. Refunds also follow Stripe's `refund.updated` / `charge.refund.updated` webhooks.
 
+**Host balances** (Balances module): every charged trip earns the host its price minus the platform fee (20 %),
+**pending** until the trip ends or is cancelled and **available** 3 days later (`BALANCES_RELEASE_AFTER`, an ISO
+duration such as `PT2M` to try it locally). Refunds come out of the fee and the host's share alike. Behind it is an
+append-only double-entry ledger (`balances.journal_entries`, `balances.postings`; the database refuses to change or
+delete its rows). Paying hosts out comes next (slice 5).
+
 To use **Stripe in test mode**:
 
 1. In the Stripe Dashboard (test mode) create a **restricted key** (`rk_test_...`) with write access to Customers,
@@ -409,6 +415,8 @@ listing and booking it.
 | `POST /payments/me/trip-authorizations/{id}/confirmation` | RENTER | After 3-D Secure: read the hold back from the provider |
 | `GET /payments/me/trip-payments` | RENTER | The renter's trip payments, newest first, with what was refunded |
 | `GET /payments/me/bookings/{bookingId}/cancellation-refund` | RENTER | What cancelling the booking now would pay back |
+| `GET /balances/me` | HOST | The host's balance: pending, available, owed, paid out |
+| `GET /balances/me/earnings` | HOST | The host's latest 100 trip earnings: gross, fee, refunded, net, status, release date |
 | `POST /bookings` | RENTER | Book a car (verified license only) with `paymentAuthorizationId` (an authorized hold for this car, these dates and at least the price, at most 20 minutes old): `CONFIRMED` for instant cars (charged), `REQUESTED` for request cars (held) |
 | `GET /bookings/{id}` | RENTER, HOST | Get a booking (its renter or host) |
 | `GET /bookings/mine?role=RENTER\|HOST&status=` | RENTER, HOST | The caller's bookings, optionally in one status; hosts see `overlapsPendingRequest` |
