@@ -7,6 +7,8 @@ import com.carsharing.shared.domain.Email;
 import com.carsharing.shared.domain.PersonName;
 import com.carsharing.renters.domain.model.RenterAccount;
 import com.carsharing.renters.domain.model.RenterId;
+import com.carsharing.renters.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.renters.domain.model.EmailPreferences;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import com.carsharing.shared.security.AuthenticatedUser;
 import java.util.UUID;
@@ -29,6 +31,8 @@ public interface RenterAccountDtoMapper {
     RenterAccountResponse toResponse(RenterAccount account);
 
     LicenseCheckResponse toResponse(LicenseCheck check);
+
+    EmailPreferences toEmailPreferences(ChangeEmailPreferencesRequest request);
 
     default UUID toUuid(RenterId id) {
         return id.value();

@@ -88,6 +88,12 @@ public class HostAccount extends BaseAggregateRoot {
     @AttributeOverride(name = "value", column = @Column(name = "phone_number"))
     private PhoneNumber phoneNumber;
 
+    /** Optional emails the host wants; see {@link EmailPreferences}. */
+    @Embedded
+    @AttributeOverride(name = "tripUpdates", column = @Column(name = "email_trip_updates"))
+    @AttributeOverride(name = "tipsAndOffers", column = @Column(name = "email_tips_and_offers"))
+    private EmailPreferences emailPreferences;
+
     @Enumerated(EnumType.STRING)
     private HostStatus status;
 
@@ -96,6 +102,7 @@ public class HostAccount extends BaseAggregateRoot {
         this.name = Guard.notNull(name, "name");
         this.email = Guard.notNull(email, "email");
         this.status = Guard.notNull(status, "status");
+        this.emailPreferences = EmailPreferences.defaults();
     }
 
     /**
@@ -222,6 +229,12 @@ public class HostAccount extends BaseAggregateRoot {
     }
 
     /** Onboarding and active hosts can still change things; suspended and closed ones cannot. */
+    /** The host chooses which optional emails they get. */
+    public void changeEmailPreferences(EmailPreferences preferences) {
+        ensureOpen();
+        this.emailPreferences = Guard.notNull(preferences, "emailPreferences");
+    }
+
     private void ensureOpen() {
         if (status != HostStatus.ONBOARDING && status != HostStatus.ACTIVE) {
             throw new BusinessRuleViolationException("Host account %s is %s".formatted(id,

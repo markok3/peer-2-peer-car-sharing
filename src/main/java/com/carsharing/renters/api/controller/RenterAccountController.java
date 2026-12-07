@@ -1,5 +1,6 @@
 package com.carsharing.renters.api.controller;
 
+import com.carsharing.renters.application.dto.ChangeEmailPreferencesRequest;
 import com.carsharing.renters.application.dto.RenterAccountResponse;
 import com.carsharing.renters.application.dto.LicenseCheckStartResponse;
 import com.carsharing.renters.application.dto.StartLicenseCheckRequest;
@@ -48,6 +49,13 @@ public class RenterAccountController {
     public LicenseCheckStartResponse startLicenseCheck(@CurrentAccount UUID me,
                                                        @Valid @RequestBody StartLicenseCheckRequest request) {
         return licenseCheckService.start(me, request);
+    }
+
+    /** Which optional emails the renter gets (account and security emails are always sent). */
+    @PutMapping("/email-preferences")
+    public RenterAccountResponse changeEmailPreferences(@CurrentAccount UUID me,
+                                                @Valid @RequestBody ChangeEmailPreferencesRequest request) {
+        return renterAccountService.changeEmailPreferences(me, request);
     }
 
     @PostMapping("/closure")

@@ -9,6 +9,7 @@ import java.util.UUID;
  * @param missingForActivation     what is still needed before activation: PROFILE_PHOTO, PHONE_NUMBER,
  *                                 PAYOUT_ACCOUNT, CONTRACTOR_AGREEMENT
  * @param requiredAgreementVersion the contractor agreement version the host must accept before activation
+ * @param emailPreferences         the optional emails the host wants
  */
 public record HostAccountResponse(
         UUID id,
@@ -21,6 +22,7 @@ public record HostAccountResponse(
         PayoutAccountResponse payoutAccount,
         ContractorAgreementResponse agreement,
         Set<String> missingForActivation,
-        String requiredAgreementVersion
+        String requiredAgreementVersion,
+        EmailPreferencesResponse emailPreferences
 ) {
 }
