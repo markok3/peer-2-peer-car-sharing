@@ -1,7 +1,6 @@
 package com.carsharing.hosts.api.controller;
 
 import com.carsharing.hosts.application.dto.AcceptAgreementRequest;
-import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
@@ -67,13 +66,6 @@ public class HostAccountController {
     public HostAccountResponse verifyPhoneNumber(@CurrentAccount UUID me,
                                                  @Valid @RequestBody VerifyPhoneNumberRequest request) {
         return hostAccountService.verifyPhoneNumber(me, request);
-    }
-
-    /** Payout placeholder: the account is saved, no payment provider is connected yet. */
-    @PutMapping("/payout-account")
-    public HostAccountResponse changePayoutAccount(@CurrentAccount UUID me,
-                                                   @Valid @RequestBody ChangePayoutAccountRequest request) {
-        return hostAccountService.changePayoutAccount(me, request);
     }
 
     @PostMapping("/agreement-acceptance")
