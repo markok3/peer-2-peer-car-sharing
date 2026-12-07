@@ -1,6 +1,6 @@
 package com.carsharing.inspections.domain.enums;
 
-/** What a photo of an inspection shows. Every slot holds one photo, except {@code DAMAGE}, which holds several. */
+/** What a photo of an inspection shows (eight required photos plus any damage photos). Every slot holds one photo, except {@code DAMAGE}, which holds several. */
 public enum PhotoSlot {
     FRONT("front"),
     LEFT("left side"),
@@ -8,6 +8,7 @@ public enum PhotoSlot {
     RIGHT("right side"),
     INTERIOR_FRONT("front seats"),
     INTERIOR_BACK("back seats"),
+    TRUNK("trunk"),
     DASHBOARD("dashboard"),
     DAMAGE("damage");
 
