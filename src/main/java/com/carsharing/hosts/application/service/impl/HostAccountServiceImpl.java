@@ -6,7 +6,6 @@ import com.carsharing.hosts.application.config.HostsProperties;
 import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
-import com.carsharing.hosts.application.dto.SubmitDriverLicenseRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
 import com.carsharing.hosts.domain.model.UploadedImage;
 import com.carsharing.hosts.domain.model.ImageId;
@@ -93,11 +92,6 @@ public class HostAccountServiceImpl implements IHostAccountService {
         }
         boolean codeAccepted = Objects.nonNull(request.code()) && phoneVerifier.checkCode(number, request.code());
         return change(me, host -> host.confirmPhoneNumber(number, codeAccepted));
-    }
-
-    @Override
-    public HostAccountResponse submitDriverLicense(UUID me, SubmitDriverLicenseRequest request) {
-        return change(me, host -> host.submitDriverLicense(mapper.toDriverLicense(request), LocalDate.now(clock)));
     }
 
     @Override
