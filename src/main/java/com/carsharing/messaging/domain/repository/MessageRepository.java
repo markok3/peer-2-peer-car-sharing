@@ -29,6 +29,9 @@ public interface MessageRepository extends Repository<Message, MessageId> {
     List<Message> findByConversationIdAndSequenceLessThanOrderBySequenceDesc(ConversationId conversationId,
                                                                             long sequence, Limit limit);
 
+    /** A sender's messages with a photo still waiting for Media's answer. */
+    List<Message> findBySenderIdAndAwaitingPhotosTrue(UUID senderId);
+
     /** Whether Booking's event already posted its notice. */
     boolean existsBySourceEventId(UUID sourceEventId);
 }

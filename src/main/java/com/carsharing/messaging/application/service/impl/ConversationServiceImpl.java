@@ -16,11 +16,14 @@ import com.carsharing.messaging.domain.exception.MessageNotFoundException;
 import com.carsharing.messaging.domain.model.Actor;
 import com.carsharing.messaging.domain.model.Conversation;
 import com.carsharing.messaging.domain.model.ConversationId;
+import com.carsharing.messaging.domain.model.ImageId;
 import com.carsharing.messaging.domain.model.Message;
 import com.carsharing.messaging.domain.model.MessageId;
+import com.carsharing.messaging.domain.model.ParticipantImage;
 import com.carsharing.messaging.domain.repository.ConversationRepository;
 import com.carsharing.messaging.domain.repository.MessageRepository;
 import com.carsharing.messaging.domain.repository.ParticipantPhotoRepository;
+import com.carsharing.messaging.domain.repository.ParticipantImageRepository;
 import com.carsharing.shared.security.AuthenticatedUser;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -46,6 +49,7 @@ public class ConversationServiceImpl implements IConversationService {
     private final ConversationRepository conversations;
     private final MessageRepository messages;
     private final ParticipantPhotoRepository photos;
+    private final ParticipantImageRepository participantImages;
     private final MessagingDtoMapper mapper;
     private final IPresence presence;
     private final MessagingProperties properties;
@@ -96,7 +100,7 @@ public class ConversationServiceImpl implements IConversationService {
         List<Message> page = new ArrayList<>(newestFirst.subList(0, Math.min(size, newestFirst.size())));
         Collections.reverse(page);
         Long oldest = page.isEmpty() ? null : page.getFirst().getSequence();
-        return new MessagePageResponse(mapper.toResponses(page, actor.role()), hasMore, oldest);
+        return new MessagePageResponse(mapper.toResponses(page, actor.role(), imagesOf(page)), hasMore, oldest);
     }
 
     @Override
@@ -105,9 +109,12 @@ public class ConversationServiceImpl implements IConversationService {
         ConversationId id = mapper.toConversationId(conversationId);
         Conversation conversation = conversations.findForPostingById(id)
                 .orElseThrow(() -> new ConversationNotFoundException(id));
-        Message message = conversation.post(MessageId.newId(), actor, request.text(), clock.instant());
+        List<ImageId> photoIds = mapper.toImageIds(request.photoIds());
+        List<ParticipantImage> knownImages = participantImages.findAllById(photoIds);
+        Message message = conversation.post(MessageId.newId(), actor, request.text(), photoIds, knownImages,
+                clock.instant());
         conversations.save(conversation);
-        return mapper.toResponse(messages.save(message), actor.role());
+        return mapper.toResponse(messages.save(message), actor.role(), knownImages);
     }
 
     @Override
@@ -116,7 +123,7 @@ public class ConversationServiceImpl implements IConversationService {
         Conversation conversation = load(mapper.toConversationId(conversationId));
         Message message = loadMessage(conversation, mapper.toMessageId(messageId));
         message.react(conversation, actor, request.emoji(), clock.instant());
-        return mapper.toResponse(messages.save(message), actor.role());
+        return mapper.toResponse(messages.save(message), actor.role(), imagesOf(List.of(message)));
     }
 
     @Override
@@ -125,7 +132,7 @@ public class ConversationServiceImpl implements IConversationService {
         Conversation conversation = load(mapper.toConversationId(conversationId));
         Message message = loadMessage(conversation, mapper.toMessageId(messageId));
         message.removeReaction(conversation, actor, clock.instant());
-        return mapper.toResponse(messages.save(message), actor.role());
+        return mapper.toResponse(messages.save(message), actor.role(), imagesOf(List.of(message)));
     }
 
     @Override
@@ -134,6 +141,11 @@ public class ConversationServiceImpl implements IConversationService {
         Conversation conversation = load(mapper.toConversationId(conversationId));
         conversation.markRead(actor, request.upToSequence(), clock.instant());
         return respond(conversations.save(conversation), actor.role());
+    }
+
+    /** Messaging's copy of the images the messages show, so their photos show as they are right now. */
+    private List<ParticipantImage> imagesOf(List<Message> shown) {
+        return participantImages.findAllById(shown.stream().flatMap(message -> message.getPhotoIds().stream()).toList());
     }
 
     private Conversation load(ConversationId id) {
