@@ -7,6 +7,7 @@ import com.carsharing.hosts.events.HostClosed;
 import com.carsharing.hosts.events.HostEmailChangeRequested;
 import com.carsharing.hosts.events.HostEmailChanged;
 import com.carsharing.hosts.events.HostPasswordChanged;
+import com.carsharing.hosts.events.HostPublicProfileChanged;
 import com.carsharing.hosts.events.HostRegistered;
 import com.carsharing.hosts.events.HostSuspended;
 import com.carsharing.shared.domain.BaseAggregateRoot;
@@ -111,6 +112,13 @@ public class HostAccount extends BaseAggregateRoot {
     @Enumerated(EnumType.STRING)
     private HostStatus status;
 
+    /**
+     * When the public profile (first name, photo thumbnail) was last published as {@link HostPublicProfileChanged};
+     * {@code null} for accounts opened before that event existed, until they are shared once.
+     */
+    @Column(name = "public_profile_shared_at")
+    private Instant publicProfileSharedAt;
+
     private HostAccount(HostId id, PersonName name, Email email, HostStatus status) {
         this.id = Guard.notNull(id, "id");
         this.name = Guard.notNull(name, "name");
@@ -126,6 +134,7 @@ public class HostAccount extends BaseAggregateRoot {
     public static HostAccount open(HostId keycloakUserId, PersonName name, Email email) {
         HostAccount host = new HostAccount(keycloakUserId, name, email, HostStatus.ONBOARDING);
         host.registerEvent(HostRegistered.of(host.id.value(), email.value()));
+        host.sharePublicProfile();
         return host;
     }
 
@@ -134,8 +143,12 @@ public class HostAccount extends BaseAggregateRoot {
      * the source of truth for both.
      */
     public void syncProfile(PersonName name, Email email) {
+        String firstName = this.name.firstName();
         this.name = Guard.notNull(name, "name");
         this.email = Guard.notNull(email, "email");
+        if (!firstName.equals(name.firstName())) {
+            sharePublicProfile();
+        }
     }
 
     /** Step "Profile photo": the image must be a public image this host uploaded and Media processed. */
@@ -146,6 +159,7 @@ public class HostAccount extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("Only an image you uploaded can be your profile photo");
         }
         this.profilePhoto = ProfilePhoto.of(image);
+        sharePublicProfile();
     }
 
     /** Media reprocessed the profile photo's image: keep its new URLs. Idempotent; older versions are ignored. */
@@ -153,6 +167,17 @@ public class HostAccount extends BaseAggregateRoot {
         if (Objects.nonNull(profilePhoto) && profilePhoto.shows(image.getId())
                 && image.getSpecVersion() > profilePhoto.specVersion()) {
             this.profilePhoto = ProfilePhoto.of(image);
+            sharePublicProfile();
+        }
+    }
+
+    /**
+     * Accounts opened before {@link HostPublicProfileChanged} existed share their public profile once, so other
+     * modules' copies are complete. Idempotent: an account that has shared it changes nothing.
+     */
+    public void shareUnsharedPublicProfile() {
+        if (Objects.isNull(publicProfileSharedAt)) {
+            sharePublicProfile();
         }
     }
 
@@ -252,7 +277,11 @@ public class HostAccount extends BaseAggregateRoot {
      */
     public void changeName(PersonName name) {
         ensureOpen();
+        String firstName = this.name.firstName();
         this.name = Guard.notNull(name, "name");
+        if (!firstName.equals(name.firstName())) {
+            sharePublicProfile();
+        }
     }
 
     /**
@@ -318,6 +347,13 @@ public class HostAccount extends BaseAggregateRoot {
     public void passwordChanged() {
         ensureOpen();
         registerEvent(HostPasswordChanged.of(id.value()));
+    }
+
+    /** Publishes what other people may see of this host: the first name and the photo thumbnail, nothing else. */
+    private void sharePublicProfile() {
+        this.publicProfileSharedAt = Instant.now();
+        registerEvent(HostPublicProfileChanged.of(id.value(), name.firstName(),
+                Objects.isNull(profilePhoto) ? null : profilePhoto.urls().thumbnailUrl()));
     }
 
     /** Onboarding and active hosts can still change things; suspended and closed ones cannot. */

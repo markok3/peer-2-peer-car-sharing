@@ -20,6 +20,7 @@ import com.carsharing.messaging.domain.model.Message;
 import com.carsharing.messaging.domain.model.MessageId;
 import com.carsharing.messaging.domain.repository.ConversationRepository;
 import com.carsharing.messaging.domain.repository.MessageRepository;
+import com.carsharing.messaging.domain.repository.ParticipantPhotoRepository;
 import com.carsharing.shared.security.AuthenticatedUser;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -44,6 +45,7 @@ public class ConversationServiceImpl implements IConversationService {
 
     private final ConversationRepository conversations;
     private final MessageRepository messages;
+    private final ParticipantPhotoRepository photos;
     private final MessagingDtoMapper mapper;
     private final IPresence presence;
     private final MessagingProperties properties;
@@ -145,7 +147,8 @@ public class ConversationServiceImpl implements IConversationService {
 
     private ConversationResponse respond(Conversation conversation, ParticipantRole viewer) {
         ParticipantRole other = viewer.counterpart();
-        return mapper.toResponse(conversation, viewer,
-                presence.statusOf(other, conversation.participant(other).accountId()));
+        UUID otherId = conversation.participant(other).accountId();
+        return mapper.toResponse(conversation, viewer, presence.statusOf(other, otherId),
+                photos.thumbnailOf(other, otherId));
     }
 }

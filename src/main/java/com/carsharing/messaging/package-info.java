@@ -9,12 +9,12 @@
  * <p>
  * Downstream of Booking (events only) and asks the open host services {@link com.carsharing.renters.RenterContacts}
  * and {@link com.carsharing.hosts.HostContacts} for display names when it opens a conversation (one hop, through
- * its own port {@code IParticipantDirectory}). Own schema {@code messaging}; publishes {@code ConversationStarted}
+ * its own port {@code IParticipantDirectory}); keeps hosts' profile photos from Hosts' {@code HostPublicProfileChanged}. Own schema {@code messaging}; publishes {@code ConversationStarted}
  * and {@code MessageSent}. Nothing depends on it.
  */
 @ApplicationModule(
         displayName = "Messaging",
-        allowedDependencies = {"shared", "booking :: events", "renters", "hosts"}
+        allowedDependencies = {"shared", "booking :: events", "renters", "hosts", "hosts :: events"}
 )
 package com.carsharing.messaging;
 

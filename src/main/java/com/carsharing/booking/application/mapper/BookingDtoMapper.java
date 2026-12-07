@@ -52,6 +52,8 @@ public interface BookingDtoMapper {
     @Mapping(target = "city", source = "booking.carSummary.city")
     @Mapping(target = "pickupAddress", expression = "java(booking.visiblePickupAddress())")
     @Mapping(target = "overlapsPendingRequest", source = "overlapsPendingRequest")
+    @Mapping(target = "hostFirstName", ignore = true)
+    @Mapping(target = "hostPhotoUrl", ignore = true)
     BookingResponse toResponse(Booking booking, boolean overlapsPendingRequest);
 
     default BookingResponse toResponse(Booking booking) {

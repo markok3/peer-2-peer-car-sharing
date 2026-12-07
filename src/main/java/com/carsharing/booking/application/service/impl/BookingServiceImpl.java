@@ -18,12 +18,15 @@ import com.carsharing.booking.domain.exception.RenterCannotBookException;
 import com.carsharing.booking.domain.model.Booking;
 import com.carsharing.booking.domain.model.BookingId;
 import com.carsharing.booking.domain.model.CarCalendar;
+import com.carsharing.booking.domain.model.HostId;
+import com.carsharing.booking.domain.model.TripHost;
 import com.carsharing.booking.domain.model.ListingId;
 import com.carsharing.booking.domain.model.PaymentHold;
 import com.carsharing.booking.domain.model.Renter;
 import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.booking.domain.repository.BookingRepository;
 import com.carsharing.booking.domain.repository.CarCalendarRepository;
+import com.carsharing.booking.domain.repository.TripHostRepository;
 import com.carsharing.booking.domain.repository.RenterRepository;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
@@ -34,6 +37,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +56,7 @@ public class BookingServiceImpl implements IBookingService {
     private final CarCalendarRepository calendars;
     private final BookingRepository bookings;
     private final RenterRepository renters;
+    private final TripHostRepository tripHosts;
     private final BookingDtoMapper mapper;
     private final Clock clock;
     private final BookingProperties properties;
@@ -76,13 +81,13 @@ public class BookingServiceImpl implements IBookingService {
             calendar.ensureBookable(period, now, properties.zone(), properties.sameDayBooking());
             Booking pending = Booking.placeRequest(bookingId, calendar, renterId, firstName, period, now,
                     properties.requestResponseWindow(), properties.zone(), payment, properties.paymentRequired());
-            return mapper.toResponse(bookings.save(pending));
+            return withHost(mapper.toResponse(bookings.save(pending)));
         }
         calendar.reserve(bookingId, period, now, properties.zone(), properties.sameDayBooking());
         Booking booking = Booking.placeInstant(bookingId, calendar, renterId, firstName, period, now, payment,
                 properties.paymentRequired());
         calendars.save(calendar);
-        return mapper.toResponse(bookings.save(booking));
+        return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
     /**
@@ -100,35 +105,35 @@ public class BookingServiceImpl implements IBookingService {
         calendar.reserveRequested(bookingId, booking.getPeriod());
         booking.accept(actor, now);
         calendars.save(calendar);
-        return mapper.toResponse(bookings.save(booking));
+        return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
     @Override
     public BookingResponse decline(UUID actor, UUID id, DeclineBookingRequest request) {
         Booking booking = load(mapper.toBookingId(id));
         booking.decline(actor, request.message(), clock.instant());
-        return mapper.toResponse(bookings.save(booking));
+        return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
     @Override
     public BookingResponse cancel(UUID actor, UUID id, CancelBookingRequest request) {
         Booking booking = load(mapper.toBookingId(id));
         booking.cancel(actor, request.reason(), request.message(), clock.instant(), today());
-        return mapper.toResponse(bookings.save(booking));
+        return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
     @Override
     public BookingResponse startTrip(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
         booking.startTrip(actor, today(), tripInspections.isCheckInCompleted(id));
-        return mapper.toResponse(bookings.save(booking));
+        return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
     @Override
     public BookingResponse complete(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
         booking.complete(actor, today(), tripInspections.isCheckOutCompleted(id));
-        return mapper.toResponse(bookings.save(booking));
+        return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
     @Transactional(readOnly = true)
@@ -136,8 +141,8 @@ public class BookingServiceImpl implements IBookingService {
     public BookingResponse getBooking(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
         booking.ensureVisibleTo(actor);
-        return mapper.toResponse(booking, booking.getHostId().value().equals(actor)
-                && overlapsAnotherRequest(booking, requestsOf(List.of(booking))));
+        return withHost(mapper.toResponse(booking, booking.getHostId().value().equals(actor)
+                && overlapsAnotherRequest(booking, requestsOf(List.of(booking)))));
     }
 
     /**
@@ -154,10 +159,29 @@ public class BookingServiceImpl implements IBookingService {
                 .filter(booking -> Objects.isNull(wanted) || booking.getStatus() == wanted)
                 .toList();
         if (role != BookingRole.HOST) {
-            return mapper.toResponses(result);
+            return withHosts(result, mapper.toResponses(result));
         }
         Map<ListingId, List<Booking>> requests = requestsOf(result);
         return result.stream().map(booking -> mapper.toResponse(booking, overlapsAnotherRequest(booking, requests)))
+                .toList();
+    }
+
+    /** Adds the host's first name and photo from Booking's copy of hosts' profiles (none yet: left empty). */
+    private BookingResponse withHost(BookingResponse booking) {
+        return tripHosts.findById(mapper.toHostId(booking.hostId()))
+                .map(host -> booking.withHost(host.getFirstName(), host.getPhotoThumbnailUrl()))
+                .orElse(booking);
+    }
+
+    /** {@link #withHost(BookingResponse)} for a renter's list, with one query for all hosts. */
+    private List<BookingResponse> withHosts(List<Booking> found, List<BookingResponse> responses) {
+        Map<HostId, TripHost> hosts = tripHosts.findAllByIdIn(found.stream().map(Booking::getHostId)
+                        .distinct().toList()).stream()
+                .collect(Collectors.toMap(TripHost::getId, host -> host));
+        return responses.stream()
+                .map(booking -> Optional.ofNullable(hosts.get(mapper.toHostId(booking.hostId())))
+                        .map(host -> booking.withHost(host.getFirstName(), host.getPhotoThumbnailUrl()))
+                        .orElse(booking))
                 .toList();
     }
 
