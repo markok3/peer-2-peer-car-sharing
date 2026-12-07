@@ -172,7 +172,7 @@ Reactions offered: 👍 ❤️ 😂 😮 😢 🙏 (`Reaction.ALLOWED`).
 
 ## 6. Build order
 
-1. Backend: migration `V31__messaging_conversations.sql` (V29-V30 and V40-V49 are taken by other work), aggregates,
+1. Backend: migration `V50__messaging_conversations.sql` (V40-V49 are kept for Payments, V42 is the damage register), aggregates,
    repositories, services, controllers, booking listener, WebSocket + ticket, presence, security rules, CLAUDE.md.
 2. Frontend: models, api, slice/thunks/selectors, realtime client, hooks, components, routes, nav links, CLAUDE.md.
 3. Check: `./mvnw compile`, frontend lint, type check and build; run against the local stack (two browsers: a renter

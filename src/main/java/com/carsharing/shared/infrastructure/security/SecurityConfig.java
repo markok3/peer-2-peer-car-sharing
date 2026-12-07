@@ -92,6 +92,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/car-damages/history").hasRole(HOST)
                         .requestMatchers(HttpMethod.GET, "/api/v1/car-damages").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/car-damages/*/repair").hasRole(HOST)
+                        // Messaging: the WebSocket handshake is open, its STOMP CONNECT is authenticated by a
+                        // single-use ticket from /api/v1/messaging/realtime-tickets (messaging module).
+                        .requestMatchers("/ws", "/ws/**").permitAll()
+                        .requestMatchers("/api/v1/conversations/**", "/api/v1/messaging/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers(HttpMethod.GET, "/api/v1/trip-inspections/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers("/api/v1/trip-inspections/**").hasRole(RENTER)
                         .anyRequest().authenticated())
