@@ -3,34 +3,122 @@ package com.carsharing.notifications.application.listener;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
 import com.carsharing.booking.events.BookingConfirmed;
+import com.carsharing.booking.events.BookingDeclined;
+import com.carsharing.booking.events.BookingRequestExpired;
+import com.carsharing.booking.events.BookingRequested;
 import com.carsharing.notifications.EmailTemplate;
+import com.carsharing.notifications.application.config.NotificationProperties;
 import com.carsharing.notifications.application.service.INotificationService;
 import com.carsharing.notifications.domain.enums.RecipientKind;
+import com.carsharing.shared.domain.Money;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
  * Emails the renter and the host about their booking. Each side has its own listener method (and so its own event
- * publication), so when one email fails only that one is retried.
+ * publication), so when one email fails only that one is retried. Everything an email says comes from the event,
+ * so this module keeps no copy of bookings.
  */
 @Component
 @RequiredArgsConstructor
 public class BookingNotificationsListener {
 
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter MOMENT = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH);
+
     private final INotificationService notificationService;
+    private final NotificationProperties properties;
 
     @ApplicationModuleListener
+    void notifyHost(BookingRequested event) {
+        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.BOOKING_REQUESTED_HOST, Map.of(
+                "bookingId", event.bookingId().toString(),
+                "renterFirstName", Objects.requireNonNullElse(event.renterFirstName(), "A renter"),
+                "carName", car(event.carName()),
+                "city", Objects.requireNonNullElse(event.city(), ""),
+                "startDate", day(event.startDate()),
+                "endDate", day(event.endDate()),
+                "totalPrice", price(event.totalPrice()),
+                "responseDeadline", moment(event.responseDeadline())));
+    }
+
+    @ApplicationModuleListener
+    void notifyRenter(BookingRequested event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.BOOKING_REQUESTED_RENTER,
+                Map.of(
+                        "bookingId", event.bookingId().toString(),
+                        "carName", car(event.carName()),
+                        "city", Objects.requireNonNullElse(event.city(), ""),
+                        "startDate", day(event.startDate()),
+                        "endDate", day(event.endDate()),
+                        "totalPrice", price(event.totalPrice()),
+                        "responseDeadline", moment(event.responseDeadline())));
+    }
+
+    /** Booked instantly: the confirmation; a request the host accepted: "your request was accepted". */
+    @ApplicationModuleListener
     void notifyRenter(BookingConfirmed event) {
+        if ("HOST_ACCEPTED".equals(event.confirmation())) {
+            notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.BOOKING_ACCEPTED_RENTER,
+                    Map.of(
+                            "bookingId", event.bookingId().toString(),
+                            "carName", car(event.carName()),
+                            "city", Objects.requireNonNullElse(event.city(), ""),
+                            "startDate", day(event.startDate()),
+                            "endDate", day(event.endDate()),
+                            "totalPrice", price(event.totalPrice())));
+            return;
+        }
         notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.BOOKING_CONFIRMED_RENTER,
                 confirmation(event));
     }
 
+    /** The host is told about instant bookings; they accepted a request themselves. */
     @ApplicationModuleListener
     void notifyHost(BookingConfirmed event) {
-        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.BOOKING_CONFIRMED_HOST,
-                confirmation(event));
+        if (!"HOST_ACCEPTED".equals(event.confirmation())) {
+            notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.BOOKING_CONFIRMED_HOST,
+                    confirmation(event));
+        }
+    }
+
+    @ApplicationModuleListener
+    void notifyRenter(BookingDeclined event) {
+        if ("DATES_TAKEN".equals(event.reason())) {
+            notificationService.notify(RecipientKind.RENTER, event.renterId(),
+                    EmailTemplate.BOOKING_DATES_TAKEN_RENTER, Map.of(
+                            "carName", car(event.carName()),
+                            "startDate", day(event.startDate()),
+                            "endDate", day(event.endDate())));
+            return;
+        }
+        String hostMessage = Objects.isNull(event.message()) ? ""
+                : "\n\nThe host wrote: \"%s\"".formatted(event.message());
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.BOOKING_DECLINED_RENTER,
+                Map.of(
+                        "carName", car(event.carName()),
+                        "startDate", day(event.startDate()),
+                        "endDate", day(event.endDate()),
+                        "hostMessage", hostMessage));
+    }
+
+    @ApplicationModuleListener
+    void notifyRenter(BookingRequestExpired event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(),
+                EmailTemplate.BOOKING_REQUEST_EXPIRED_RENTER, expiry(event));
+    }
+
+    @ApplicationModuleListener
+    void notifyHost(BookingRequestExpired event) {
+        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.BOOKING_REQUEST_EXPIRED_HOST,
+                expiry(event));
     }
 
     @ApplicationModuleListener
@@ -56,7 +144,14 @@ public class BookingNotificationsListener {
                 "bookingId", event.bookingId().toString(),
                 "startDate", event.startDate().toString(),
                 "endDate", event.endDate().toString(),
-                "totalPrice", event.totalPrice().amount().toPlainString() + " " + event.totalPrice().currency());
+                "totalPrice", price(event.totalPrice()));
+    }
+
+    private static Map<String, String> expiry(BookingRequestExpired event) {
+        return Map.of(
+                "carName", car(event.carName()),
+                "startDate", day(event.startDate()),
+                "endDate", day(event.endDate()));
     }
 
     private static Map<String, String> cancellation(BookingCancelled event) {
@@ -67,5 +162,21 @@ public class BookingNotificationsListener {
                 "startDate", event.startDate().toString(),
                 "endDate", event.endDate().toString(),
                 "cancelledBy", cancelledBy);
+    }
+
+    private static String car(String carName) {
+        return Objects.requireNonNullElse(carName, "car");
+    }
+
+    private static String day(LocalDate date) {
+        return DAY.format(date);
+    }
+
+    private String moment(Instant instant) {
+        return MOMENT.format(instant.atZone(properties.zone()));
+    }
+
+    private static String price(Money money) {
+        return money.amount().toPlainString() + " " + money.currency();
     }
 }

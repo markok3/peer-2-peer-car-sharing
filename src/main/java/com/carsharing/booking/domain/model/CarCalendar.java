@@ -170,9 +170,7 @@ public class CarCalendar extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("Trips with this car last at most %s"
                     .formatted(daysLabel(rules.maxTripDays())));
         }
-        if (reservations.stream().anyMatch(reservation -> reservation.blocks(period))) {
-            throw new BusinessRuleViolationException("The car is already booked for some of these dates");
-        }
+        ensureFree(period);
     }
 
     /**
@@ -182,6 +180,24 @@ public class CarCalendar extends BaseAggregateRoot {
         ensureBookable(period, now, zone);
         reservations.add(Reservation.hold(listingId, bookingId, period));
         return priceOf(period);
+    }
+
+    /**
+     * Holds the period for a request the host accepts. The notice and trip lengths were checked when the renter sent
+     * it; only the dates must still be free.
+     */
+    public void reserveRequested(BookingId bookingId, DateRange period) {
+        if (!bookable) {
+            throw new BusinessRuleViolationException("This car is not available for booking");
+        }
+        ensureFree(period);
+        reservations.add(Reservation.hold(listingId, bookingId, period));
+    }
+
+    private void ensureFree(DateRange period) {
+        if (reservations.stream().anyMatch(reservation -> reservation.blocks(period))) {
+            throw new BusinessRuleViolationException("The car is already booked for some of these dates");
+        }
     }
 
     /** Daily price × days, at today's price. */

@@ -70,6 +70,7 @@ app:
   # the emails to the log (no mail server needed).
   notifications:
     app-url: ${APP_URL:http://localhost:3000}
+    zone: ${BOOKING_ZONE:Europe/Skopje}     # times in emails (a request's deadline) are written in this zone
     email:
       provider: ${NOTIFICATIONS_EMAIL_PROVIDER:smtp}    # smtp | sendgrid | log
       from-address: ${NOTIFICATIONS_EMAIL_FROM:no-reply@carsharing.local}

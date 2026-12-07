@@ -1,8 +1,9 @@
 package com.carsharing.booking.application.service;
 
 import com.carsharing.booking.application.dto.BookingResponse;
-import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
+import com.carsharing.booking.application.dto.DeclineBookingRequest;
+import com.carsharing.booking.application.enums.BookingRole;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,16 +12,23 @@ import java.util.UUID;
  * domain happens here (MapStruct), so controllers never see aggregates.
  * Orchestrates; the rules live in {@code CarCalendar} and {@code Booking}.
  * <p>
- * Booking a car changes the car's calendar and creates the booking in one transaction. This is the one deliberate
- * exception to "one aggregate per transaction": the calendar guards the no-overlap invariant and the booking is a new
- * aggregate created from its result, so both must commit together.
+ * Two use cases change the car's calendar and a booking in one transaction: booking instantly, and the host
+ * accepting a request. These are the deliberate exceptions to "one aggregate per transaction": the calendar guards
+ * the no-overlap invariant and the booking's state follows from its result, so both must commit together.
  */
 public interface IBookingService {
 
     /**
+     * Books instantly or sends a request, as the car's host chose.
+     *
      * @param firstName the renter's first name from the login, shown to the host
      */
     BookingResponse book(UUID actor, String firstName, CreateBookingRequest request);
+
+    /** The host accepts a request: the calendar reserves the dates and the booking is confirmed. */
+    BookingResponse accept(UUID actor, UUID id);
+
+    BookingResponse decline(UUID actor, UUID id, DeclineBookingRequest request);
 
     BookingResponse cancel(UUID actor, UUID id);
 
@@ -29,7 +37,7 @@ public interface IBookingService {
     BookingResponse getBooking(UUID actor, UUID id);
 
     /**
-     * The acting account's bookings, as renter or as host.
+     * The acting account's bookings, as renter or as host, optionally only in one status.
      */
-    List<BookingResponse> bookingsOf(UUID actor, BookingRole role);
+    List<BookingResponse> bookingsOf(UUID actor, BookingRole role, String status);
 }

@@ -2,6 +2,10 @@ package com.carsharing.booking.domain.model;
 
 import com.carsharing.booking.domain.enums.BookingMode;
 import com.carsharing.booking.domain.enums.BookingStatus;
+import com.carsharing.booking.domain.enums.DeclineReason;
+import com.carsharing.booking.events.BookingDeclined;
+import com.carsharing.booking.events.BookingRequestExpired;
+import com.carsharing.booking.events.BookingRequested;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
 import com.carsharing.booking.events.BookingConfirmed;
@@ -19,8 +23,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -99,6 +105,16 @@ public class Booking extends BaseAggregateRoot {
     @AttributeOverride(name = "currency", column = @Column(name = "daily_price_currency"))
     private Money dailyPrice;
 
+    /** Requests only: when the request expires unless the host answers. */
+    private Instant responseDeadline;
+
+    /** Declined requests only. */
+    @Enumerated(EnumType.STRING)
+    private DeclineReason declineReason;
+
+    /** The host's optional message to the renter when declining. */
+    private String declineMessage;
+
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
         this.id = Guard.notNull(id, "id");
@@ -134,6 +150,100 @@ public class Booking extends BaseAggregateRoot {
         return booking;
     }
 
+    /**
+     * A request to book a car the host reviews: holds no dates (others may request the same days). The host answers
+     * within the response window, but at the latest when the pick-up day starts; otherwise it expires.
+     * The car's calendar has checked the dates first ({@link CarCalendar#ensureBookable}).
+     */
+    public static Booking placeRequest(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
+                                       DateRange period, Instant placedAt, Duration responseWindow, ZoneId zone) {
+        Booking booking = place(id, car, renterId, renterFirstName, period, placedAt, BookingMode.REQUEST,
+                BookingStatus.REQUESTED);
+        Instant windowEnds = placedAt.plus(responseWindow);
+        Instant pickUpDayStarts = period.startDate().atStartOfDay(zone).toInstant();
+        booking.responseDeadline = windowEnds.isBefore(pickUpDayStarts) ? windowEnds : pickUpDayStarts;
+        booking.registerEvent(BookingRequested.of(id.value(), booking.listingId.value(), renterId.value(),
+                booking.hostId.value(), period.startDate(), period.endDate(), booking.totalPrice,
+                booking.responseDeadline, booking.carName(), booking.city(), renterFirstName));
+        return booking;
+    }
+
+    /**
+     * Throws unless the host may accept this request now: it is theirs, still a request, and not past its deadline.
+     * Asked before the car's calendar reserves the dates.
+     */
+    public void ensureCanBeAcceptedBy(UUID actor, Instant now) {
+        ensureHost(actor, "accept");
+        ensurePendingRequest(now);
+    }
+
+    /**
+     * The host accepts the request, once the car's calendar has reserved the dates: the booking is confirmed.
+     */
+    public void accept(UUID actor, Instant now) {
+        ensureCanBeAcceptedBy(actor, now);
+        this.status = BookingStatus.CONFIRMED;
+        registerConfirmed("HOST_ACCEPTED");
+    }
+
+    /** The host says no, with an optional message to the renter. */
+    public void decline(UUID actor, String message, Instant now) {
+        ensureHost(actor, "decline");
+        ensurePendingRequest(now);
+        markDeclined(DeclineReason.DECLINED_BY_HOST, message);
+    }
+
+    /**
+     * The host accepted another request for some of the same days, or blocked them. Does nothing unless this is
+     * still a request (so it can run more than once).
+     */
+    public void declineBecauseDatesTaken() {
+        if (status == BookingStatus.REQUESTED) {
+            markDeclined(DeclineReason.DATES_TAKEN, null);
+        }
+    }
+
+    /** The host did not answer in time. Does nothing unless this is a request past its deadline. */
+    public void expire(Instant now) {
+        if (status == BookingStatus.REQUESTED && !now.isBefore(responseDeadline)) {
+            this.status = BookingStatus.EXPIRED;
+            registerEvent(BookingRequestExpired.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                    period.startDate(), period.endDate(), carName()));
+        }
+    }
+
+    /** Another booking of the same car that asks for some of the same days. */
+    public boolean overlaps(Booking other) {
+        return !id.equals(other.id) && listingId.equals(other.listingId) && period.overlaps(other.period);
+    }
+
+    public boolean isRequest() {
+        return status == BookingStatus.REQUESTED;
+    }
+
+    private void markDeclined(DeclineReason reason, String message) {
+        this.status = BookingStatus.DECLINED;
+        this.declineReason = reason;
+        this.declineMessage = Objects.isNull(message) || message.isBlank() ? null : message.strip();
+        registerEvent(BookingDeclined.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                period.startDate(), period.endDate(), reason.name(), declineMessage, carName()));
+    }
+
+    private void ensureHost(UUID actor, String action) {
+        if (!hostId.value().equals(actor)) {
+            throw new ForbiddenOperationException("Only the host can %s booking %s".formatted(action, id));
+        }
+    }
+
+    private void ensurePendingRequest(Instant now) {
+        if (status != BookingStatus.REQUESTED) {
+            throw new BusinessRuleViolationException("This booking is not a request waiting for an answer");
+        }
+        if (!now.isBefore(responseDeadline)) {
+            throw new BusinessRuleViolationException("This request has expired");
+        }
+    }
+
     private void registerConfirmed(String confirmation) {
         registerEvent(BookingConfirmed.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
                 period.startDate(), period.endDate(), totalPrice, confirmation, carName(), city()));
@@ -144,9 +254,10 @@ public class Booking extends BaseAggregateRoot {
         return Objects.isNull(carSummary) ? null : carSummary.carName();
     }
 
-    /** The pick-up address is only for a renter whose trip is confirmed (or under way, or over). */
+    /** The pick-up address is only for a renter whose trip is confirmed (or over), not for requests. */
     public String visiblePickupAddress() {
-        return Objects.isNull(carSummary) || status == BookingStatus.CANCELLED ? null : carSummary.pickupAddress();
+        boolean confirmedOnce = status == BookingStatus.CONFIRMED || status == BookingStatus.COMPLETED;
+        return Objects.isNull(carSummary) || !confirmedOnce ? null : carSummary.pickupAddress();
     }
 
     private String city() {
