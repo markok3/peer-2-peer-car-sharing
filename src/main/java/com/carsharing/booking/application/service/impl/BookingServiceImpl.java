@@ -68,12 +68,12 @@ public class BookingServiceImpl implements IBookingService {
         BookingId bookingId = BookingId.newId();
         Instant now = clock.instant();
         if (calendar.getTerms().bookingMode() == BookingMode.REQUEST) {
-            calendar.ensureBookable(period, now, properties.zone());
+            calendar.ensureBookable(period, now, properties.zone(), properties.sameDayBooking());
             Booking pending = Booking.placeRequest(bookingId, calendar, renterId, firstName, period, now,
                     properties.requestResponseWindow(), properties.zone());
             return mapper.toResponse(bookings.save(pending));
         }
-        calendar.reserve(bookingId, period, now, properties.zone());
+        calendar.reserve(bookingId, period, now, properties.zone(), properties.sameDayBooking());
         Booking booking = Booking.placeInstant(bookingId, calendar, renterId, firstName, period, now);
         calendars.save(calendar);
         return mapper.toResponse(bookings.save(booking));

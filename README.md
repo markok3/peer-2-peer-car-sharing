@@ -193,6 +193,10 @@ asks the renter to check again (with an email saying why).
 as verified on their first login, and "Verify your license" approves it at once and comes straight back. Set
 `LICENSE_AUTO_VERIFY=false` to try the check flow below; never enable it in production.
 
+**Same-day booking (testing):** with `SAME_DAY_BOOKING=true` (the default in `application.yml`) the hosts' advance
+notice is ignored, so a trip can start today (a same-day request must be answered by the end of that day). Set
+`SAME_DAY_BOOKING=false` in production; the frontend has the matching `NEXT_PUBLIC_SAME_DAY_BOOKING`.
+
 | `LICENSE_VERIFICATION_PROVIDER` | What happens |
 |---|---|
 | `fake` (default) | Local development: a page of this API with "Approve" and "Ask to retry" stands in for the provider |
