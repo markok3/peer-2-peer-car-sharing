@@ -5,6 +5,7 @@ import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
+import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
 import com.carsharing.hosts.application.service.IHostAccountService;
 import com.carsharing.shared.security.AuthenticatedUser;
@@ -79,6 +80,13 @@ public class HostAccountController {
     @PostMapping("/activation")
     public HostAccountResponse activate(@CurrentAccount UUID me) {
         return hostAccountService.activate(me);
+    }
+
+    /** Which optional emails the host gets (account and security emails are always sent). */
+    @PutMapping("/email-preferences")
+    public HostAccountResponse changeEmailPreferences(@CurrentAccount UUID me,
+                                                @Valid @RequestBody ChangeEmailPreferencesRequest request) {
+        return hostAccountService.changeEmailPreferences(me, request);
     }
 
     @PostMapping("/closure")

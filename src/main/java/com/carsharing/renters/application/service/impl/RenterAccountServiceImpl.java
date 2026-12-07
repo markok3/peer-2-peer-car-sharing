@@ -11,6 +11,7 @@ import com.carsharing.renters.domain.model.RenterAccount;
 import com.carsharing.renters.domain.model.RenterId;
 import com.carsharing.renters.domain.repository.RenterAccountRepository;
 import com.carsharing.shared.security.AuthenticatedUser;
+import com.carsharing.renters.application.dto.ChangeEmailPreferencesRequest;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +52,11 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
     @Transactional(readOnly = true)
     public RenterAccountResponse getMine(UUID me) {
         return getRenter(me);
+    }
+
+    @Override
+    public RenterAccountResponse changeEmailPreferences(UUID me, ChangeEmailPreferencesRequest request) {
+        return change(me, account -> account.changeEmailPreferences(mapper.toEmailPreferences(request)));
     }
 
     @Override

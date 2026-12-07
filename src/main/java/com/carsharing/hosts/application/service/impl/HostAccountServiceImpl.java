@@ -26,6 +26,7 @@ import com.carsharing.shared.security.AuthenticatedUser;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Objects;
+import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -122,6 +123,11 @@ public class HostAccountServiceImpl implements IHostAccountService {
     @Override
     public HostAccountResponse activate(UUID me) {
         return change(me, HostAccount::activate);
+    }
+
+    @Override
+    public HostAccountResponse changeEmailPreferences(UUID me, ChangeEmailPreferencesRequest request) {
+        return change(me, account -> account.changeEmailPreferences(mapper.toEmailPreferences(request)));
     }
 
     @Override

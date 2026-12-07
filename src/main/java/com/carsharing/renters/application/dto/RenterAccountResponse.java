@@ -9,6 +9,7 @@ public record RenterAccountResponse(
         String email,
         DriverLicenseResponse driverLicense,
         LicenseCheckResponse licenseCheck,
-        String status
+        String status,
+        EmailPreferencesResponse emailPreferences
 ) {
 }

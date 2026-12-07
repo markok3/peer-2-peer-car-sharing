@@ -85,6 +85,12 @@ public class RenterAccount extends BaseAggregateRoot {
     @AttributeOverride(name = "decidedAt", column = @Column(name = "license_check_decided_at"))
     private LicenseCheck licenseCheck;
 
+    /** Optional emails the renter wants; see {@link EmailPreferences}. */
+    @Embedded
+    @AttributeOverride(name = "tripUpdates", column = @Column(name = "email_trip_updates"))
+    @AttributeOverride(name = "tipsAndOffers", column = @Column(name = "email_tips_and_offers"))
+    private EmailPreferences emailPreferences;
+
     @Enumerated(EnumType.STRING)
     private RenterStatus status;
 
@@ -93,6 +99,7 @@ public class RenterAccount extends BaseAggregateRoot {
         this.name = Guard.notNull(name, "name");
         this.email = Guard.notNull(email, "email");
         this.status = Guard.notNull(status, "status");
+        this.emailPreferences = EmailPreferences.defaults();
     }
 
     /**
@@ -186,6 +193,12 @@ public class RenterAccount extends BaseAggregateRoot {
         ensureActive();
         this.status = RenterStatus.CLOSED;
         registerEvent(RenterClosed.of(id.value()));
+    }
+
+    /** The renter chooses which optional emails they get. */
+    public void changeEmailPreferences(EmailPreferences preferences) {
+        ensureActive();
+        this.emailPreferences = Guard.notNull(preferences, "emailPreferences");
     }
 
     private void ensureActive() {
