@@ -65,15 +65,14 @@ public class BookingServiceImpl implements IBookingService {
         return mapper.toResponse(bookings.save(booking));
     }
 
+    /**
+     * Changes only the booking. Its {@code BookingCancelled} event frees the dates on the car's calendar afterwards
+     * ({@code BookingEventsListener}), so each transaction changes one aggregate.
+     */
     @Override
     public BookingResponse cancel(UUID actor, UUID id) {
-        BookingId bookingId = mapper.toBookingId(id);
-        Booking booking = load(bookingId);
+        Booking booking = load(mapper.toBookingId(id));
         booking.cancel(actor, today());
-        calendars.findById(booking.getListingId()).ifPresent(calendar -> {
-            calendar.release(bookingId);
-            calendars.save(calendar);
-        });
         return mapper.toResponse(bookings.save(booking));
     }
 

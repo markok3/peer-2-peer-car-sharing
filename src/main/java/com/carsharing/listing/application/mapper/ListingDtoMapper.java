@@ -4,6 +4,7 @@ import com.carsharing.listing.application.dto.CarDto;
 import com.carsharing.listing.application.dto.CarPhotoDto;
 import com.carsharing.listing.application.dto.ListingBrowseRequest;
 import com.carsharing.listing.application.dto.ListingCitiesRequest;
+import com.carsharing.listing.application.dto.ListingCityResponse;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
 import com.carsharing.listing.application.dto.DescribeVehicleRequest;
@@ -14,7 +15,6 @@ import com.carsharing.listing.application.dto.LocationDto;
 import com.carsharing.listing.application.dto.MoneyDto;
 import com.carsharing.listing.application.dto.PublicListingResponse;
 import com.carsharing.listing.application.dto.RentalTermsDto;
-import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.service.ListingBrowse;
 import com.carsharing.listing.application.service.ListingDetails;
@@ -32,8 +32,8 @@ import com.carsharing.listing.domain.model.ListingId;
 import com.carsharing.listing.domain.model.Location;
 import com.carsharing.listing.domain.model.RentalTerms;
 import com.carsharing.listing.domain.model.SafetyStandardsAcknowledgement;
+import com.carsharing.listing.domain.repository.CityCount;
 import com.carsharing.listing.domain.repository.ListingBrowseCriteria;
-import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
@@ -78,9 +78,6 @@ public interface ListingDtoMapper {
     @Mapping(target = "specs", source = "car")
     ListingDetails toDetails(CreateListingRequest request);
 
-    @Mapping(target = "specs", source = "car")
-    ListingDetails toDetails(ReviseListingRequest request);
-
     @Mapping(target = "radiusKm", expression = "java(request.radiusKmOrDefault())")
     @Mapping(target = "period", expression = "java(toPeriod(request))")
     ListingSearch toSearch(ListingSearchRequest request);
@@ -94,6 +91,8 @@ public interface ListingDtoMapper {
 
     @Mapping(target = "city", ignore = true)
     ListingBrowseCriteria toCriteria(ListingCitiesRequest request);
+
+    List<ListingCityResponse> toCityResponses(List<CityCount> cities);
 
     // --- Aggregate to responses -----------------------------------------------------------------------------------
 
@@ -120,12 +119,10 @@ public interface ListingDtoMapper {
 
     List<ListingSearchResultResponse> toSearchResponses(List<ListingMatch> matches);
 
+    /** Both dates or neither is checked by {@code ListingSearchRequest}'s validation before this runs. */
     default DateRange toPeriod(ListingSearchRequest request) {
-        if (Objects.isNull(request.startDate()) && Objects.isNull(request.endDate())) {
+        if (Objects.isNull(request.startDate())) {
             return null;
-        }
-        if (Objects.isNull(request.startDate()) || Objects.isNull(request.endDate())) {
-            throw new BusinessRuleViolationException("Give both startDate and endDate, or neither");
         }
         return DateRange.of(request.startDate(), request.endDate());
     }

@@ -13,7 +13,6 @@ import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
 import com.carsharing.listing.application.dto.PublicListingResponse;
-import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.dto.SetGoalsRequest;
 import com.carsharing.listing.application.dto.SetMonthlyTripsRequest;
@@ -105,12 +104,6 @@ public class ListingController {
                                                   @Valid @RequestBody CreateListingRequest request) {
         ListingResponse listing = listingService.createDraft(actor, request);
         return ResponseEntity.created(URI.create("/api/v1/listings/mine/" + listing.id())).body(listing);
-    }
-
-    @PutMapping("/{listingId}")
-    public ListingResponse revise(@CurrentAccount UUID actor, @PathVariable UUID listingId,
-                                  @Valid @RequestBody ReviseListingRequest request) {
-        return listingService.reviseDetails(actor, listingId, request);
     }
 
     @PutMapping("/{listingId}/daily-price")
