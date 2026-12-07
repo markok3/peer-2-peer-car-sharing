@@ -1,19 +1,23 @@
 package com.carsharing.balances.application.mapper;
 
 import com.carsharing.balances.application.dto.AmountResponse;
+import com.carsharing.balances.application.dto.EarningsHistoryResponse;
 import com.carsharing.balances.application.dto.HostBalanceResponse;
 import com.carsharing.balances.application.dto.HostEarningResponse;
 import com.carsharing.balances.application.dto.PayoutAccountResponse;
 import com.carsharing.balances.application.dto.PayoutResponse;
+import com.carsharing.balances.domain.model.EarningsHistory;
 import com.carsharing.balances.domain.model.HostBalance;
 import com.carsharing.balances.domain.model.HostEarning;
 import com.carsharing.balances.domain.model.Payout;
 import com.carsharing.balances.domain.model.PayoutAccount;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.util.Currency;
 import java.util.List;
 import java.util.Objects;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -40,6 +44,28 @@ public interface BalancesDtoMapper {
     HostEarningResponse toResponse(HostEarning earning);
 
     List<HostEarningResponse> toResponses(List<HostEarning> earnings);
+
+    @Mapping(target = "thisMonth", expression = "java(amount(history.thisMonthMinor(), history.currency()))")
+    @Mapping(target = "lastMonth", expression = "java(amount(history.lastMonthMinor(), history.currency()))")
+    @Mapping(target = "months", expression = "java(toMonthResponses(history.months(), history.currency()))")
+    @Mapping(target = "cars", expression = "java(toCarResponses(history.cars(), history.currency()))")
+    EarningsHistoryResponse toHistoryResponse(EarningsHistory history);
+
+    @Mapping(target = "earned", expression = "java(amount(month.earnedMinor(), currency))")
+    EarningsHistoryResponse.Month toMonthResponse(EarningsHistory.MonthEarnings month, @Context String currency);
+
+    List<EarningsHistoryResponse.Month> toMonthResponses(List<EarningsHistory.MonthEarnings> months,
+                                                         @Context String currency);
+
+    @Mapping(target = "earned", expression = "java(amount(car.earnedMinor(), currency))")
+    EarningsHistoryResponse.Car toCarResponse(EarningsHistory.CarEarnings car, @Context String currency);
+
+    List<EarningsHistoryResponse.Car> toCarResponses(List<EarningsHistory.CarEarnings> cars,
+                                                     @Context String currency);
+
+    default String toMonth(YearMonth month) {
+        return month.toString();
+    }
 
     /** A host without an account is NOT_STARTED. */
     default PayoutAccountResponse toResponse(PayoutAccount account, String provider) {
