@@ -11,7 +11,7 @@ ALTER TABLE booking.car_calendars
     ADD COLUMN city                 VARCHAR(100),
     ADD COLUMN pickup_address       VARCHAR(300);
 
-ALTER TABLE audit.car_calendars_aud
+ALTER TABLE booking.car_calendars_aud
     ADD COLUMN booking_mode         VARCHAR(20),
     ADD COLUMN advance_notice_hours BIGINT,
     ADD COLUMN min_trip_days        INTEGER,

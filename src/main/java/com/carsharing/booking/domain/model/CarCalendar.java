@@ -34,6 +34,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
 
@@ -50,6 +51,7 @@ import org.hibernate.envers.NotAudited;
 @Entity
 @Table(name = "car_calendars", schema = "booking")
 @Audited
+@AuditTable(value = "car_calendars_aud", schema = "booking")
 @SQLDelete(sql = "UPDATE booking.car_calendars SET deleted = true, deleted_at = now() WHERE listing_id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter

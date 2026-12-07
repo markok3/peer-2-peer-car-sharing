@@ -5,7 +5,7 @@ ALTER TABLE booking.bookings
     ADD COLUMN decline_reason    VARCHAR(20),
     ADD COLUMN decline_message   VARCHAR(500);
 
-ALTER TABLE audit.bookings_aud
+ALTER TABLE booking.bookings_aud
     ADD COLUMN response_deadline TIMESTAMP(6),
     ADD COLUMN decline_reason    VARCHAR(20),
     ADD COLUMN decline_message   VARCHAR(500);

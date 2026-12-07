@@ -16,7 +16,6 @@ import java.util.UUID;
  * @param completedSteps                the listing's steps the host has done
  * @param nextStep                      where to resume: the first step not done yet, {@code null} when all are done
  * @param photos                        in display order, cover photo first, with their permanent URLs
- * @param photoUrls                     plain photo URLs of listings created without the Media module
  * @param requiredSafetyStandardsVersion the safety and quality standards version to acknowledge
  */
 public record ListingResponse(
@@ -36,7 +35,6 @@ public record ListingResponse(
         Set<Feature> features,
         String description,
         List<CarPhotoDto> photos,
-        List<String> photoUrls,
         SafetyStandardsResponse safetyStandards,
         Set<ListingStep> completedSteps,
         ListingStep nextStep,

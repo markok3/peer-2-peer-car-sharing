@@ -3,5 +3,5 @@
 ALTER TABLE listing.listings ADD COLUMN booking_mode VARCHAR(20);
 UPDATE listing.listings SET booking_mode = 'INSTANT' WHERE advance_notice IS NOT NULL;
 
-ALTER TABLE audit.listings_aud ADD COLUMN booking_mode VARCHAR(20);
-UPDATE audit.listings_aud SET booking_mode = 'INSTANT' WHERE advance_notice IS NOT NULL;
+ALTER TABLE listing.listings_aud ADD COLUMN booking_mode VARCHAR(20);
+UPDATE listing.listings_aud SET booking_mode = 'INSTANT' WHERE advance_notice IS NOT NULL;

@@ -30,6 +30,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
 
 /**
@@ -48,6 +49,7 @@ import org.hibernate.envers.Audited;
 @Entity
 @Table(name = "host_accounts", schema = "hosts")
 @Audited
+@AuditTable(value = "host_accounts_aud", schema = "hosts")
 @SQLDelete(sql = "UPDATE hosts.host_accounts SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter

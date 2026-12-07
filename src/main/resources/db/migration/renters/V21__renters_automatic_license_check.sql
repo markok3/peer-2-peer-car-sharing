@@ -8,7 +8,7 @@ ALTER TABLE renters.renter_accounts
     ADD COLUMN license_check_started_at TIMESTAMP(6),
     ADD COLUMN license_check_decided_at TIMESTAMP(6);
 
-ALTER TABLE audit.renter_accounts_aud
+ALTER TABLE renters.renter_accounts_aud
     ADD COLUMN license_check_id         VARCHAR(100),
     ADD COLUMN license_check_status     VARCHAR(20),
     ADD COLUMN license_check_retry_hint VARCHAR(500),

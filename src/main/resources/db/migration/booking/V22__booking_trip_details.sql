@@ -11,7 +11,7 @@ ALTER TABLE booking.bookings
     ADD COLUMN daily_price_amount   NUMERIC(10, 2),
     ADD COLUMN daily_price_currency VARCHAR(3);
 
-ALTER TABLE audit.bookings_aud
+ALTER TABLE booking.bookings_aud
     ADD COLUMN booking_mode         VARCHAR(20),
     ADD COLUMN placed_at            TIMESTAMP(6),
     ADD COLUMN car_name             VARCHAR(200),

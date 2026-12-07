@@ -76,10 +76,19 @@ You can run it more than once.
 
 ## Photos
 
-A listing has a list of photo links (`photoUrls`, up to 20, http/https). They are set when the listing is created
-or revised, returned with the listing and in search results, and at least one is needed to publish.
-There is no upload, storage or image processing yet: the links are stored as given. The demo data uses
-placeholder images from `picsum.photos`, for example `https://picsum.photos/seed/rav4-front/1200/800`.
+Hosts add photos in the wizard: they upload images to the Media module and arrange them on the listing
+(`PUT /listings/{id}/photos` with image ids); only processed images can go live.
+
+Every listing photo is a Media image; there is no other kind of photo. Listings created in one go (`POST /listings`,
+for API clients and the demo data) take `photoIds` (up to 20, the uploader's own images, cover first), with the same
+rules as the wizard's photo step: upload each file through Media first (`POST /media/images`, PUT the bytes to the
+presigned URL, `POST /media/images/{id}/completion`) and wait until it is `READY` and Listing has heard
+`ImageProcessed`, because only processed photos can go live. There is no endpoint to revise a listing in one go
+(`PUT /listings/{id}` was removed in favour of the wizard's step endpoints). `scripts/seed-demo.sh` does all of this
+with placeholder images downloaded from `picsum.photos`.
+
+Listings created before this (with plain links, the column `listing.listings.photo_urls`, kept but no longer read)
+show no photos any more; re-run the seed for demo cars with photos.
 
 ## Listing a car step by step
 
@@ -225,7 +234,8 @@ CHECK=$(curl -s -X POST $API/renters/me/license-checks -H "Authorization: Bearer
 curl -s -X POST $API/dev/fake-license-checks/$CHECK/decision -d "renterId=$RENTER" -d outcome=APPROVED \
   -d returnUrl=http://localhost:3000/account/verification
 
-# Ana lists a car in one request (the older way; the web app goes step by step, see above) and publishes it (ACTIVE)
+# Ana lists a car in one request (the older way; the web app goes step by step, see above) and publishes it (ACTIVE).
+# $PHOTO is the id of an image Ana uploaded through Media and that finished processing (see Photos, seed-demo.sh).
 LISTING=$(curl -s -X POST $API/listings -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' -d '{
   "car": {"make":"Toyota","model":"RAV4","year":2022,"plate":"SK-1234-AB","bodyType":"SUV",
           "transmission":"AUTOMATIC","fuelType":"HYBRID","seats":5,"doors":5},
@@ -233,8 +243,7 @@ LISTING=$(curl -s -X POST $API/listings -H "Authorization: Bearer $HOST_TOKEN" -
   "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":300,"smokingAllowed":false,"petsAllowed":true},
   "location": {"latitude":41.9981,"longitude":21.4254,"address":"Makedonija 1","city":"Skopje"},
   "dailyPrice": {"amount":45,"currency":"EUR"},
-  "photoUrls": ["https://picsum.photos/seed/rav4-front/1200/800",
-                "https://picsum.photos/seed/rav4-interior/1200/800"]}' | jq -r .id)
+  "photoIds": ["'$PHOTO'"]}' | jq -r .id)
 curl -s -X POST $API/listings/$LISTING/publication -H "Authorization: Bearer $HOST_TOKEN"
 
 # Bo searches nearby for automatic cars free on those dates (no token needed), then books
@@ -326,11 +335,12 @@ listing and booking it.
   (`keycloak`) in the same PostgreSQL container.
 - Nothing is ever hard-deleted: cars are delisted, bookings cancelled, accounts suspended or closed.
 - Every row records who created and last changed it (`renter:<sub>`, `host:<sub>`, `staff:<sub>` or `SYSTEM`), and when.
-- Every change to every row is kept in the `audit` schema (Hibernate Envers). For example, the full history of a booking:
+- Every change to every row is kept by Hibernate Envers in a `<table>_aud` table in the module's own schema, with the
+  revision (when and who) in `audit.revisions`. For example, the full history of a booking:
 
 ```sql
 SELECT r.id AS revision, to_timestamp(r.revision_timestamp / 1000) AS changed_at, r.changed_by, b.revtype, b.status
-FROM audit.bookings_aud b
+FROM booking.bookings_aud b
 JOIN audit.revisions r ON r.id = b.rev
 WHERE b.id = '<booking id>'
 ORDER BY r.id;

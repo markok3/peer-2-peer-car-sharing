@@ -7,8 +7,8 @@
 #                                             (the fake ID verification provider: the backend must run with
 #                                             LICENSE_VERIFICATION_PROVIDER=fake, the default)
 # Tokens come from Keycloak's password grant on the public client carsharing-dev-cli (local development only;
-# the web app uses the authorization code flow). Car photos are plain URLs (placeholder images from picsum.photos); the
-# host's profile photo goes through the Media module (S3Mock from docker-compose must be running).
+# the web app uses the authorization code flow). All photos (the host's profile photo and the car photos) are placeholder
+# images downloaded from picsum.photos and uploaded through the Media module (S3Mock from docker-compose must be running).
 # The backend must run with PHONE_VERIFICATION_FIXED_CODE=000000 (or set PHONE_CODE to the code it uses), so that the
 # host's mobile number can be confirmed without reading the code from the log.
 #
@@ -37,21 +37,30 @@ as_renter=(-H "Authorization: Bearer $RENTER_TOKEN")
 # mobile number, driver's license, payout account and the current host agreement.
 HOST=$(curl -sf -X PUT "$API/hosts/me" "${as_host[@]}" | id_of)
 
-# Profile photo through Media: upload ticket, PUT the file to storage, completion, wait until processed.
-AVATAR="$(mktemp -d)/ana-host.jpg"
-curl -sfL "https://picsum.photos/seed/ana-host/600/600.jpg" -o "$AVATAR"
-TICKET=$(curl -sf -X POST "$API/media/images" "${as_host[@]}" -H "$JSON" \
-  -d '{"access":"PUBLIC","files":[{"contentType":"image/jpeg","sizeBytes":'"$(wc -c < "$AVATAR" | tr -d ' ')"'}]}')
-AVATAR_ID=$(echo "$TICKET" | grep -o '"imageId":"[^"]*"' | head -1 | cut -d'"' -f4)
-UPLOAD_URL=$(echo "$TICKET" | grep -o '"uploadUrl":"[^"]*"' | head -1 | cut -d'"' -f4)
-curl -sf -X PUT "$UPLOAD_URL" -H "Content-Type: image/jpeg" --data-binary @"$AVATAR" > /dev/null
-curl -sf -X POST "$API/media/images/$AVATAR_ID/completion" "${as_host[@]}" > /dev/null
-for _ in $(seq 30); do
-  STATUS=$(curl -sf "$API/media/images/$AVATAR_ID" "${as_host[@]}" | grep -o '"status":"[^"]*"' | cut -d'"' -f4)
-  [ "$STATUS" = READY ] && break
-  [ "$STATUS" = REJECTED ] && { echo "The profile photo was rejected by Media." >&2; exit 1; }
-  sleep 1
-done
+# Uploads one picsum.photos image through Media as the host (ticket, PUT to storage, completion) and waits until Media
+# has processed it. Prints the image id.
+PHOTOS_DIR="$(mktemp -d)"
+upload_photo() { # picsum-seed width height
+  local file="$PHOTOS_DIR/$1.jpg" ticket image_id upload_url status
+  curl -sfL "https://picsum.photos/seed/$1/$2/$3.jpg" -o "$file"
+  ticket=$(curl -sf -X POST "$API/media/images" "${as_host[@]}" -H "$JSON" \
+    -d '{"access":"PUBLIC","files":[{"contentType":"image/jpeg","sizeBytes":'"$(wc -c < "$file" | tr -d ' ')"'}]}')
+  image_id=$(echo "$ticket" | grep -o '"imageId":"[^"]*"' | head -1 | cut -d'"' -f4)
+  upload_url=$(echo "$ticket" | grep -o '"uploadUrl":"[^"]*"' | head -1 | cut -d'"' -f4)
+  curl -sf -X PUT "$upload_url" -H "Content-Type: image/jpeg" --data-binary @"$file" > /dev/null
+  curl -sf -X POST "$API/media/images/$image_id/completion" "${as_host[@]}" > /dev/null
+  for _ in $(seq 30); do
+    status=$(curl -sf "$API/media/images/$image_id" "${as_host[@]}" | grep -o '"status":"[^"]*"' | cut -d'"' -f4)
+    [ "$status" = READY ] && { echo "$image_id"; return 0; }
+    [ "$status" = REJECTED ] && { echo "Media rejected the image $1." >&2; return 1; }
+    sleep 1
+  done
+  echo "Media did not process the image $1 in time." >&2
+  return 1
+}
+
+# Profile photo through Media.
+AVATAR_ID=$(upload_photo ana-host 600 600)
 # Hosts learns about the processed image from an event, asynchronously: retry until it accepts the id.
 for _ in $(seq 10); do
   curl -sf -o /dev/null -X PUT "$API/hosts/me/profile-photo" "${as_host[@]}" -H "$JSON" \
@@ -83,17 +92,27 @@ fi
 
 sleep 2   # Listing learns about the activated host from an event, asynchronously
 
-create_listing() {
-  local created id safety
-  created=$(curl -sf -X POST "$API/listings" "${as_host[@]}" -H "$JSON" -d "$1")
+# Uploads the car's photos through Media (picsum seeds after the listing JSON), creates the listing with their ids,
+# acknowledges the safety standards and publishes it. Listing learns that the photos are processed from Media's
+# ImageProcessed event, asynchronously, and only processed photos can go live: publishing is retried until it has.
+create_listing() { # listing-json photo-seed...
+  local listing="$1" created id safety photo_ids="" seed
+  shift
+  for seed in "$@"; do
+    photo_ids+="${photo_ids:+,}\"$(upload_photo "$seed" 1200 800)\""
+  done
+  created=$(curl -sf -X POST "$API/listings" "${as_host[@]}" -H "$JSON" -d "${listing%\}}, \"photoIds\": [$photo_ids]}")
   id=$(id_of <<< "$created")
   # Publishing needs the current safety and quality standards acknowledged (wizard step SAFETY_STANDARDS).
   safety=$(grep -o '"requiredSafetyStandardsVersion":"[^"]*"' <<< "$created" | cut -d'"' -f4)
   curl -sf -X POST "$API/listings/$id/safety-standards-acknowledgement" "${as_host[@]}" -H "$JSON" \
     -d '{"version":"'"$safety"'"}' > /dev/null
-  curl -sf -X POST "$API/listings/$id/publication" "${as_host[@]}" > /dev/null || {
-    echo "Publishing listing $id failed" >&2; return 1; }
-  echo "$id"
+  for _ in $(seq 15); do
+    curl -sf -o /dev/null -X POST "$API/listings/$id/publication" "${as_host[@]}" && { echo "$id"; return 0; }
+    sleep 1
+  done
+  echo "Publishing listing $id failed" >&2
+  return 1
 }
 
 L1=$(create_listing '{
@@ -102,10 +121,8 @@ L1=$(create_listing '{
   "features": ["AIR_CONDITIONING","GPS","BLUETOOTH","REVERSING_CAMERA"],
   "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":300,"smokingAllowed":false,"petsAllowed":true},
   "location": {"latitude":41.9981,"longitude":21.4254,"address":"Makedonija 1","city":"Skopje"},
-  "dailyPrice": {"amount":45,"currency":"EUR"},
-  "photoUrls": ["https://picsum.photos/seed/rav4-front/1200/800",
-                "https://picsum.photos/seed/rav4-side/1200/800",
-                "https://picsum.photos/seed/rav4-interior/1200/800"]}')
+  "dailyPrice": {"amount":45,"currency":"EUR"}}' \
+  rav4-front rav4-side rav4-interior)
 
 L2=$(create_listing '{
   "car": {"make":"Volkswagen","model":"Golf","year":2020,"plate":"SK-5678-CD","bodyType":"HATCHBACK",
@@ -113,9 +130,8 @@ L2=$(create_listing '{
   "features": ["AIR_CONDITIONING","BLUETOOTH","CRUISE_CONTROL"],
   "rentalTerms": {"minAge":19,"minLicenseYears":1,"dailyMileageLimit":250,"smokingAllowed":false,"petsAllowed":false},
   "location": {"latitude":42.0045,"longitude":21.4092,"address":"Partizanska 20","city":"Skopje"},
-  "dailyPrice": {"amount":28,"currency":"EUR"},
-  "photoUrls": ["https://picsum.photos/seed/golf-front/1200/800",
-                "https://picsum.photos/seed/golf-rear/1200/800"]}')
+  "dailyPrice": {"amount":28,"currency":"EUR"}}' \
+  golf-front golf-rear)
 
 L3=$(create_listing '{
   "car": {"make":"Tesla","model":"Model 3","year":2023,"plate":"SK-9012-EF","bodyType":"SEDAN",
@@ -123,11 +139,8 @@ L3=$(create_listing '{
   "features": ["AIR_CONDITIONING","GPS","BLUETOOTH","HEATED_SEATS","PARKING_SENSORS"],
   "rentalTerms": {"minAge":25,"minLicenseYears":3,"smokingAllowed":false,"petsAllowed":false},
   "location": {"latitude":41.9930,"longitude":21.4410,"address":"Boulevard Ilinden 5","city":"Skopje"},
-  "dailyPrice": {"amount":75,"currency":"EUR"},
-  "photoUrls": ["https://picsum.photos/seed/model3-front/1200/800",
-                "https://picsum.photos/seed/model3-side/1200/800",
-                "https://picsum.photos/seed/model3-interior/1200/800",
-                "https://picsum.photos/seed/model3-trunk/1200/800"]}')
+  "dailyPrice": {"amount":75,"currency":"EUR"}}' \
+  model3-front model3-side model3-interior model3-trunk)
 
 L4=$(create_listing '{
   "car": {"make":"Hyundai","model":"Ioniq 5","year":2023,"plate":"OH-2468-GH","bodyType":"SUV",
@@ -135,9 +148,8 @@ L4=$(create_listing '{
   "features": ["AIR_CONDITIONING","GPS","BLUETOOTH","APPLE_CARPLAY","HEATED_SEATS"],
   "rentalTerms": {"minAge":23,"minLicenseYears":2,"smokingAllowed":false,"petsAllowed":false},
   "location": {"latitude":41.1172,"longitude":20.8016,"address":"Kej Makedonija 10","city":"Ohrid"},
-  "dailyPrice": {"amount":82,"currency":"EUR"},
-  "photoUrls": ["https://picsum.photos/seed/ioniq5-front/1200/800",
-                "https://picsum.photos/seed/ioniq5-side/1200/800"]}')
+  "dailyPrice": {"amount":82,"currency":"EUR"}}' \
+  ioniq5-front ioniq5-side)
 
 L5=$(create_listing '{
   "car": {"make":"Dacia","model":"Duster","year":2021,"plate":"OH-1357-IJ","bodyType":"SUV",
@@ -145,9 +157,8 @@ L5=$(create_listing '{
   "features": ["AIR_CONDITIONING","BLUETOOTH","ROOF_RACK"],
   "rentalTerms": {"minAge":21,"minLicenseYears":1,"dailyMileageLimit":300,"smokingAllowed":false,"petsAllowed":true},
   "location": {"latitude":41.1231,"longitude":20.8089,"address":"Turistichka 25","city":"Ohrid"},
-  "dailyPrice": {"amount":33,"currency":"EUR"},
-  "photoUrls": ["https://picsum.photos/seed/duster-front/1200/800",
-                "https://picsum.photos/seed/duster-side/1200/800"]}')
+  "dailyPrice": {"amount":33,"currency":"EUR"}}' \
+  duster-front duster-side)
 
 L6=$(create_listing '{
   "car": {"make":"Volkswagen","model":"Touran","year":2020,"plate":"BT-9753-KL","bodyType":"MINIVAN",
@@ -155,9 +166,8 @@ L6=$(create_listing '{
   "features": ["AIR_CONDITIONING","GPS","CHILD_SEAT","ISOFIX","PARKING_SENSORS"],
   "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":350,"smokingAllowed":false,"petsAllowed":false},
   "location": {"latitude":41.0297,"longitude":21.3292,"address":"Shirok Sokak 40","city":"Bitola"},
-  "dailyPrice": {"amount":49,"currency":"EUR"},
-  "photoUrls": ["https://picsum.photos/seed/touran-front/1200/800",
-                "https://picsum.photos/seed/touran-interior/1200/800"]}')
+  "dailyPrice": {"amount":49,"currency":"EUR"}}' \
+  touran-front touran-interior)
 
 cat <<OUT
 Demo data created.
