@@ -2,6 +2,7 @@ package com.carsharing.inspections.application.service.impl;
 
 import com.carsharing.inspections.application.config.InspectionProperties;
 import com.carsharing.inspections.application.dto.AttachPhotoRequest;
+import com.carsharing.inspections.application.dto.ParkingSpotRequest;
 import com.carsharing.inspections.application.dto.RecordDashboardRequest;
 import com.carsharing.inspections.application.dto.ReportDamageRequest;
 import com.carsharing.inspections.application.dto.TripInspectionResponse;
@@ -101,6 +102,16 @@ public class TripInspectionServiceImpl implements ITripInspectionService {
         ImageId imageId = mapper.toImageId(request.imageId());
         inspection.recordDashboard(mapper.toRenterId(actor), imageId, mapper.toReading(request),
                 renterImages.findAllById(List.of(imageId)));
+        return mapper.toResponse(inspections.save(inspection));
+    }
+
+    @Override
+    public TripInspectionResponse markParkingSpot(UUID actor, UUID bookingId, String stage,
+                                                  ParkingSpotRequest request) {
+        TripInspection inspection = load(mapper.toBookingId(bookingId), mapper.toStage(stage));
+        ImageId imageId = Objects.isNull(request.imageId()) ? null : mapper.toImageId(request.imageId());
+        inspection.markParkingSpot(mapper.toRenterId(actor), mapper.toParkingSpot(request), imageId,
+                Objects.isNull(imageId) ? List.of() : renterImages.findAllById(List.of(imageId)));
         return mapper.toResponse(inspections.save(inspection));
     }
 

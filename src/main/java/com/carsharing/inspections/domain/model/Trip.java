@@ -14,9 +14,11 @@ import java.time.LocalDate;
  * @param listingId the car (Listing's id)
  * @param startDate the pick-up day
  * @param endDate   the return day
+ * @param delivery  delivery v1: {@code ADDRESS} or {@code AIRPORT} when the host brought the car, otherwise
+ *                  {@code null}; the renter then marks where they left it at check-out
  */
 public record Trip(BookingId bookingId, ListingId listingId, RenterId renterId, HostId hostId, LocalDate startDate, LocalDate endDate,
-                   TripStatus status) {
+                   TripStatus status, String delivery) {
 
     public Trip {
         Guard.notNull(bookingId, "bookingId");
