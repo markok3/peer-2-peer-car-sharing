@@ -213,15 +213,17 @@ public class CarCalendar extends BaseAggregateRoot {
      * Throws when the period cannot be booked: the car must be bookable, the trip must start once the host's notice
      * has passed, last between the shortest and the longest trip, and no active reservation may overlap it.
      *
-     * @param now  the moment the renter books
-     * @param zone the time zone the trip's days are counted in
+     * @param now           the moment the renter books
+     * @param zone          the time zone the trip's days are counted in
+     * @param sameDayAllowed development setting: ignore the host's notice, so a trip can start today
      */
-    public void ensureBookable(DateRange period, Instant now, ZoneId zone) {
+    public void ensureBookable(DateRange period, Instant now, ZoneId zone, boolean sameDayAllowed) {
         if (!bookable) {
             throw new BusinessRuleViolationException("This car is not available for booking");
         }
         BookingTerms rules = getTerms();
-        LocalDate earliestStart = LocalDate.ofInstant(now.plusSeconds(rules.advanceNoticeHours() * 3600), zone);
+        long noticeHours = sameDayAllowed ? 0 : rules.advanceNoticeHours();
+        LocalDate earliestStart = LocalDate.ofInstant(now.plusSeconds(noticeHours * 3600), zone);
         if (period.startDate().isBefore(earliestStart)) {
             throw new BusinessRuleViolationException("The host needs %s notice; the earliest pick-up day is %s"
                     .formatted(noticeLabel(rules.advanceNoticeHours()), earliestStart));
@@ -240,8 +242,8 @@ public class CarCalendar extends BaseAggregateRoot {
     /**
      * Holds the period for a booking and returns its total price (daily price × days).
      */
-    public Money reserve(BookingId bookingId, DateRange period, Instant now, ZoneId zone) {
-        ensureBookable(period, now, zone);
+    public Money reserve(BookingId bookingId, DateRange period, Instant now, ZoneId zone, boolean sameDayAllowed) {
+        ensureBookable(period, now, zone, sameDayAllowed);
         reservations.add(Reservation.hold(listingId, bookingId, period));
         return priceOf(period);
     }

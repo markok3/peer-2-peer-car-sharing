@@ -170,7 +170,8 @@ public class Booking extends BaseAggregateRoot {
 
     /**
      * A request to book a car the host reviews: holds no dates (others may request the same days). The host answers
-     * within the response window, but at the latest when the pick-up day starts; otherwise it expires.
+     * within the response window, but at the latest when the pick-up day starts (for a same-day request: when it ends);
+     * otherwise it expires.
      * The car's calendar has checked the dates first ({@link CarCalendar#ensureBookable}).
      */
     public static Booking placeRequest(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
@@ -179,7 +180,10 @@ public class Booking extends BaseAggregateRoot {
                 BookingStatus.REQUESTED);
         Instant windowEnds = placedAt.plus(responseWindow);
         Instant pickUpDayStarts = period.startDate().atStartOfDay(zone).toInstant();
-        booking.responseDeadline = windowEnds.isBefore(pickUpDayStarts) ? windowEnds : pickUpDayStarts;
+        // A same-day request (same-day booking, a development setting) is answered by the end of the pick-up day.
+        Instant cap = pickUpDayStarts.isAfter(placedAt) ? pickUpDayStarts
+                : period.startDate().plusDays(1).atStartOfDay(zone).toInstant();
+        booking.responseDeadline = windowEnds.isBefore(cap) ? windowEnds : cap;
         booking.registerEvent(BookingRequested.of(id.value(), booking.listingId.value(), renterId.value(),
                 booking.hostId.value(), period.startDate(), period.endDate(), booking.totalPrice,
                 booking.responseDeadline, booking.carName(), booking.city(), renterFirstName));
