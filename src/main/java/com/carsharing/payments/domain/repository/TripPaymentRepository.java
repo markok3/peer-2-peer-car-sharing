@@ -1,5 +1,6 @@
 package com.carsharing.payments.domain.repository;
 
+import com.carsharing.payments.domain.enums.RefundStatus;
 import com.carsharing.payments.domain.enums.TripPaymentStatus;
 import com.carsharing.payments.domain.model.BookingId;
 import com.carsharing.payments.domain.model.GatewayReference;
@@ -32,6 +33,18 @@ public interface TripPaymentRepository extends Repository<TripPayment, TripPayme
     List<TripPayment> findByRenterIdAndStatusIn(RenterId renterId, Collection<TripPaymentStatus> statuses);
 
     Optional<TripPayment> findByBookingId(BookingId bookingId);
+
+    /** The renter's own payment for a booking; someone else's is not found. */
+    Optional<TripPayment> findByBookingIdAndRenterId(BookingId bookingId, RenterId renterId);
+
+    /** The payment that has this refund at the provider. */
+    @Query("select p from TripPayment p join p.refunds r where r.gatewayReference = :refund")
+    Optional<TripPayment> findByRefundAtProvider(GatewayReference refund);
+
+    /** Payments with refunds in this state asked for before {@code before} (to finish or re-read them). */
+    @Query("select distinct p.id from TripPayment p join p.refunds r where r.status = :status"
+            + " and r.requestedAt < :before")
+    List<TripPaymentId> findWithRefundsIn(RefundStatus status, Instant before);
 
     /** Payments in these states that no booking used and that were started before {@code before}. */
     @Query("select p.id from TripPayment p where p.bookingId is null and p.status in :statuses"

@@ -1,21 +1,28 @@
 package com.carsharing.payments.application.service.impl;
 
 import com.carsharing.payments.application.config.PaymentsProperties;
+import com.carsharing.payments.application.dto.CancellationRefundResponse;
 import com.carsharing.payments.application.dto.TripAuthorizationRequest;
 import com.carsharing.payments.application.dto.TripAuthorizationResponse;
 import com.carsharing.payments.application.dto.TripPaymentResponse;
+import com.carsharing.payments.application.enums.RefundOutcome;
 import com.carsharing.payments.application.mapper.TripPaymentDtoMapper;
 import com.carsharing.payments.application.port.HoldResult;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.port.ITripQuotes;
+import com.carsharing.payments.application.port.RefundResult;
 import com.carsharing.payments.application.port.TripPriceQuote;
 import com.carsharing.payments.application.service.ITripPaymentService;
+import com.carsharing.payments.domain.enums.CancellingSide;
+import com.carsharing.payments.domain.enums.RefundStatus;
 import com.carsharing.payments.domain.enums.TripPaymentStatus;
 import com.carsharing.payments.domain.exception.TripPaymentNotFoundException;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.BookingId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.PaymentProfile;
+import com.carsharing.payments.domain.model.Refund;
+import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
 import com.carsharing.payments.domain.model.SavedCard;
 import com.carsharing.payments.domain.model.SavedCardId;
@@ -150,7 +157,7 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
             linked.linkTo(booking);
             return payments.save(linked);
         });
-        if (payment.getStatus() == TripPaymentStatus.CAPTURED) {
+        if (payment.getStatus().wasCharged()) {
             return;
         }
         if (!payment.isChargeable(clock.instant())) {
@@ -173,8 +180,8 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
     public void release(UUID authorizationId, String reason) {
         TripPaymentId id = mapper.toTripPaymentId(authorizationId);
         TripPayment payment = inTransaction(() -> load(id));
-        if (payment.getStatus() == TripPaymentStatus.CAPTURED) {
-            log.warn("Trip payment {} was already charged; it is refunded instead ({}, payments slice 3)", id, reason);
+        if (payment.getStatus().wasCharged()) {
+            log.warn("Trip payment {} was already charged; it can only be refunded ({})", id, reason);
             return;
         }
         if (!payment.canBeVoided()) {
@@ -187,6 +194,114 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
         HoldResult result = gateway.release(id, payment.getHold());
         log.info("Trip payment {} released ({}): hold is {}", id, reason, result.status());
         applyResult(id, result, reason);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Override
+    public void bookingCancelled(UUID authorizationId, String party, Instant cancelledAt) {
+        TripPaymentId id = mapper.toTripPaymentId(authorizationId);
+        if (!inTransaction(() -> load(id)).getStatus().wasCharged()) {
+            release(authorizationId, "BOOKING_CANCELLED");
+            return;
+        }
+        CancellingSide side = "HOST".equals(party) ? CancellingSide.HOST : CancellingSide.RENTER;
+        TripPayment asked = withRetry(() -> {
+            TripPayment charged = load(id);
+            charged.refundCancellation(RefundId.newId(), side, pickUpStarts(charged), cancelledAt);
+            return payments.save(charged);
+        });
+        Optional<Refund> refund = asked.getRefunds().stream()
+                .filter(candidate -> Refund.BOOKING_CANCELLED.equals(candidate.getReason())).findFirst();
+        if (refund.isEmpty()) {
+            log.info("Trip payment {}: the {} cancelled too late for a refund", id, side);
+            return;
+        }
+        sendRefund(asked, refund.get());
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public CancellationRefundResponse cancellationRefund(UUID actor, UUID bookingId) {
+        BookingId booking = mapper.toBookingId(bookingId);
+        TripPayment payment = payments.findByBookingIdAndRenterId(booking, new RenterId(actor))
+                .orElseThrow(() -> new TripPaymentNotFoundException(booking));
+        return mapper.toCancellationRefund(payment,
+                payment.cancellationRefund(CancellingSide.RENTER, pickUpStarts(payment), clock.instant()));
+    }
+
+    @Override
+    public void refreshRefundFromProvider(String refundReference) {
+        GatewayReference reference = new GatewayReference(refundReference);
+        Optional<TripPayment> found = payments.findByRefundAtProvider(reference);
+        if (found.isEmpty()) {
+            log.info("No trip payment has refund {} (yet); nothing to update", refundReference);
+            return;
+        }
+        TripPayment payment = found.get();
+        Refund refund = payment.getRefunds().stream()
+                .filter(candidate -> reference.equals(candidate.getGatewayReference())).findFirst().orElseThrow();
+        applyRefund(payment, refund.getId(), gateway.readRefund(reference));
+        payments.save(payment);
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<UUID> withPendingRefunds(Instant before) {
+        return payments.findWithRefundsIn(RefundStatus.PENDING, before).stream().map(TripPaymentId::value).toList();
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Override
+    public void finishPendingRefunds(UUID authorizationId) {
+        TripPayment payment = inTransaction(() -> load(mapper.toTripPaymentId(authorizationId)));
+        for (Refund refund : payment.getRefunds().stream().filter(Refund::isPending).toList()) {
+            if (Objects.nonNull(refund.getGatewayReference())) {
+                RefundResult result = gateway.readRefund(refund.getGatewayReference());
+                applyRefundResult(payment.getId(), refund.getId(), result);
+            } else if (refund.getRequestedAt().isBefore(clock.instant().minus(IDEMPOTENCY_KEY_LIFETIME))) {
+                log.error("Refund {} of trip payment {} never reached the provider; staff must pay it back",
+                        refund.getId(), payment.getId());
+                applyRefundResult(payment.getId(), refund.getId(), new RefundResult(null,
+                        RefundOutcome.FAILED,
+                        "The refund was interrupted. Our team will pay it back."));
+            } else {
+                sendRefund(payment, refund);
+            }
+        }
+    }
+
+    /** Asks the provider for the refund (idempotency key: the refund's id), then stores its answer. */
+    private void sendRefund(TripPayment payment, Refund refund) {
+        if (!refund.isPending()) {
+            return;
+        }
+        RefundResult result = gateway.refund(refund.getId(), payment.getId(), payment.getHold(),
+                new Amount(refund.getAmountMinor(), payment.getAmount().currency()));
+        log.info("Trip payment {}: refund {} of {} minor units is {}", payment.getId(), refund.getId(),
+                refund.getAmountMinor(), result.outcome());
+        applyRefundResult(payment.getId(), refund.getId(), result);
+    }
+
+    private void applyRefundResult(TripPaymentId id, RefundId refundId, RefundResult result) {
+        withRetry(() -> {
+            TripPayment payment = load(id);
+            applyRefund(payment, refundId, result);
+            return payments.save(payment);
+        });
+    }
+
+    private void applyRefund(TripPayment payment, RefundId refundId, RefundResult result) {
+        Instant now = clock.instant();
+        switch (result.outcome()) {
+            case PENDING -> payment.refundPending(refundId, result.refund());
+            case SUCCEEDED -> payment.refundSucceeded(refundId, result.refund(), now);
+            case FAILED -> payment.refundFailed(refundId, result.refund(), result.failureReason(), now);
+        }
+    }
+
+    /** The start of the trip's pick-up day, where the refund policy counts from. */
+    private Instant pickUpStarts(TripPayment payment) {
+        return payment.getPeriod().startDate().atStartOfDay(properties.zone()).toInstant();
     }
 
     @Override
