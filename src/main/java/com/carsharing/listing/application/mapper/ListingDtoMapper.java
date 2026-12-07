@@ -13,6 +13,7 @@ import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
 import com.carsharing.listing.application.dto.LocationDto;
 import com.carsharing.listing.application.dto.MoneyDto;
+import com.carsharing.listing.application.dto.PublicHostResponse;
 import com.carsharing.listing.application.dto.PublicListingResponse;
 import com.carsharing.listing.application.dto.RentalTermsDto;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
@@ -26,6 +27,7 @@ import com.carsharing.listing.domain.model.CarPhoto;
 import com.carsharing.listing.domain.model.CarCondition;
 import com.carsharing.listing.domain.model.CarSpecs;
 import com.carsharing.listing.domain.model.HostId;
+import com.carsharing.listing.domain.model.HostProfile;
 import com.carsharing.listing.domain.model.ImageId;
 import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.model.ListingId;
@@ -40,6 +42,7 @@ import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -104,7 +107,15 @@ public interface ListingDtoMapper {
     List<ListingResponse> toResponses(List<Listing> listings);
 
     /** What anyone may see of an active listing: no host id, plate, VIN, street address or listing steps. */
+    @Mapping(target = "host", ignore = true)
     PublicListingResponse toPublicResponse(Listing listing);
+
+    /** The car page: the public listing with its host's first name and photo thumbnail (no host id). */
+    @Mapping(target = "host", expression = "java(java.util.Objects.isNull(host) ? null : toPublicHost(host))")
+    PublicListingResponse toPublicResponse(Listing listing, @Context HostProfile host);
+
+    @Mapping(target = "photoUrl", source = "photoThumbnailUrl")
+    PublicHostResponse toPublicHost(HostProfile host);
 
     List<PublicListingResponse> toPublicResponses(List<Listing> listings);
 

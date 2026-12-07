@@ -33,7 +33,7 @@ public interface MessagingDtoMapper {
 
     @Mapping(target = "id", source = "conversation.id.value")
     @Mapping(target = "myRole", source = "viewer")
-    @Mapping(target = "counterpart", expression = "java(toParticipant(conversation.participant(viewer.counterpart()), viewer.counterpart(), counterpartPresence))")
+    @Mapping(target = "counterpart", expression = "java(toParticipant(conversation.participant(viewer.counterpart()), viewer.counterpart(), counterpartPresence, counterpartPhotoUrl))")
     @Mapping(target = "myLastReadSequence", expression = "java(conversation.participant(viewer).lastReadSequence())")
     @Mapping(target = "lastSequence", source = "conversation.lastSequence")
     @Mapping(target = "unreadCount", expression = "java(conversation.unreadFor(viewer))")
@@ -43,7 +43,7 @@ public interface MessagingDtoMapper {
     @Mapping(target = "latestTrip", expression = "java(toTrip(conversation.latestTrip().orElse(null)))")
     @Mapping(target = "trips", source = "conversation.trips")
     ConversationResponse toResponse(Conversation conversation, ParticipantRole viewer,
-                                    PresenceStatus counterpartPresence);
+                                    PresenceStatus counterpartPresence, String counterpartPhotoUrl);
 
     @Mapping(target = "role", source = "role")
     @Mapping(target = "accountId", source = "participant.accountId")
@@ -51,7 +51,9 @@ public interface MessagingDtoMapper {
     @Mapping(target = "online", source = "presence.online")
     @Mapping(target = "lastSeenAt", source = "presence.lastSeenAt")
     @Mapping(target = "lastReadSequence", source = "participant.lastReadSequence")
-    ParticipantResponse toParticipant(Participant participant, ParticipantRole role, PresenceStatus presence);
+    @Mapping(target = "photoUrl", source = "photoUrl")
+    ParticipantResponse toParticipant(Participant participant, ParticipantRole role, PresenceStatus presence,
+                                      String photoUrl);
 
     TripReferenceResponse toTrip(TripReference trip);
 

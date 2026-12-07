@@ -5,12 +5,15 @@ import com.carsharing.listing.domain.enums.ListingStatus;
 import com.carsharing.listing.domain.model.Host;
 import com.carsharing.listing.domain.model.HostId;
 import com.carsharing.listing.domain.model.HostImage;
+import com.carsharing.listing.domain.model.HostProfile;
 import com.carsharing.listing.domain.model.ImageId;
 import com.carsharing.listing.domain.model.ImageUrls;
 import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.repository.HostImageRepository;
+import com.carsharing.listing.domain.repository.HostProfileRepository;
 import com.carsharing.listing.domain.repository.HostRepository;
 import com.carsharing.listing.domain.repository.ListingRepository;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +29,7 @@ public class HostServiceImpl implements IHostService {
     private final HostRepository hosts;
     private final ListingRepository listings;
     private final HostImageRepository hostImages;
+    private final HostProfileRepository hostProfiles;
 
     /**
      * Idempotent: an event delivered twice changes nothing the second time. Listings the host submitted while
@@ -73,6 +77,17 @@ public class HostServiceImpl implements IHostService {
                 listings.save(listing);
             }
         }
+    }
+
+    @Override
+    public void publicProfileChanged(HostId hostId, String firstName, String photoThumbnailUrl, Instant changedAt) {
+        HostProfile profile = hostProfiles.findById(hostId)
+                .map(known -> {
+                    known.changed(firstName, photoThumbnailUrl, changedAt);
+                    return known;
+                })
+                .orElseGet(() -> HostProfile.shared(hostId, firstName, photoThumbnailUrl, changedAt));
+        hostProfiles.save(profile);
     }
 
     @Override

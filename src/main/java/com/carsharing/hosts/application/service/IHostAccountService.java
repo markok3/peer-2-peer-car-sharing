@@ -15,6 +15,7 @@ import com.carsharing.hosts.application.dto.ChangeNameRequest;
 import com.carsharing.hosts.application.dto.ChangePasswordRequest;
 import com.carsharing.hosts.application.dto.ConfirmEmailChangeRequest;
 import com.carsharing.hosts.application.dto.RequestEmailChangeRequest;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -30,6 +31,12 @@ public interface IHostAccountService {
     HostAccountResponse linkLogin(AuthenticatedUser user);
 
     HostAccountResponse getMine(UUID me);
+
+    /** Accounts that never published their public profile (opened before {@code HostPublicProfileChanged}). */
+    List<UUID> hostsWithUnsharedPublicProfile();
+
+    /** Publishes the host's public profile once if it never was. Idempotent; own transaction per host. */
+    void shareUnsharedPublicProfile(UUID hostId);
 
     /** Step "Profile photo": a ready image the host uploaded through Media. */
     HostAccountResponse changeProfilePhoto(UUID me, ChangeProfilePhotoRequest request);

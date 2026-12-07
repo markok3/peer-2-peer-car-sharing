@@ -10,6 +10,7 @@ import com.carsharing.listing.application.dto.SetGoalsRequest;
 import com.carsharing.listing.application.dto.SetMonthlyTripsRequest;
 import com.carsharing.listing.domain.model.ImageId;
 import com.carsharing.listing.domain.repository.HostImageRepository;
+import com.carsharing.listing.domain.repository.HostProfileRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Year;
@@ -62,6 +63,7 @@ public class ListingServiceImpl implements IListingService {
     private final HostRepository hosts;
     private final ListingAvailability availability;
     private final HostImageRepository hostImages;
+    private final HostProfileRepository hostProfiles;
     private final ListingDtoMapper mapper;
     private final Clock clock;
 
@@ -166,7 +168,7 @@ public class ListingServiceImpl implements IListingService {
     public PublicListingResponse getListing(UUID listingId) {
         Listing listing = load(mapper.toListingId(listingId));
         listing.ensurePubliclyVisible();
-        return mapper.toPublicResponse(listing);
+        return mapper.toPublicResponse(listing, hostProfiles.findById(listing.getHostId()).orElse(null));
     }
 
     @Transactional(readOnly = true)
