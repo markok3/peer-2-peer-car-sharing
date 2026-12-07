@@ -23,7 +23,8 @@ public class TripsImpl implements Trips {
     @Override
     public Optional<TripSnapshot> tripOf(UUID bookingId) {
         return bookings.findById(new BookingId(bookingId))
-                .map(booking -> new TripSnapshot(booking.getId().value(), booking.getRenterId().value(),
+                .map(booking -> new TripSnapshot(booking.getId().value(), booking.getListingId().value(),
+                        booking.getRenterId().value(),
                         booking.getHostId().value(), booking.getPeriod().startDate(),
                         booking.getPeriod().endDate(), booking.getStatus().name(), booking.carName()));
     }
