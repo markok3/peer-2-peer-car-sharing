@@ -13,8 +13,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param currency      the currency balances are shown in when a host has none yet (Payments' settlement currency)
  * @param gateway       {@code fake} (local development, no provider) or {@code stripe}
  * @param liveMode      must be {@code true} to start with a live provider key; never in development
- * @param payoutCountry the country hosts' payout accounts are opened in (two letters), or empty to let the host
- *                      choose it in the provider's onboarding
+ * @param payoutCountry the country hosts' payout accounts are opened in (two letters); required with
+ *                      {@code gateway = stripe}, which needs it when an account is opened
  * @param stripe        Stripe's keys (only for {@code gateway = stripe})
  */
 @ConfigurationProperties("app.balances")
