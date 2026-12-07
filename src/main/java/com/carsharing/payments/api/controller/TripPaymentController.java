@@ -1,5 +1,6 @@
 package com.carsharing.payments.api.controller;
 
+import com.carsharing.payments.application.dto.CancellationRefundResponse;
 import com.carsharing.payments.application.dto.TripAuthorizationRequest;
 import com.carsharing.payments.application.dto.TripAuthorizationResponse;
 import com.carsharing.payments.application.dto.TripPaymentResponse;
@@ -43,6 +44,12 @@ public class TripPaymentController {
                                                              @PathVariable UUID authorizationId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(tripPaymentService.confirm(me, authorizationId));
+    }
+
+    /** What the renter would get back if they cancelled this booking now. */
+    @GetMapping("/bookings/{bookingId}/cancellation-refund")
+    public CancellationRefundResponse cancellationRefund(@CurrentAccount UUID me, @PathVariable UUID bookingId) {
+        return tripPaymentService.cancellationRefund(me, bookingId);
     }
 
     @GetMapping("/trip-payments")

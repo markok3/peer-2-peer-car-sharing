@@ -1,5 +1,6 @@
 package com.carsharing.payments.application.service;
 
+import com.carsharing.payments.application.dto.CancellationRefundResponse;
 import com.carsharing.payments.application.dto.TripAuthorizationRequest;
 import com.carsharing.payments.application.dto.TripAuthorizationResponse;
 import com.carsharing.payments.application.dto.TripPaymentResponse;
@@ -31,6 +32,25 @@ public interface ITripPaymentService {
 
     /** The booking won't happen (or no booking used the hold): release it. */
     void release(UUID authorizationId, String reason);
+
+    /**
+     * The booking was cancelled: release the hold, or, once charged, pay back what the refund policy gives.
+     *
+     * @param party {@code RENTER} or {@code HOST}
+     */
+    void bookingCancelled(UUID authorizationId, String party, Instant cancelledAt);
+
+    /** What the renter would get back if they cancelled their booking now. */
+    CancellationRefundResponse cancellationRefund(UUID actor, UUID bookingId);
+
+    /** A provider webhook said a refund changed: read it from the provider and apply it. Joins the caller's transaction. */
+    void refreshRefundFromProvider(String refundReference);
+
+    /** Payments with refunds still on their way, asked for before {@code before}. */
+    List<UUID> withPendingRefunds(Instant before);
+
+    /** Sends refunds a crash interrupted (same idempotency key) and re-reads the others from the provider. */
+    void finishPendingRefunds(UUID authorizationId);
 
     /** A provider webhook said a hold changed: read it from the provider and apply it. Joins the caller's transaction. */
     void refreshFromProvider(String holdReference);

@@ -1,6 +1,7 @@
 package com.carsharing.payments.application.mapper;
 
 import com.carsharing.payments.application.dto.AmountResponse;
+import com.carsharing.payments.application.dto.CancellationRefundResponse;
 import com.carsharing.payments.application.dto.TripAuthorizationRequest;
 import com.carsharing.payments.application.dto.TripAuthorizationResponse;
 import com.carsharing.payments.application.dto.TripPaymentResponse;
@@ -17,14 +18,15 @@ import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-@Mapper(config = SharedMappingConfig.class, imports = {TripPaymentStatus.class, TripPaymentResponse.class})
+@Mapper(config = SharedMappingConfig.class, imports = {Amount.class, TripPaymentStatus.class, TripPaymentResponse.class})
 public interface TripPaymentDtoMapper {
 
     @Mapping(target = "id", source = "id.value")
     @Mapping(target = "bookingId", source = "bookingId.value")
     @Mapping(target = "startDate", source = "period.startDate")
     @Mapping(target = "endDate", source = "period.endDate")
-    @Mapping(target = "refunded", expression = "java(nothingRefunded(payment.getAmount().currency()))")
+    @Mapping(target = "refunded",
+            expression = "java(toAmountResponse(new Amount(payment.getRefundedMinor(), payment.getAmount().currency())))")
     @Mapping(target = "card", expression = "java(new TripPaymentResponse.CardLabel(payment.getCardBrand(), payment.getCardLast4()))")
     @Mapping(target = "createdAt", source = "startedAt")
     TripPaymentResponse toResponse(TripPayment payment);
@@ -48,9 +50,11 @@ public interface TripPaymentDtoMapper {
         return new AmountResponse(amount.major(), amount.currency());
     }
 
-    /** Refunds come in slice 3; until then nothing is ever paid back. */
-    default AmountResponse nothingRefunded(String currency) {
-        return toAmountResponse(new Amount(0, currency));
+    default CancellationRefundResponse toCancellationRefund(TripPayment payment, long refundMinor) {
+        boolean charged = payment.getStatus().wasCharged();
+        return new CancellationRefundResponse(charged, toAmountResponse(payment.getAmount()),
+                toAmountResponse(new Amount(refundMinor, payment.getAmount().currency())),
+                charged && refundMinor == payment.getAmount().minor() - payment.getRefundedMinor());
     }
 
     default TripPaymentId toTripPaymentId(UUID id) {

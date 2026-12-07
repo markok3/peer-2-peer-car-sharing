@@ -1,6 +1,7 @@
 package com.carsharing.payments.infrastructure.gateway.fake;
 
 import com.carsharing.payments.application.enums.HoldStatus;
+import com.carsharing.payments.application.enums.RefundOutcome;
 import com.carsharing.payments.application.port.CardSetup;
 import com.carsharing.payments.application.port.CardSetupNotConfirmedException;
 import com.carsharing.payments.application.port.ConfirmedCard;
@@ -8,9 +9,11 @@ import com.carsharing.payments.application.port.GatewayEvent;
 import com.carsharing.payments.application.port.HoldResult;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.port.InvalidWebhookException;
+import com.carsharing.payments.application.port.RefundResult;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.CardDetails;
 import com.carsharing.payments.domain.model.GatewayReference;
+import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
 import com.carsharing.payments.domain.model.TripPaymentId;
 import java.time.Duration;
@@ -30,7 +33,7 @@ import org.springframework.stereotype.Component;
  * fake card fields confirm every setup except the declined test number, and every confirmed setup becomes a test
  * Visa ending in 4242. Like the real adapter it only completes setups it opened, for the payer it opened them for.
  * Holds are always authorized at once (no 3-D Secure) and are kept in memory; after a restart an unknown hold counts
- * as authorized. Sends no webhooks, so every webhook request is refused.
+ * as authorized. Refunds succeed at once. Sends no webhooks, so every webhook request is refused.
  */
 @Component
 @ConditionalOnProperty(name = "app.payments.gateway", havingValue = "fake", matchIfMissing = true)
@@ -104,6 +107,17 @@ public class FakePaymentGateway implements IPaymentGateway {
     public HoldResult release(TripPaymentId payment, GatewayReference hold) {
         holds.compute(hold.value(), (id, status) -> status == HoldStatus.CAPTURED ? status : HoldStatus.CANCELED);
         return result(hold.value());
+    }
+
+    /** Every refund succeeds at once. */
+    @Override
+    public RefundResult refund(RefundId refund, TripPaymentId payment, GatewayReference hold, Amount amount) {
+        return new RefundResult(new GatewayReference("fake_refund_" + refund), RefundOutcome.SUCCEEDED, null);
+    }
+
+    @Override
+    public RefundResult readRefund(GatewayReference refund) {
+        return new RefundResult(refund, RefundOutcome.SUCCEEDED, null);
     }
 
     private HoldResult result(String hold) {
