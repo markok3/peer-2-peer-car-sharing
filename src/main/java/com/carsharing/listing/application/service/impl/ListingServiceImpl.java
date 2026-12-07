@@ -219,7 +219,7 @@ public class ListingServiceImpl implements IListingService {
                 search.fuelType(), search.minSeats(), search.maxDailyPrice());
 
         List<ListingMatch> matches = listings.searchActive(criteria).stream()
-                .map(listing -> new ListingMatch(listing, area.distanceKmTo(listing.getLocation())))
+                .map(listing -> new ListingMatch(listing, area.distanceKmTo(listing.approximateLocation())))
                 .filter(match -> area.covers(match.distanceKm()))
                 .sorted(Comparator.comparingDouble(ListingMatch::distanceKm))
                 .toList();
