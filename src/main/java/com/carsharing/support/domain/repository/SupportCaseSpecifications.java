@@ -5,6 +5,7 @@ import com.carsharing.support.domain.enums.CaseStatus;
 import com.carsharing.support.domain.enums.RequesterKind;
 import com.carsharing.support.domain.model.SupportCase;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;
@@ -46,6 +47,30 @@ public final class SupportCaseSpecifications {
     /** Support's reply is late. */
     public static Specification<SupportCase> replyDueBefore(Instant moment) {
         return (root, query, cb) -> cb.lessThan(root.get("replyDueAt"), moment);
+    }
+
+    /** Priority is one of these. */
+    public static Specification<SupportCase> priorityIn(Collection<CasePriority> priorities) {
+        return (root, query, cb) -> root.get("priority").in(priorities);
+    }
+
+    /** The current reply due time has not been reported as overdue yet. */
+    public static Specification<SupportCase> overdueNotYetReported() {
+        return (root, query, cb) -> cb.or(cb.isNull(root.get("overdueReportedFor")),
+                cb.notEqual(root.get("overdueReportedFor"), root.get("replyDueAt")));
+    }
+
+    /**
+     * Cases whose trip-day priority may have to go up: about a trip (as copied when opened) that starts by
+     * {@code latestStart} and has not ended before {@code today}, priority not urgent and not chosen by staff.
+     */
+    public static Specification<SupportCase> tripPriorityMayRise(LocalDate today, LocalDate latestStart) {
+        return (root, query, cb) -> cb.and(
+                cb.isNotNull(root.get("trip").get("bookingId")),
+                cb.lessThanOrEqualTo(root.get("trip").get("startDate"), latestStart),
+                cb.greaterThanOrEqualTo(root.get("trip").get("endDate"), today),
+                cb.notEqual(root.get("priority"), CasePriority.URGENT),
+                cb.isFalse(root.get("prioritySetByStaff")));
     }
 
     /** The requester has an agent's reply they have not read. */
