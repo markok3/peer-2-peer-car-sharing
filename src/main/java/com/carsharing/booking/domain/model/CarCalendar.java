@@ -186,6 +186,28 @@ public class CarCalendar extends BaseAggregateRoot {
                 });
     }
 
+    /** The day the car's calendar opened (the car was first listed); {@code null} before it was first saved. */
+    public LocalDate openedOn() {
+        return Objects.isNull(getCreatedAt()) ? null : getCreatedAt().toLocalDate();
+    }
+
+    /**
+     * Days in {@code range} the car could be booked: from the day its calendar opened, minus days the host blocked
+     * (active blocks). Paused periods are not known here (no history of closing), so they count as bookable.
+     */
+    public long bookableDaysWithin(DateRange range) {
+        LocalDate opened = Objects.requireNonNullElse(openedOn(), range.startDate());
+        LocalDate from = opened.isAfter(range.startDate()) ? opened : range.startDate();
+        if (!from.isBefore(range.endDate())) {
+            return 0;
+        }
+        DateRange open = DateRange.of(from, range.endDate());
+        long blocked = from.datesUntil(range.endDate())
+                .filter(day -> blocks.stream().anyMatch(block -> block.blocks(DateRange.of(day, day.plusDays(1)))))
+                .count();
+        return open.days() - blocked;
+    }
+
     /** The host's active blocks that touch the window, by start day. */
     public List<CalendarBlock> activeBlocks(DateRange window) {
         return blocks.stream()
