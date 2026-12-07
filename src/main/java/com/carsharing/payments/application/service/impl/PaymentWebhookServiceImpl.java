@@ -3,10 +3,12 @@ package com.carsharing.payments.application.service.impl;
 import com.carsharing.payments.application.port.GatewayEvent;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.service.IPaymentWebhookService;
+import com.carsharing.payments.application.service.ITripPaymentService;
 import com.carsharing.payments.domain.model.ProcessedGatewayEvent;
 import com.carsharing.payments.domain.repository.ProcessedGatewayEventRepository;
 import java.time.Clock;
 import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +28,7 @@ public class PaymentWebhookServiceImpl implements IPaymentWebhookService {
 
     private final IPaymentGateway gateway;
     private final ProcessedGatewayEventRepository processedEvents;
+    private final ITripPaymentService tripPayments;
     private final Clock clock;
 
     @Override
@@ -39,8 +42,21 @@ public class PaymentWebhookServiceImpl implements IPaymentWebhookService {
         processedEvents.save(ProcessedGatewayEvent.of(event.id(), event.type(), clock.instant()));
     }
 
-    /** Trip payments (slice 2) act on holds, charges and refunds; until then every verified event is only logged. */
+    /**
+     * Hold and charge events update the trip payment from the provider's current state (never from the event body).
+     * Refunds come in slice 3 and disputes in slice 6; until then those are only logged.
+     */
     private void apply(GatewayEvent event) {
         log.info("Payment event {} ({}): {}", event.id(), event.type(), event.kind());
+        switch (event.kind()) {
+            case HOLD_SUCCEEDED, HOLD_FAILED, HOLD_CANCELED, CHARGE_SUCCEEDED -> {
+                if (Objects.nonNull(event.reference())) {
+                    tripPayments.refreshFromProvider(event.reference());
+                }
+            }
+            case REFUND_UPDATED, DISPUTE_OPENED, IGNORED -> {
+                // slices 3 and 6
+            }
+        }
     }
 }

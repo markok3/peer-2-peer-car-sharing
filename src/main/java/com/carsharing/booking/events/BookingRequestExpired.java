@@ -15,12 +15,14 @@ public record BookingRequestExpired(
         UUID hostId,
         LocalDate startDate,
         LocalDate endDate,
-        String carName
+        String carName,
+        UUID paymentAuthorizationId
 ) implements DomainEvent {
 
     public static BookingRequestExpired of(UUID bookingId, UUID listingId, UUID renterId, UUID hostId,
-                                           LocalDate startDate, LocalDate endDate, String carName) {
+                                           LocalDate startDate, LocalDate endDate, String carName,
+                                           UUID paymentAuthorizationId) {
         return new BookingRequestExpired(UUID.randomUUID(), Instant.now(), bookingId, listingId, renterId, hostId,
-                startDate, endDate, carName);
+                startDate, endDate, carName, paymentAuthorizationId);
     }
 }

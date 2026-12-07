@@ -9,16 +9,20 @@ import com.carsharing.payments.application.port.CardSetup;
 import com.carsharing.payments.application.port.ConfirmedCard;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.service.IPaymentMethodService;
+import com.carsharing.payments.domain.enums.TripPaymentStatus;
 import com.carsharing.payments.domain.exception.PaymentProfileNotFoundException;
 import com.carsharing.payments.domain.model.PaymentProfile;
 import com.carsharing.payments.domain.model.RenterId;
 import com.carsharing.payments.domain.model.SavedCard;
 import com.carsharing.payments.domain.model.SavedCardId;
+import com.carsharing.payments.domain.model.TripPayment;
 import com.carsharing.payments.domain.repository.PaymentProfileRepository;
+import com.carsharing.payments.domain.repository.TripPaymentRepository;
 import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +40,11 @@ public class PaymentMethodServiceImpl implements IPaymentMethodService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentMethodServiceImpl.class);
 
+    private static final Set<TripPaymentStatus> OPEN_PAYMENTS = Set.of(TripPaymentStatus.AUTHORIZING,
+            TripPaymentStatus.ACTION_REQUIRED, TripPaymentStatus.AUTHORIZED);
+
     private final PaymentProfileRepository profiles;
+    private final TripPaymentRepository tripPayments;
     private final IPaymentGateway gateway;
     private final PaymentMethodDtoMapper mapper;
     private final Clock clock;
@@ -99,9 +107,10 @@ public class PaymentMethodServiceImpl implements IPaymentMethodService {
         }
     }
 
-    /** Cards paying for a trip that is not settled. No trip payments exist yet (payments plan v3, slice 2). */
+    /** Cards holding money for a trip that is not charged or released yet. */
     private Set<SavedCardId> cardsInOpenPayments(RenterId renterId) {
-        return Set.of();
+        return tripPayments.findByRenterIdAndStatusIn(renterId, OPEN_PAYMENTS).stream()
+                .map(TripPayment::getCardId).collect(Collectors.toSet());
     }
 
     private List<PaymentMethodResponse> toResponses(PaymentProfile profile) {

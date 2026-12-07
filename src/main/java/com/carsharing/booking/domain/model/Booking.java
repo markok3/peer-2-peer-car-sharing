@@ -133,6 +133,12 @@ public class Booking extends BaseAggregateRoot {
 
     private String cancelMessage;
 
+    /**
+     * The renter's payment hold (Payments) this booking was placed with; {@code null} on bookings from before
+     * payments plan v3, slice 2. Unique: one hold pays for one booking.
+     */
+    private UUID paymentAuthorizationId;
+
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
         this.id = Guard.notNull(id, "id");
@@ -145,9 +151,16 @@ public class Booking extends BaseAggregateRoot {
     }
 
     private static Booking place(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
-                                 DateRange period, Instant placedAt, BookingMode mode, BookingStatus status) {
-        Booking booking = new Booking(id, car.getListingId(), renterId, car.getHostId(), period,
-                car.priceOf(period), status);
+                                 DateRange period, Instant placedAt, BookingMode mode, BookingStatus status,
+                                 PaymentHold payment, boolean paymentRequired) {
+        Money price = car.priceOf(period);
+        if (Objects.nonNull(payment)) {
+            payment.ensureGuarantees(id, renterId, car.getListingId(), period, price);
+        } else if (paymentRequired) {
+            throw new BusinessRuleViolationException("Choose a card to pay for this trip");
+        }
+        Booking booking = new Booking(id, car.getListingId(), renterId, car.getHostId(), period, price, status);
+        booking.paymentAuthorizationId = Objects.isNull(payment) ? null : payment.id();
         booking.bookingMode = mode;
         booking.placedAt = Guard.notNull(placedAt, "placedAt");
         booking.carSummary = car.getCarSummary();
@@ -158,12 +171,14 @@ public class Booking extends BaseAggregateRoot {
 
     /**
      * An instant booking: created once the car's calendar has reserved the dates ({@link CarCalendar#reserve}),
-     * confirmed at once.
+     * confirmed at once. Needs a payment hold that guarantees the price ({@link PaymentHold#ensureGuarantees}),
+     * unless payments are switched off ({@code paymentRequired = false}).
      */
     public static Booking placeInstant(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
-                                       DateRange period, Instant placedAt) {
+                                       DateRange period, Instant placedAt, PaymentHold payment,
+                                       boolean paymentRequired) {
         Booking booking = place(id, car, renterId, renterFirstName, period, placedAt, BookingMode.INSTANT,
-                BookingStatus.CONFIRMED);
+                BookingStatus.CONFIRMED, payment, paymentRequired);
         booking.registerConfirmed("INSTANT");
         return booking;
     }
@@ -172,12 +187,14 @@ public class Booking extends BaseAggregateRoot {
      * A request to book a car the host reviews: holds no dates (others may request the same days). The host answers
      * within the response window, but at the latest when the pick-up day starts (for a same-day request: when it ends);
      * otherwise it expires.
-     * The car's calendar has checked the dates first ({@link CarCalendar#ensureBookable}).
+     * The car's calendar has checked the dates first ({@link CarCalendar#ensureBookable}). The payment hold stays a
+     * hold until the host accepts (then it is charged) or not (then it is released).
      */
     public static Booking placeRequest(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
-                                       DateRange period, Instant placedAt, Duration responseWindow, ZoneId zone) {
+                                       DateRange period, Instant placedAt, Duration responseWindow, ZoneId zone,
+                                       PaymentHold payment, boolean paymentRequired) {
         Booking booking = place(id, car, renterId, renterFirstName, period, placedAt, BookingMode.REQUEST,
-                BookingStatus.REQUESTED);
+                BookingStatus.REQUESTED, payment, paymentRequired);
         Instant windowEnds = placedAt.plus(responseWindow);
         Instant pickUpDayStarts = period.startDate().atStartOfDay(zone).toInstant();
         // A same-day request (same-day booking, a development setting) is answered by the end of the pick-up day.
@@ -186,7 +203,8 @@ public class Booking extends BaseAggregateRoot {
         booking.responseDeadline = windowEnds.isBefore(cap) ? windowEnds : cap;
         booking.registerEvent(BookingRequested.of(id.value(), booking.listingId.value(), renterId.value(),
                 booking.hostId.value(), period.startDate(), period.endDate(), booking.totalPrice,
-                booking.responseDeadline, booking.carName(), booking.city(), renterFirstName));
+                booking.responseDeadline, booking.carName(), booking.city(), renterFirstName,
+                booking.paymentAuthorizationId));
         return booking;
     }
 
@@ -230,7 +248,7 @@ public class Booking extends BaseAggregateRoot {
         if (status == BookingStatus.REQUESTED && !now.isBefore(responseDeadline)) {
             this.status = BookingStatus.EXPIRED;
             registerEvent(BookingRequestExpired.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
-                    period.startDate(), period.endDate(), carName()));
+                    period.startDate(), period.endDate(), carName(), paymentAuthorizationId));
         }
     }
 
@@ -248,7 +266,8 @@ public class Booking extends BaseAggregateRoot {
         this.declineReason = reason;
         this.declineMessage = Objects.isNull(message) || message.isBlank() ? null : message.strip();
         registerEvent(BookingDeclined.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
-                period.startDate(), period.endDate(), reason.name(), declineMessage, carName()));
+                period.startDate(), period.endDate(), reason.name(), declineMessage, carName(),
+                paymentAuthorizationId));
     }
 
     private void ensureHost(UUID actor, String action) {
@@ -268,7 +287,8 @@ public class Booking extends BaseAggregateRoot {
 
     private void registerConfirmed(String confirmation) {
         registerEvent(BookingConfirmed.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
-                period.startDate(), period.endDate(), totalPrice, confirmation, carName(), city()));
+                period.startDate(), period.endDate(), totalPrice, confirmation, carName(), city(),
+                paymentAuthorizationId));
     }
 
     /** The car's name as the renter booked it, or {@code null} on old bookings. */
@@ -322,7 +342,7 @@ public class Booking extends BaseAggregateRoot {
         this.cancelMessage = Objects.isNull(message) || message.isBlank() ? null : message.strip();
         registerEvent(BookingCancelled.of(id.value(), listingId.value(), renterId.value(), hostId.value(), actor,
                 period.startDate(), period.endDate(), party.name(),
-                Objects.isNull(reason) ? null : reason.name(), cancelMessage, carName()));
+                Objects.isNull(reason) ? null : reason.name(), cancelMessage, carName(), paymentAuthorizationId));
     }
 
     /**

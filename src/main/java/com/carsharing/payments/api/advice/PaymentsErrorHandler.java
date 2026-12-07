@@ -2,7 +2,7 @@ package com.carsharing.payments.api.advice;
 
 import com.carsharing.payments.application.port.InvalidWebhookException;
 import com.carsharing.payments.application.port.PaymentProviderUnavailableException;
-import com.carsharing.payments.domain.exception.CardSetupLimitReachedException;
+import com.carsharing.payments.domain.exception.AttemptLimitReachedException;
 import com.carsharing.shared.api.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Duration;
@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * Payments' own error responses, before the shared {@code GlobalExceptionHandler}: a provider that cannot be reached
  * (503, the client may retry), a webhook that is not the provider's (400, logged without the body) and too many card
- * setups (429 with Retry-After). Everything else falls through to the shared handler.
+ * setups or trip payments (429 with Retry-After). Everything else falls through to the shared handler.
  */
 @RestControllerAdvice(basePackages = "com.carsharing.payments")
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -43,8 +43,8 @@ public class PaymentsErrorHandler {
         return build(HttpStatus.BAD_REQUEST, "Invalid webhook", request);
     }
 
-    @ExceptionHandler(CardSetupLimitReachedException.class)
-    ResponseEntity<ErrorResponse> tooManySetups(CardSetupLimitReachedException ex, HttpServletRequest request) {
+    @ExceptionHandler(AttemptLimitReachedException.class)
+    ResponseEntity<ErrorResponse> tooManyAttempts(AttemptLimitReachedException ex, HttpServletRequest request) {
         long seconds = Math.max(1, Duration.between(Instant.now(), ex.getRetryAt()).toSeconds());
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))

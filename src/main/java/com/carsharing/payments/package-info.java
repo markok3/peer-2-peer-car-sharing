@@ -6,8 +6,12 @@
  * <p>
  * Plan: {@code docs/payments/payments-v3-plan-stripe-checked.md}. What the platform owes hosts is not here but in its
  * own bounded context, {@code balances}, which learns everything from this module's events.
+ * <p>
+ * Downstream of Booking: asks Booking's open host service {@link com.carsharing.booking.TripQuotes} for a trip's
+ * price (through its own port {@code ITripQuotes}), implements Booking's port
+ * {@link com.carsharing.booking.PaymentAuthorizations}, and charges or releases holds on Booking's events.
  */
-@ApplicationModule(displayName = "Payments", allowedDependencies = {"shared"})
+@ApplicationModule(displayName = "Payments", allowedDependencies = {"shared", "booking", "booking :: events"})
 package com.carsharing.payments;
 
 import org.springframework.modulith.ApplicationModule;
