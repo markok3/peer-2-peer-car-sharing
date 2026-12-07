@@ -184,6 +184,7 @@ app:
     live-mode: ${PAYMENTS_LIVE_MODE:false}
     payout-country: ${BALANCES_PAYOUT_COUNTRY:}   # hosts' payout account country (two letters); empty = host picks it
     payout-cron: ${BALANCES_PAYOUT_CRON:0 0 7 * * *}  # when released earnings are sent to hosts (daily, in zone)
+    reconciliation-cron: ${BALANCES_RECONCILIATION_CRON:0 30 3 * * *}  # balances vs ledger vs provider (daily, in zone)
     zone: ${BOOKING_ZONE:Europe/Skopje}
     stripe:
       secret-key: ${STRIPE_SECRET_KEY:}
