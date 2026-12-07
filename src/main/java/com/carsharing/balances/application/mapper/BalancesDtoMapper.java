@@ -25,6 +25,9 @@ public interface BalancesDtoMapper {
             expression = "java(amount(Math.max(0, balance.getAvailableMinor()), balance.getId().currency()))")
     @Mapping(target = "owed", expression = "java(amount(balance.debtMinor(), balance.getId().currency()))")
     @Mapping(target = "paidOut", expression = "java(amount(balance.getPaidOutMinor(), balance.getId().currency()))")
+    @Mapping(target = "underDispute",
+            expression = "java(amount(balance.getDisputedMinor(), balance.getId().currency()))")
+    @Mapping(target = "frozenReason", expression = "java(balance.frozenReasonForHost())")
     HostBalanceResponse toResponse(HostBalance balance);
 
     @Mapping(target = "id", source = "id.value")
