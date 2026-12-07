@@ -22,6 +22,7 @@ import com.carsharing.listing.application.dto.ListingCityResponse;
 import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
+import com.carsharing.listing.application.dto.PublicListingResponse;
 import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.mapper.ListingDtoMapper;
 import com.carsharing.listing.application.service.IListingService;
@@ -182,13 +183,13 @@ public class ListingServiceImpl implements IListingService {
     /** Only active listings are public; any other status is "not found" for everyone but the owner. */
     @Transactional(readOnly = true)
     @Override
-    public ListingResponse getListing(UUID listingId) {
+    public PublicListingResponse getListing(UUID listingId) {
         ListingId id = mapper.toListingId(listingId);
         Listing listing = load(id);
         if (!listing.isActive()) {
             throw new ListingNotFoundException(id);
         }
-        return mapper.toResponse(listing);
+        return mapper.toPublicResponse(listing);
     }
 
     @Transactional(readOnly = true)
@@ -213,9 +214,9 @@ public class ListingServiceImpl implements IListingService {
 
     @Transactional(readOnly = true)
     @Override
-    public List<ListingResponse> browse(ListingBrowseRequest request) {
+    public List<PublicListingResponse> browse(ListingBrowseRequest request) {
         ListingBrowse browse = mapper.toBrowse(request);
-        return mapper.toResponses(listings.browseActive(browse.criteria(), browse.order(), browse.limit()));
+        return mapper.toPublicResponses(listings.browseActive(browse.criteria(), browse.order(), browse.limit()));
     }
 
     /**

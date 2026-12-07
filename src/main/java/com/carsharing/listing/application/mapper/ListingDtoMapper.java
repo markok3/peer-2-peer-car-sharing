@@ -12,6 +12,7 @@ import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
 import com.carsharing.listing.application.dto.LocationDto;
 import com.carsharing.listing.application.dto.MoneyDto;
+import com.carsharing.listing.application.dto.PublicListingResponse;
 import com.carsharing.listing.application.dto.RentalTermsDto;
 import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
@@ -102,6 +103,11 @@ public interface ListingDtoMapper {
     ListingResponse toResponse(Listing listing);
 
     List<ListingResponse> toResponses(List<Listing> listings);
+
+    /** What anyone may see of an active listing: no host id, plate, VIN, street address or listing steps. */
+    PublicListingResponse toPublicResponse(Listing listing);
+
+    List<PublicListingResponse> toPublicResponses(List<Listing> listings);
 
     @Mapping(target = "processed", expression = "java(photo.processed())")
     @Mapping(target = "thumbnailUrl", source = "urls.thumbnailUrl")

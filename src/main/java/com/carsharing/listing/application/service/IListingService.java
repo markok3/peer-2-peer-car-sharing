@@ -12,6 +12,7 @@ import com.carsharing.listing.application.dto.ListingCityResponse;
 import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
+import com.carsharing.listing.application.dto.PublicListingResponse;
 import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.dto.SetGoalsRequest;
@@ -65,8 +66,8 @@ public interface IListingService {
 
     // --- Reading ---
 
-    /** Public: only active listings. */
-    ListingResponse getListing(UUID listingId);
+    /** Public: only active listings, without what only the host may see. */
+    PublicListingResponse getListing(UUID listingId);
 
     /** The host's own listing, in any status. */
     ListingResponse getMine(UUID actor, UUID listingId);
@@ -76,7 +77,7 @@ public interface IListingService {
     List<ListingSearchResultResponse> search(ListingSearchRequest request);
 
     /** Public: active listings without a location (home page rows), filtered and ordered. */
-    List<ListingResponse> browse(ListingBrowseRequest request);
+    List<PublicListingResponse> browse(ListingBrowseRequest request);
 
     /** Public: the cities with matching active listings, most listings first. */
     List<ListingCityResponse> cities(ListingCitiesRequest request);
