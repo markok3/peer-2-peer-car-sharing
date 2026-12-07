@@ -8,6 +8,8 @@ import com.carsharing.booking.domain.enums.CancellationReason;
 import com.carsharing.booking.events.BookingDeclined;
 import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
+import com.carsharing.booking.events.PickUpReminderIssued;
+import com.carsharing.booking.events.ReturnReminderIssued;
 import com.carsharing.booking.events.TripStarted;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
@@ -139,6 +141,12 @@ public class Booking extends BaseAggregateRoot {
      */
     private UUID paymentAuthorizationId;
 
+    /** When the renter and host were reminded that the pick-up day is tomorrow; {@code null} until then. */
+    private Instant pickUpRemindedAt;
+
+    /** When the renter and host were reminded that the return day is tomorrow; {@code null} until then. */
+    private Instant returnRemindedAt;
+
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
         this.id = Guard.notNull(id, "id");
@@ -249,6 +257,32 @@ public class Booking extends BaseAggregateRoot {
             this.status = BookingStatus.EXPIRED;
             registerEvent(BookingRequestExpired.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
                     period.startDate(), period.endDate(), carName(), paymentAuthorizationId));
+        }
+    }
+
+    /**
+     * The day before the pick-up: the renter and the host are reminded once. Does nothing unless this booking is
+     * confirmed, its pick-up day is tomorrow and it was not reminded yet.
+     */
+    public void remindOfPickUp(LocalDate today, Instant now) {
+        if (status == BookingStatus.CONFIRMED && Objects.isNull(pickUpRemindedAt)
+                && period.startDate().equals(today.plusDays(1))) {
+            this.pickUpRemindedAt = Guard.notNull(now, "now");
+            registerEvent(PickUpReminderIssued.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                    period.startDate(), period.endDate(), carName(), city()));
+        }
+    }
+
+    /**
+     * The day before the return: the renter and the host are reminded once. Does nothing unless the trip is under
+     * way, its return day is tomorrow and it was not reminded yet.
+     */
+    public void remindOfReturn(LocalDate today, Instant now) {
+        if (status == BookingStatus.IN_PROGRESS && Objects.isNull(returnRemindedAt)
+                && period.endDate().equals(today.plusDays(1))) {
+            this.returnRemindedAt = Guard.notNull(now, "now");
+            registerEvent(ReturnReminderIssued.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                    period.startDate(), period.endDate(), carName(), city()));
         }
     }
 
