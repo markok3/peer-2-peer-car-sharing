@@ -1,6 +1,7 @@
 package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.application.service.ICarCalendarService;
+import com.carsharing.booking.domain.model.BookingId;
 import com.carsharing.booking.domain.model.BookingTerms;
 import com.carsharing.booking.domain.model.CarCalendar;
 import com.carsharing.booking.domain.model.CarSummary;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps each car's calendar in step with Listing, and answers Listing's availability questions.
+ * Keeps each car's calendar in step with Listing and with cancelled bookings, and answers Listing's availability questions.
  * All operations are idempotent, because events can be delivered more than once.
  */
 @Service
@@ -71,6 +72,14 @@ public class CarCalendarServiceImpl implements ICarCalendarService {
     public void carDelisted(ListingId listingId) {
         calendars.findById(listingId).ifPresent(calendar -> {
             calendar.close();
+            calendars.save(calendar);
+        });
+    }
+
+    @Override
+    public void bookingCancelled(ListingId listingId, BookingId bookingId) {
+        calendars.findById(listingId).ifPresent(calendar -> {
+            calendar.release(bookingId);
             calendars.save(calendar);
         });
     }

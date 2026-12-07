@@ -7,6 +7,7 @@ import com.carsharing.listing.domain.enums.ListingStep;
 import com.carsharing.listing.domain.enums.MonthlySharingTarget;
 import com.carsharing.listing.domain.enums.OdometerRange;
 import com.carsharing.listing.domain.enums.SharingGoal;
+import com.carsharing.listing.domain.exception.ListingNotFoundException;
 import com.carsharing.listing.domain.exception.NotAHostException;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.ListingBookingTermsChanged;
@@ -27,7 +28,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
-import java.net.URI;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collection;
@@ -45,6 +45,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
 
@@ -67,6 +68,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "listings", schema = "listing")
 @Audited
+@AuditTable(value = "listings_aud", schema = "listing")
 @SQLDelete(sql = "UPDATE listing.listings SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
@@ -141,11 +143,6 @@ public class Listing extends BaseAggregateRoot {
     @Column(name = "photos", columnDefinition = "jsonb")
     private List<CarPhoto> photos;
 
-    /** Plain photo URLs of listings created before the Media module (demo data). */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "photo_urls", columnDefinition = "jsonb")
-    private List<String> photoUrls;
-
     // --- Step SAFETY_STANDARDS ------------------------------------------------------------------------------------
 
     @Embedded
@@ -169,7 +166,6 @@ public class Listing extends BaseAggregateRoot {
         this.sharingGoals = EnumSet.noneOf(SharingGoal.class);
         this.features = EnumSet.noneOf(Feature.class);
         this.photos = List.of();
-        this.photoUrls = List.of();
         this.completedSteps = EnumSet.noneOf(ListingStep.class);
         this.status = ListingStatus.IN_PROGRESS;
     }
@@ -186,11 +182,16 @@ public class Listing extends BaseAggregateRoot {
     }
 
     /**
-     * Creates a listing in one go, without the step-by-step flow (API clients and demo data). Only an active host
-     * may; the optional steps and the safety standards are left open.
+     * Creates a listing in one go, without the step-by-step flow (API clients and demo data, {@code POST /listings}).
+     * Only an active host may; the optional steps and the safety standards are left open. The photos are Media images,
+     * with the same rules as the step "Car photos" ({@link #arrangePhotos}); afterwards the listing changes through the
+     * same step methods as one started in the wizard.
+     *
+     * @param knownImages Listing's copies of the given images that Media has already processed
      */
     public static Listing draft(Host host, Car car, CarSpecs specs, Set<Feature> features, RentalTerms rentalTerms,
-                                Location location, Money dailyPrice, List<String> photoUrls, int currentYear) {
+                                Location location, Money dailyPrice, List<ImageId> photoIds,
+                                Collection<HostImage> knownImages, int currentYear) {
         host.ensureCanList();
         Listing listing = new Listing(ListingId.newId(), host.getId());
         listing.ensureEligible(Guard.notNull(car, "car"), null, currentYear);
@@ -204,8 +205,7 @@ public class Listing extends BaseAggregateRoot {
         listing.specs = Guard.notNull(specs, "specs");
         listing.features = copyOf(features);
         listing.complete(ListingStep.VEHICLE_DETAILS);
-        listing.photoUrls = validPhotoUrls(photoUrls);
-        listing.markPhotosStep();
+        listing.arrangePhotos(photoIds, knownImages);
         return listing;
     }
 
@@ -283,7 +283,7 @@ public class Listing extends BaseAggregateRoot {
         List<CarPhoto> arranged = ids.stream().map(imageId -> photoFor(imageId, knownImages)).toList();
         Summary before = summary();
         if (isLive()) {
-            Guard.isTrue(arranged.size() + photoUrls.size() >= MIN_PHOTOS,
+            Guard.isTrue(arranged.size() >= MIN_PHOTOS,
                     "a published listing needs at least " + MIN_PHOTOS + " photo");
             Guard.isTrue(arranged.stream().allMatch(CarPhoto::processed),
                     "a published listing can only show photos that finished processing");
@@ -409,42 +409,17 @@ public class Listing extends BaseAggregateRoot {
         return status == ListingStatus.ACTIVE;
     }
 
-    // --- Changes to a listing created in one go -------------------------------------------------------------------
-
-    public void updateCarDetails(Car newCar, CarSpecs newSpecs, int currentYear) {
-        Guard.notNull(newCar, "car");
-        ensureEligible(newCar, condition, currentYear);
-        Summary before = summary();
-        this.car = newCar;
-        this.specs = Guard.notNull(newSpecs, "specs");
-        publishSummaryChangeSince(before);
-    }
-
-    public void updateFeatures(Set<Feature> newFeatures) {
-        this.features = copyOf(newFeatures);
-    }
-
-    public void updateRentalTerms(RentalTerms newTerms) {
-        this.rentalTerms = Guard.notNull(newTerms, "rentalTerms");
-    }
-
-    public void relocate(Location newLocation) {
-        Summary before = summary();
-        this.location = Guard.notNull(newLocation, "location");
-        publishSummaryChangeSince(before);
-    }
-
-    public void replacePhotos(List<String> newPhotoUrls) {
-        List<String> urls = validPhotoUrls(newPhotoUrls);
-        if (isLive()) {
-            Guard.isTrue(urls.size() + photos.size() >= MIN_PHOTOS,
-                    "a published listing needs at least " + MIN_PHOTOS + " photo");
+    /**
+     * Only an active listing is public. Any other status is "not found" for everyone but the owner, so a paused,
+     * submitted or delisted car does not leak through its id.
+     */
+    public void ensurePubliclyVisible() {
+        if (!isActive()) {
+            throw new ListingNotFoundException(id);
         }
-        Summary before = summary();
-        this.photoUrls = urls;
-        markPhotosStep();
-        publishSummaryChangeSince(before);
     }
+
+    // --- Price ----------------------------------------------------------------------------------------------------
 
     public void changeDailyPrice(Money newPrice) {
         Money price = validPrice(newPrice);
@@ -493,7 +468,7 @@ public class Listing extends BaseAggregateRoot {
     private void goLive(Host owner) {
         ensureOwnedBy(owner.getId());
         owner.ensureCanList();
-        Guard.isTrue(photos.size() + photoUrls.size() >= MIN_PHOTOS,
+        Guard.isTrue(photos.size() >= MIN_PHOTOS,
                 "Add at least " + MIN_PHOTOS + " photo before publishing");
         this.status = ListingStatus.ACTIVE;
         Summary summary = summary();
@@ -508,13 +483,13 @@ public class Listing extends BaseAggregateRoot {
         return Objects.isNull(car) ? null : "%s %s %d".formatted(car.make(), car.model(), car.year());
     }
 
-    /** The cover photo's thumbnail: the first processed Media photo, else the first plain URL; {@code null} if none. */
+    /** The cover photo's thumbnail, once Media processed it; {@code null} otherwise. */
     public String thumbnailUrl() {
-        if (!photos.isEmpty()) {
-            CarPhoto cover = photos.getFirst();
-            return cover.processed() ? cover.urls().thumbnailUrl() : null;
+        if (photos.isEmpty()) {
+            return null;
         }
-        return photoUrls.isEmpty() ? null : photoUrls.getFirst();
+        CarPhoto cover = photos.getFirst();
+        return cover.processed() ? cover.urls().thumbnailUrl() : null;
     }
 
     /** What Booking copies to show the car on trips: name, cover thumbnail, city and pick-up address. */
@@ -567,7 +542,7 @@ public class Listing extends BaseAggregateRoot {
     }
 
     private void markPhotosStep() {
-        if (photos.isEmpty() && photoUrls.isEmpty()) {
+        if (photos.isEmpty()) {
             Set<ListingStep> steps = EnumSet.noneOf(ListingStep.class);
             steps.addAll(completedSteps);
             steps.remove(ListingStep.PHOTOS);
@@ -602,16 +577,5 @@ public class Listing extends BaseAggregateRoot {
 
     private static Set<Feature> copyOf(Set<Feature> features) {
         return (Objects.isNull(features) || features.isEmpty()) ? EnumSet.noneOf(Feature.class) : EnumSet.copyOf(features);
-    }
-
-    private static List<String> validPhotoUrls(List<String> urls) {
-        List<String> photos = List.copyOf(Objects.requireNonNullElse(urls, List.of()));
-        Guard.isTrue(photos.size() <= MAX_PHOTOS, "a listing can have at most " + MAX_PHOTOS + " photos");
-        photos.forEach(url -> {
-            String scheme = URI.create(url).getScheme();
-            Guard.isTrue("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme),
-                    "photo URLs must be http(s): " + url);
-        });
-        return photos;
     }
 }

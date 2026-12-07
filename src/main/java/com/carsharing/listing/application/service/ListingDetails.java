@@ -5,7 +5,6 @@ import com.carsharing.listing.domain.model.Car;
 import com.carsharing.listing.domain.model.CarSpecs;
 import com.carsharing.listing.domain.model.Location;
 import com.carsharing.listing.domain.model.RentalTerms;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -16,7 +15,6 @@ public record ListingDetails(
         CarSpecs specs,
         Set<Feature> features,
         RentalTerms rentalTerms,
-        Location location,
-        List<String> photoUrls
+        Location location
 ) {
 }

@@ -13,7 +13,6 @@ import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
 import com.carsharing.listing.application.dto.PublicListingResponse;
-import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.dto.SetGoalsRequest;
 import com.carsharing.listing.application.dto.SetMonthlyTripsRequest;
@@ -48,8 +47,6 @@ public interface IListingService {
     // --- Creating in one go (API clients, demo data) ---
 
     ListingResponse createDraft(UUID actor, CreateListingRequest request);
-
-    ListingResponse reviseDetails(UUID actor, UUID listingId, ReviseListingRequest request);
 
     ListingResponse changeDailyPrice(UUID actor, UUID listingId, ChangePriceRequest request);
 

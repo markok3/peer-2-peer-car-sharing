@@ -18,7 +18,7 @@ CREATE TABLE booking.calendar_blocks
 );
 CREATE INDEX calendar_blocks_listing_idx ON booking.calendar_blocks (listing_id, start_date);
 
-CREATE TABLE audit.calendar_blocks_aud
+CREATE TABLE booking.calendar_blocks_aud
 (
     rev        BIGINT NOT NULL REFERENCES audit.revisions (id),
     revtype    SMALLINT,
