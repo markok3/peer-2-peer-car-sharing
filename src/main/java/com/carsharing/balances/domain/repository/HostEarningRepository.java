@@ -6,6 +6,7 @@ import com.carsharing.balances.domain.model.HostEarning;
 import com.carsharing.balances.domain.model.HostEarningId;
 import com.carsharing.balances.domain.model.HostId;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,9 @@ public interface HostEarningRepository extends Repository<HostEarning, HostEarni
 
     /** The host's latest earnings, newest trip first. */
     List<HostEarning> findTop100ByHostIdOrderByChargedAtDesc(HostId hostId);
+
+    /** The host's earnings of trips picked up from {@code from} on (earnings history). */
+    List<HostEarning> findByHostIdAndTripStartGreaterThanEqual(HostId hostId, LocalDate from);
 
     /** Released earnings not paid out yet, oldest release first (the payout job's work). */
     @Query("select e.id from HostEarning e where e.status = com.carsharing.balances.domain.enums.EarningStatus.AVAILABLE"
