@@ -1,5 +1,6 @@
 package com.carsharing.booking.application.service.impl;
 
+import com.carsharing.booking.PaymentAuthorizations;
 import com.carsharing.booking.TripInspections;
 import com.carsharing.booking.application.config.BookingProperties;
 import com.carsharing.booking.application.dto.BookingResponse;
@@ -18,6 +19,7 @@ import com.carsharing.booking.domain.model.Booking;
 import com.carsharing.booking.domain.model.BookingId;
 import com.carsharing.booking.domain.model.CarCalendar;
 import com.carsharing.booking.domain.model.ListingId;
+import com.carsharing.booking.domain.model.PaymentHold;
 import com.carsharing.booking.domain.model.Renter;
 import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.booking.domain.repository.BookingRepository;
@@ -54,6 +56,7 @@ public class BookingServiceImpl implements IBookingService {
     private final Clock clock;
     private final BookingProperties properties;
     private final TripInspections tripInspections;
+    private final PaymentAuthorizations paymentAuthorizations;
 
     @Override
     public BookingResponse book(UUID actor, String firstName, CreateBookingRequest request) {
@@ -65,16 +68,19 @@ public class BookingServiceImpl implements IBookingService {
         CarCalendar calendar = calendars.findById(listingId)
                 .orElseThrow(() -> new CarNotBookableException(listingId));
 
+        PaymentHold payment = paymentHold(request.paymentAuthorizationId());
+
         BookingId bookingId = BookingId.newId();
         Instant now = clock.instant();
         if (calendar.getTerms().bookingMode() == BookingMode.REQUEST) {
             calendar.ensureBookable(period, now, properties.zone(), properties.sameDayBooking());
             Booking pending = Booking.placeRequest(bookingId, calendar, renterId, firstName, period, now,
-                    properties.requestResponseWindow(), properties.zone());
+                    properties.requestResponseWindow(), properties.zone(), payment, properties.paymentRequired());
             return mapper.toResponse(bookings.save(pending));
         }
         calendar.reserve(bookingId, period, now, properties.zone(), properties.sameDayBooking());
-        Booking booking = Booking.placeInstant(bookingId, calendar, renterId, firstName, period, now);
+        Booking booking = Booking.placeInstant(bookingId, calendar, renterId, firstName, period, now, payment,
+                properties.paymentRequired());
         calendars.save(calendar);
         return mapper.toResponse(bookings.save(booking));
     }
@@ -178,6 +184,19 @@ public class BookingServiceImpl implements IBookingService {
                 .filter(value -> value.name().equalsIgnoreCase(status.strip()))
                 .findFirst()
                 .orElseThrow(() -> new BusinessRuleViolationException("Unknown booking status " + status));
+    }
+
+    /** The hold as Payments reports it, or {@code null} when the request names none. */
+    private PaymentHold paymentHold(UUID authorizationId) {
+        if (Objects.isNull(authorizationId)) {
+            return null;
+        }
+        return paymentAuthorizations.authorizationOf(authorizationId)
+                .map(hold -> new PaymentHold(hold.authorizationId(), mapper.toRenterId(hold.renterId()),
+                        mapper.toListingId(hold.listingId()), new DateRange(hold.startDate(), hold.endDate()),
+                        hold.amount(), hold.authorized(), hold.linkedBookingId()))
+                .orElseThrow(() -> new BusinessRuleViolationException(
+                        "We couldn't find this payment. Please pay again."));
     }
 
     private Booking load(BookingId id) {

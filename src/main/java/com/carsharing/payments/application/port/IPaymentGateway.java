@@ -1,7 +1,9 @@
 package com.carsharing.payments.application.port;
 
+import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RenterId;
+import com.carsharing.payments.domain.model.TripPaymentId;
 import java.util.Map;
 import java.util.UUID;
 
@@ -37,6 +39,22 @@ public interface IPaymentGateway {
 
     /** The renter removed the card: the provider forgets it, so it can never be charged again. Idempotent. */
     void forgetCard(GatewayReference card);
+
+    /**
+     * Holds {@code amount} on the renter's saved card for a trip, to be charged later ({@link #capture}). Idempotent
+     * per trip payment: asking again returns the same hold. A refusal by the bank is a {@code FAILED} result, not an
+     * exception.
+     */
+    HoldResult authorize(TripPaymentId payment, GatewayReference payer, GatewayReference card, Amount amount);
+
+    /** The hold's current state at the provider. */
+    HoldResult readHold(GatewayReference hold);
+
+    /** Charges the full held amount. Idempotent: an already charged hold returns {@code CAPTURED}. */
+    HoldResult capture(TripPaymentId payment, GatewayReference hold);
+
+    /** Releases the hold without charging. Idempotent: an already released hold returns {@code CANCELED}. */
+    HoldResult release(TripPaymentId payment, GatewayReference hold);
 
     /**
      * Checks a webhook's signature on the raw body and reads the event. Unsigned, wrongly signed or stale requests

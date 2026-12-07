@@ -1,14 +1,20 @@
 package com.carsharing.payments.infrastructure.gateway.fake;
 
+import com.carsharing.payments.application.enums.HoldStatus;
 import com.carsharing.payments.application.port.CardSetup;
 import com.carsharing.payments.application.port.CardSetupNotConfirmedException;
 import com.carsharing.payments.application.port.ConfirmedCard;
 import com.carsharing.payments.application.port.GatewayEvent;
+import com.carsharing.payments.application.port.HoldResult;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.port.InvalidWebhookException;
+import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.CardDetails;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RenterId;
+import com.carsharing.payments.domain.model.TripPaymentId;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.util.Map;
 import java.util.Objects;
@@ -23,7 +29,8 @@ import org.springframework.stereotype.Component;
  * Local development without a provider ({@code app.payments.gateway=fake}, the default). No network: the frontend's
  * fake card fields confirm every setup except the declined test number, and every confirmed setup becomes a test
  * Visa ending in 4242. Like the real adapter it only completes setups it opened, for the payer it opened them for.
- * Sends no webhooks, so every webhook request is refused.
+ * Holds are always authorized at once (no 3-D Secure) and are kept in memory; after a restart an unknown hold counts
+ * as authorized. Sends no webhooks, so every webhook request is refused.
  */
 @Component
 @ConditionalOnProperty(name = "app.payments.gateway", havingValue = "fake", matchIfMissing = true)
@@ -33,6 +40,9 @@ public class FakePaymentGateway implements IPaymentGateway {
 
     /** Open setups: setup id → payer. In memory: a restart forgets setups that were never completed. */
     private final Map<String, GatewayReference> openSetups = new ConcurrentHashMap<>();
+
+    /** Holds: hold id → state. */
+    private final Map<String, HoldStatus> holds = new ConcurrentHashMap<>();
 
     public FakePaymentGateway() {
         log.warn("Payments use the FAKE gateway: no money moves. Set app.payments.gateway=stripe for Stripe test mode.");
@@ -70,6 +80,36 @@ public class FakePaymentGateway implements IPaymentGateway {
     @Override
     public void forgetCard(GatewayReference card) {
         // nothing to forget
+    }
+
+    @Override
+    public HoldResult authorize(TripPaymentId payment, GatewayReference payer, GatewayReference card, Amount amount) {
+        String hold = "fake_hold_" + payment;
+        holds.putIfAbsent(hold, HoldStatus.AUTHORIZED);
+        return result(hold);
+    }
+
+    @Override
+    public HoldResult readHold(GatewayReference hold) {
+        return result(hold.value());
+    }
+
+    @Override
+    public HoldResult capture(TripPaymentId payment, GatewayReference hold) {
+        holds.compute(hold.value(), (id, status) -> status == HoldStatus.CANCELED ? status : HoldStatus.CAPTURED);
+        return result(hold.value());
+    }
+
+    @Override
+    public HoldResult release(TripPaymentId payment, GatewayReference hold) {
+        holds.compute(hold.value(), (id, status) -> status == HoldStatus.CAPTURED ? status : HoldStatus.CANCELED);
+        return result(hold.value());
+    }
+
+    private HoldResult result(String hold) {
+        HoldStatus status = holds.getOrDefault(hold, HoldStatus.AUTHORIZED);
+        Instant expiresAt = status == HoldStatus.AUTHORIZED ? Instant.now().plus(Duration.ofDays(7)) : null;
+        return new HoldResult(new GatewayReference(hold), status, null, expiresAt, null);
     }
 
     @Override

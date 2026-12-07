@@ -2,28 +2,43 @@ package com.carsharing.payments.infrastructure.gateway.stripe;
 
 import com.carsharing.payments.application.config.PaymentsProperties;
 import com.carsharing.payments.application.enums.GatewayEventKind;
+import com.carsharing.payments.application.enums.HoldStatus;
 import com.carsharing.payments.application.port.CardSetup;
 import com.carsharing.payments.application.port.CardSetupNotConfirmedException;
 import com.carsharing.payments.application.port.ConfirmedCard;
 import com.carsharing.payments.application.port.GatewayEvent;
+import com.carsharing.payments.application.port.HoldResult;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.port.InvalidWebhookException;
 import com.carsharing.payments.application.port.PaymentProviderUnavailableException;
+import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.CardDetails;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RenterId;
+import com.carsharing.payments.domain.model.TripPaymentId;
 import com.stripe.StripeClient;
+import com.stripe.exception.CardException;
 import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
+import com.stripe.model.Charge;
 import com.stripe.model.Customer;
 import com.stripe.model.Event;
+import com.stripe.model.PaymentIntent;
 import com.stripe.model.PaymentMethod;
 import com.stripe.model.SetupIntent;
+import com.stripe.model.StripeError;
 import com.stripe.net.RequestOptions;
 import com.stripe.param.CustomerCreateParams;
+import com.stripe.param.PaymentIntentCancelParams;
+import com.stripe.param.PaymentIntentCaptureParams;
+import com.stripe.param.PaymentIntentCreateParams;
+import com.stripe.param.PaymentIntentRetrieveParams;
 import com.stripe.param.SetupIntentCreateParams;
 import com.stripe.param.SetupIntentRetrieveParams;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -43,6 +58,10 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Card setup = SetupIntent ({@code usage=off_session}, cards only); the browser confirms it with Stripe's
  *       Payment Element, then {@link #completeCardSetup} re-reads it: it must have succeeded and belong to this
  *       payer's Customer, and only brand, last 4, expiry, fingerprint and the typed name are kept.</li>
+ *   <li>Trip payment = PaymentIntent with {@code capture_method=manual}, confirmed at once with the saved card
+ *       ({@code use_stripe_sdk}, so 3-D Secure runs with {@code stripe.handleNextAction} in the browser); captured
+ *       when the booking is confirmed, cancelled otherwise. Amount and currency come from our quote and are checked
+ *       on the way back.</li>
  *   <li>Every POST carries an idempotency key made from our ids.</li>
  *   <li>Webhooks: signature checked on the raw body with the endpoint's secret and Stripe's 5-minute tolerance;
  *       live events are refused unless live mode is on.</li>
@@ -57,6 +76,9 @@ public class StripePaymentGateway implements IPaymentGateway {
     private static final Logger log = LoggerFactory.getLogger(StripePaymentGateway.class);
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** Used only if Stripe does not say until when a hold can be captured (7 days for online card payments). */
+    private static final Duration DEFAULT_HOLD_LIFETIME = Duration.ofDays(7);
 
     private final StripeClient stripe;
     private final PaymentsProperties properties;
@@ -128,6 +150,114 @@ public class StripePaymentGateway implements IPaymentGateway {
         } catch (StripeException ex) {
             throw unavailable("forget card", ex);
         }
+    }
+
+    @Override
+    public HoldResult authorize(TripPaymentId payment, GatewayReference payer, GatewayReference card, Amount amount) {
+        PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
+                .setAmount(amount.minor())
+                .setCurrency(amount.currency().toLowerCase(Locale.ROOT))
+                .setCustomer(payer.value())
+                .setPaymentMethod(card.value())
+                .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
+                .setCaptureMethod(PaymentIntentCreateParams.CaptureMethod.MANUAL)
+                .setConfirm(true)
+                .setUseStripeSdk(true)
+                .setTransferGroup("trip_payment_" + payment)
+                .putMetadata("trip_payment_id", payment.toString())
+                .addExpand("latest_charge")
+                .build();
+        try {
+            PaymentIntent intent = stripe.v1().paymentIntents().create(params, idempotent("hold:" + payment));
+            if (intent.getAmount() != amount.minor() || !amount.currency().equalsIgnoreCase(intent.getCurrency())) {
+                log.error("Hold {} for trip payment {} has another amount than asked", intent.getId(), payment);
+                throw new PaymentProviderUnavailableException("Stripe returned a hold with another amount", null);
+            }
+            return toResult(intent);
+        } catch (CardException declined) {
+            return declined(declined);
+        } catch (StripeException ex) {
+            throw unavailable("authorize", ex);
+        }
+    }
+
+    @Override
+    public HoldResult readHold(GatewayReference hold) {
+        return toResult(retrieve(hold));
+    }
+
+    @Override
+    public HoldResult capture(TripPaymentId payment, GatewayReference hold) {
+        PaymentIntentCaptureParams params = PaymentIntentCaptureParams.builder().addExpand("latest_charge").build();
+        try {
+            return toResult(stripe.v1().paymentIntents().capture(hold.value(), params,
+                    idempotent("capture:" + payment)));
+        } catch (CardException declined) {
+            return declined(declined);
+        } catch (InvalidRequestException unexpectedState) {
+            // Already captured or cancelled (for example by an earlier attempt whose key expired): read what it is.
+            log.info("Capture of hold {} refused ({}); reading its state", hold, unexpectedState.getCode());
+            return toResult(retrieve(hold));
+        } catch (StripeException ex) {
+            throw unavailable("capture", ex);
+        }
+    }
+
+    @Override
+    public HoldResult release(TripPaymentId payment, GatewayReference hold) {
+        PaymentIntentCancelParams params = PaymentIntentCancelParams.builder()
+                .setCancellationReason(PaymentIntentCancelParams.CancellationReason.ABANDONED)
+                .addExpand("latest_charge")
+                .build();
+        try {
+            return toResult(stripe.v1().paymentIntents().cancel(hold.value(), params, idempotent("release:" + payment)));
+        } catch (InvalidRequestException unexpectedState) {
+            log.info("Release of hold {} refused ({}); reading its state", hold, unexpectedState.getCode());
+            return toResult(retrieve(hold));
+        } catch (StripeException ex) {
+            throw unavailable("release", ex);
+        }
+    }
+
+    private PaymentIntent retrieve(GatewayReference hold) {
+        PaymentIntentRetrieveParams params = PaymentIntentRetrieveParams.builder().addExpand("latest_charge").build();
+        return call("read hold", () -> stripe.v1().paymentIntents().retrieve(hold.value(), params,
+                RequestOptions.getDefault()));
+    }
+
+    private static HoldResult toResult(PaymentIntent intent) {
+        GatewayReference hold = new GatewayReference(intent.getId());
+        return switch (Objects.requireNonNullElse(intent.getStatus(), "")) {
+            case "requires_action" -> new HoldResult(hold, HoldStatus.ACTION_REQUIRED, intent.getClientSecret(), null,
+                    null);
+            case "processing" -> new HoldResult(hold, HoldStatus.PROCESSING, null, null, null);
+            case "requires_capture" -> new HoldResult(hold, HoldStatus.AUTHORIZED, null, captureBefore(intent), null);
+            case "succeeded" -> new HoldResult(hold, HoldStatus.CAPTURED, null, null, null);
+            case "canceled" -> new HoldResult(hold, HoldStatus.CANCELED, null, null, null);
+            default -> HoldResult.failed(hold, Optional.ofNullable(intent.getLastPaymentError())
+                    .map(StripeError::getMessage).orElse("Your bank didn't confirm this payment"));
+        };
+    }
+
+    /** Until when Stripe can capture the hold (the card network's limit), or 7 days if Stripe does not say. */
+    private static Instant captureBefore(PaymentIntent intent) {
+        return Optional.ofNullable(intent.getLatestChargeObject())
+                .map(Charge::getPaymentMethodDetails)
+                .map(Charge.PaymentMethodDetails::getCard)
+                .map(Charge.PaymentMethodDetails.Card::getCaptureBefore)
+                .map(Instant::ofEpochSecond)
+                .orElseGet(() -> Instant.now().plus(DEFAULT_HOLD_LIFETIME));
+    }
+
+    /** A card error: Stripe's message is meant for the customer and carries no card data. */
+    private static HoldResult declined(CardException declined) {
+        StripeError error = declined.getStripeError();
+        String intentId = Optional.ofNullable(error).map(StripeError::getPaymentIntent).map(PaymentIntent::getId)
+                .orElse(null);
+        log.info("Card declined: code {}, decline code {}, hold {}, request {}", declined.getCode(),
+                declined.getDeclineCode(), intentId, declined.getRequestId());
+        String reason = Optional.ofNullable(error).map(StripeError::getMessage).orElse("Your card was declined");
+        return HoldResult.failed(Objects.isNull(intentId) ? null : new GatewayReference(intentId), reason);
     }
 
     @Override
