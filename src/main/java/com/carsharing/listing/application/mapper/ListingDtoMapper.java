@@ -14,7 +14,6 @@ import com.carsharing.listing.application.dto.LocationDto;
 import com.carsharing.listing.application.dto.MoneyDto;
 import com.carsharing.listing.application.dto.PublicListingResponse;
 import com.carsharing.listing.application.dto.RentalTermsDto;
-import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.service.ListingBrowse;
 import com.carsharing.listing.application.service.ListingDetails;
@@ -77,9 +76,6 @@ public interface ListingDtoMapper {
 
     @Mapping(target = "specs", source = "car")
     ListingDetails toDetails(CreateListingRequest request);
-
-    @Mapping(target = "specs", source = "car")
-    ListingDetails toDetails(ReviseListingRequest request);
 
     @Mapping(target = "radiusKm", expression = "java(request.radiusKmOrDefault())")
     @Mapping(target = "period", expression = "java(toPeriod(request))")

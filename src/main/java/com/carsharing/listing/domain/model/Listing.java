@@ -7,6 +7,7 @@ import com.carsharing.listing.domain.enums.ListingStep;
 import com.carsharing.listing.domain.enums.MonthlySharingTarget;
 import com.carsharing.listing.domain.enums.OdometerRange;
 import com.carsharing.listing.domain.enums.SharingGoal;
+import com.carsharing.listing.domain.exception.ListingNotFoundException;
 import com.carsharing.listing.domain.exception.NotAHostException;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.ListingDelisted;
@@ -184,8 +185,10 @@ public class Listing extends BaseAggregateRoot {
     }
 
     /**
-     * Creates a listing in one go, without the step-by-step flow (API clients and demo data). Only an active host
-     * may; the optional steps and the safety standards are left open.
+     * Creates a listing in one go, without the step-by-step flow (API clients and demo data, {@code POST /listings}).
+     * Only an active host may; the optional steps and the safety standards are left open. This is the only path that
+     * sets plain {@code photoUrls} (demo photos hosted elsewhere); afterwards the listing changes through the same step
+     * methods as one started in the wizard.
      */
     public static Listing draft(Host host, Car car, CarSpecs specs, Set<Feature> features, RentalTerms rentalTerms,
                                 Location location, Money dailyPrice, List<String> photoUrls, int currentYear) {
@@ -393,36 +396,17 @@ public class Listing extends BaseAggregateRoot {
         return status == ListingStatus.ACTIVE;
     }
 
-    // --- Changes to a listing created in one go -------------------------------------------------------------------
-
-    public void updateCarDetails(Car newCar, CarSpecs newSpecs, int currentYear) {
-        Guard.notNull(newCar, "car");
-        ensureEligible(newCar, condition, currentYear);
-        this.car = newCar;
-        this.specs = Guard.notNull(newSpecs, "specs");
-    }
-
-    public void updateFeatures(Set<Feature> newFeatures) {
-        this.features = copyOf(newFeatures);
-    }
-
-    public void updateRentalTerms(RentalTerms newTerms) {
-        this.rentalTerms = Guard.notNull(newTerms, "rentalTerms");
-    }
-
-    public void relocate(Location newLocation) {
-        this.location = Guard.notNull(newLocation, "location");
-    }
-
-    public void replacePhotos(List<String> newPhotoUrls) {
-        List<String> urls = validPhotoUrls(newPhotoUrls);
-        if (isLive()) {
-            Guard.isTrue(urls.size() + photos.size() >= MIN_PHOTOS,
-                    "a published listing needs at least " + MIN_PHOTOS + " photo");
+    /**
+     * Only an active listing is public. Any other status is "not found" for everyone but the owner, so a paused,
+     * submitted or delisted car does not leak through its id.
+     */
+    public void ensurePubliclyVisible() {
+        if (!isActive()) {
+            throw new ListingNotFoundException(id);
         }
-        this.photoUrls = urls;
-        markPhotosStep();
     }
+
+    // --- Price ----------------------------------------------------------------------------------------------------
 
     public void changeDailyPrice(Money newPrice) {
         Money price = validPrice(newPrice);
