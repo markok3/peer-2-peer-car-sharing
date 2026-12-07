@@ -114,6 +114,11 @@ public class TripPayment extends BaseAggregateRoot {
     @AttributeOverride(name = "value", column = @Column(name = "hold_ref"))
     private GatewayReference hold;
 
+    /** The charged money at the provider, once charged (the source of the host's payout); opaque. */
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "charge_ref"))
+    private GatewayReference charge;
+
     @Enumerated(EnumType.STRING)
     private TripPaymentStatus status;
 
@@ -282,7 +287,7 @@ public class TripPayment extends BaseAggregateRoot {
     }
 
     /** The held amount was charged. Repeated news changes nothing. */
-    public void captured(Instant now) {
+    public void captured(GatewayReference chargeAtProvider, Instant now) {
         if (status.wasCharged()) {
             return;
         }
@@ -291,9 +296,10 @@ public class TripPayment extends BaseAggregateRoot {
         }
         this.status = TripPaymentStatus.CAPTURED;
         this.capturedAt = Guard.notNull(now, "now");
+        this.charge = chargeAtProvider;
         registerEvent(TripPaymentCaptured.of(id.value(), bookingIdValue(), renterId.value(), hostId.value(),
                 listingId.value(), period.startDate(), period.endDate(), amount.minor(), amount.currency(),
-                capturedAt, carName));
+                capturedAt, carName, Objects.isNull(chargeAtProvider) ? null : chargeAtProvider.value()));
     }
 
     /** Whether there is (or may be) a hold to release. */

@@ -123,7 +123,8 @@ public class FakePaymentGateway implements IPaymentGateway {
     private HoldResult result(String hold) {
         HoldStatus status = holds.getOrDefault(hold, HoldStatus.AUTHORIZED);
         Instant expiresAt = status == HoldStatus.AUTHORIZED ? Instant.now().plus(Duration.ofDays(7)) : null;
-        return new HoldResult(new GatewayReference(hold), status, null, expiresAt, null);
+        GatewayReference charge = status == HoldStatus.CAPTURED ? new GatewayReference("fake_charge_" + hold) : null;
+        return new HoldResult(new GatewayReference(hold), status, null, expiresAt, null, charge);
     }
 
     @Override
