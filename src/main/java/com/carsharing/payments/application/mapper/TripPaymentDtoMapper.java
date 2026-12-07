@@ -8,6 +8,8 @@ import com.carsharing.payments.application.dto.TripPaymentResponse;
 import com.carsharing.payments.domain.enums.TripPaymentStatus;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.BookingId;
+import com.carsharing.payments.application.dto.DeliveryPlaceDto;
+import com.carsharing.payments.domain.model.DeliveryPlace;
 import com.carsharing.payments.domain.model.ListingId;
 import com.carsharing.payments.domain.model.TripPayment;
 import com.carsharing.payments.domain.model.TripPaymentId;
@@ -63,6 +65,17 @@ public interface TripPaymentDtoMapper {
 
     default BookingId toBookingId(UUID id) {
         return new BookingId(id);
+    }
+
+    /** An airport code wins over an address; blank means none. */
+    default DeliveryPlace toDeliveryPlace(DeliveryPlaceDto dto) {
+        if (java.util.Objects.isNull(dto)) {
+            return null;
+        }
+        if (java.util.Objects.nonNull(dto.airport()) && !dto.airport().isBlank()) {
+            return new DeliveryPlace(dto.airport().strip(), null, null, null);
+        }
+        return new DeliveryPlace(null, dto.address(), dto.latitude(), dto.longitude());
     }
 
     default ListingId toListingId(UUID id) {
