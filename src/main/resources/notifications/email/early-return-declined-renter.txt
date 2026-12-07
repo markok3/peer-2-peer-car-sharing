@@ -1,0 +1,9 @@
+Subject: Your trip with the {carName} still ends on {bookedReturnDate}
+
+Hi {firstName},
+
+the host can't take the {carName} back on {returnDate}, so your trip still ends on {bookedReturnDate}.{hostMessage}
+
+You're responsible for the car until then. Message the host if you need to agree on something else: {appUrl}/trips/{bookingId}
+
+The Car Sharing team

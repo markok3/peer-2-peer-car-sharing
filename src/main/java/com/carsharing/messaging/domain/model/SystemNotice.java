@@ -28,8 +28,9 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
      *
      * @param renter the renter's name as the host sees it
      * @param host   the host's name as the renter sees it
-     * @param detail the decline reason ({@code DATES_TAKEN} or {@code DECLINED_BY_HOST}) or the cancelling party
-     *               ({@code RENTER} or {@code HOST}); {@code null} for the other kinds
+     * @param detail the decline reason ({@code DATES_TAKEN} or {@code DECLINED_BY_HOST}), the cancelling party
+     *               ({@code RENTER} or {@code HOST}), or the asked early return day ({@code yyyy-MM-dd}, early return
+     *               requested, declined or withdrawn); {@code null} for the other kinds
      */
     public static SystemNotice about(NoticeKind kind, String renter, String host, TripReference trip, String detail) {
         String car = Objects.isNull(trip.carName()) ? "car" : trip.carName();
@@ -77,6 +78,25 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
                     "Your trip is over. Thanks for driving with %s!".formatted(host),
                     "%s returned the %s. The trip is complete.".formatted(renter, car),
                     "Trip completed · %s".formatted(car));
+            case EARLY_RETURN_REQUESTED -> new SystemNotice(kind,
+                    "You asked %s to return the %s on %s. You'll hear back here.".formatted(host, car, day(detail)),
+                    "%s asks to return the %s early, on %s. Accept or decline it on the trip page."
+                            .formatted(renter, car, day(detail)),
+                    "Early return asked · %s".formatted(day(detail)));
+            case EARLY_RETURN_ACCEPTED -> new SystemNotice(kind,
+                    "%s agreed: your trip now ends on %s. Check out the car and end the trip that day."
+                            .formatted(host, day(trip.endDate())),
+                    "You agreed that %s returns the %s on %s.".formatted(renter, car, day(trip.endDate())),
+                    "Early return agreed · %s".formatted(day(trip.endDate())));
+            case EARLY_RETURN_DECLINED -> new SystemNotice(kind,
+                    "%s can't take the car back on %s. Your trip still ends on %s."
+                            .formatted(host, day(detail), day(trip.endDate())),
+                    "You declined %s's early return. The trip still ends on %s.".formatted(renter, day(trip.endDate())),
+                    "Early return declined · %s".formatted(day(detail)));
+            case EARLY_RETURN_WITHDRAWN -> new SystemNotice(kind,
+                    "You withdrew your request to return on %s.".formatted(day(detail)),
+                    "%s withdrew their request to return on %s.".formatted(renter, day(detail)),
+                    "Early return withdrawn · %s".formatted(day(detail)));
         };
     }
 
@@ -86,6 +106,11 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
         }
         return "%s – %s".formatted(DAY.format(LocalDate.parse(trip.startDate())),
                 DAY.format(LocalDate.parse(trip.endDate())));
+    }
+
+    /** "12 Dec" from an ISO day, or "the booked day" when it is not known. */
+    private static String day(String isoDay) {
+        return Objects.isNull(isoDay) ? "the booked day" : DAY.format(LocalDate.parse(isoDay));
     }
 
     private static String shorten(String text) {

@@ -3,7 +3,10 @@ package com.carsharing.booking.application.service.impl;
 import com.carsharing.booking.PaymentAuthorizations;
 import com.carsharing.booking.TripInspections;
 import com.carsharing.booking.application.config.BookingProperties;
+import com.carsharing.booking.application.dto.AcceptEarlyReturnRequest;
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.DeclineEarlyReturnRequest;
+import com.carsharing.booking.application.dto.RequestEarlyReturnRequest;
 import com.carsharing.booking.application.dto.CancelBookingRequest;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.application.dto.DeclineBookingRequest;
@@ -30,6 +33,7 @@ import com.carsharing.booking.domain.repository.TripHostRepository;
 import com.carsharing.booking.domain.repository.RenterRepository;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
+import com.carsharing.shared.domain.Money;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -132,7 +136,41 @@ public class BookingServiceImpl implements IBookingService {
     @Override
     public BookingResponse complete(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
-        booking.complete(actor, today(), tripInspections.isCheckOutCompleted(id));
+        booking.complete(actor, today(), tripInspections.isCheckOutCompleted(id), clock.instant());
+        return withHost(mapper.toResponse(bookings.save(booking)));
+    }
+
+    @Override
+    public BookingResponse requestEarlyReturn(UUID actor, UUID id, RequestEarlyReturnRequest request) {
+        Booking booking = load(mapper.toBookingId(id));
+        booking.requestEarlyReturn(actor, request.returnDate(), request.message(), today(), clock.instant());
+        return withHost(mapper.toResponse(bookings.save(booking)));
+    }
+
+    @Override
+    public BookingResponse withdrawEarlyReturn(UUID actor, UUID id) {
+        Booking booking = load(mapper.toBookingId(id));
+        booking.withdrawEarlyReturn(actor, clock.instant());
+        return withHost(mapper.toResponse(bookings.save(booking)));
+    }
+
+    /**
+     * Changes only the booking. Its {@code EarlyReturnAccepted} event shortens the reservation on the car's calendar
+     * ({@code BookingEventsListener}) and refunds the renter (Payments) afterwards.
+     */
+    @Override
+    public BookingResponse acceptEarlyReturn(UUID actor, UUID id, AcceptEarlyReturnRequest request) {
+        Booking booking = load(mapper.toBookingId(id));
+        Money refund = Objects.isNull(request.refundAmount()) ? null
+                : Money.of(request.refundAmount(), booking.getTotalPrice().currency());
+        booking.acceptEarlyReturn(actor, refund, request.message(), clock.instant());
+        return withHost(mapper.toResponse(bookings.save(booking)));
+    }
+
+    @Override
+    public BookingResponse declineEarlyReturn(UUID actor, UUID id, DeclineEarlyReturnRequest request) {
+        Booking booking = load(mapper.toBookingId(id));
+        booking.declineEarlyReturn(actor, request.message(), clock.instant());
         return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
