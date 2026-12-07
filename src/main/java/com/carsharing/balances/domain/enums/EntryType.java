@@ -1,0 +1,15 @@
+package com.carsharing.balances.domain.enums;
+
+/** What fact a ledger entry records (payments plan v3, section 4.1). */
+public enum EntryType {
+    /** The renter was charged: the money is ours at the provider, split into our fee and the host's pending share. */
+    TRIP_CHARGED,
+    /** The host's share became available (3 days after the trip). */
+    EARNING_RELEASED,
+    /** Money went back to the renter: taken back from the fee and the host's share. */
+    TRIP_REFUNDED,
+    /** The host's share was sent to their payout account (slice 5). */
+    PAYOUT_SENT,
+    /** A correction by staff (slice 6). */
+    ADJUSTMENT
+}

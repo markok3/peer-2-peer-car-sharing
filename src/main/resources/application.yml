@@ -176,6 +176,11 @@ app:
       secret-key: ${STRIPE_SECRET_KEY:}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
 
+  balances:
+    release-after: ${BALANCES_RELEASE_AFTER:P3D}  # dispute window: a host's earning is released this long after the trip
+    release-check: PT15M                          # how often earnings due for release are released
+    currency: ${PAYMENTS_SETTLEMENT_CURRENCY:EUR}
+
   media:
     bucket: ${MEDIA_BUCKET:carsharing-media}
     region: ${MEDIA_S3_REGION:eu-central-1}
