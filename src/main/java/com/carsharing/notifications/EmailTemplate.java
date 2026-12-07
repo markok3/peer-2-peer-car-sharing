@@ -44,7 +44,15 @@ public enum EmailTemplate {
     /** The day before the pick-up ({@code cityLine} is " in <city>" or empty). */
     PICK_UP_REMINDER_RENTER("pick-up-reminder-renter", "bookingId", "carName", "startDate", "cityLine"),
     /** The day before the return. */
-    RETURN_REMINDER_RENTER("return-reminder-renter", "bookingId", "carName", "endDate");
+    RETURN_REMINDER_RENTER("return-reminder-renter", "bookingId", "carName", "endDate"),
+    /** The renter reviewed the trip; the host hasn't yet: write yours to read theirs (Reviews). */
+    REVIEW_WAITING_HOST("review-waiting-host", "bookingId", "renterName", "carName", "closesAt"),
+    /** The host reviewed the renter; the renter hasn't yet: write yours to read theirs (Reviews). */
+    REVIEW_WAITING_RENTER("review-waiting-renter", "bookingId", "hostName", "carName", "closesAt"),
+    /** The trip's reviews are published and the renter reviewed the host's car. */
+    REVIEWS_PUBLISHED_HOST("reviews-published-host", "bookingId", "carName"),
+    /** The trip's reviews are published and the host reviewed the renter. */
+    REVIEWS_PUBLISHED_RENTER("reviews-published-renter", "bookingId", "carName");
 
     private final String file;
     private final Set<String> placeholders;
