@@ -14,7 +14,7 @@ import java.util.UUID;
  *   <li>{@code HOST_DISPUTED:<host>}: money a renter's bank holds back from one of the host's trips until it decides
  *       (debit balance); the host's payouts stop while it is not zero.</li>
  *   <li>{@code PROVIDER_FEES}: what the payment provider charged the platform (debit balance = cost).</li>
- *   <li>{@code PLATFORM_LOSSES}: lost disputes the fee and the host's share could not cover (debit balance = cost).</li>
+ *   <li>{@code PLATFORM_LOSSES}: lost disputes, which the platform bears (debit balance = cost).</li>
  * </ul>
  *
  * @param code as stored, for example {@code HOST_PENDING:9f49e8ca-...}
