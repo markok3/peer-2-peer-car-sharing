@@ -75,7 +75,9 @@ public enum EmailTemplate {
     /** The case was solved by support (or after no answer); invites a rating, the case reopens on a reply. */
     SUPPORT_CASE_SOLVED("support-case-solved", "subject", "casePath"),
     /** To the support team's inbox ({@code app.notifications.support-alerts-to}): an urgent case was opened. */
-    SUPPORT_URGENT_ALERT("support-urgent-alert", "subject", "topic", "requesterKind", "staffCaseUrl");
+    SUPPORT_URGENT_ALERT("support-urgent-alert", "subject", "topic", "requesterKind", "staffCaseUrl"),
+    /** To the assignee, or the team's inbox while nobody has the case: an urgent or high case's reply is late. */
+    SUPPORT_REPLY_OVERDUE("support-reply-overdue", "subject", "priority", "dueAt", "staffCaseUrl");
 
     private final String file;
     private final Set<String> placeholders;
@@ -96,7 +98,7 @@ public enum EmailTemplate {
             case WELCOME_RENTER, WELCOME_HOST, HOST_ACTIVATED, DRIVER_LICENSE_VERIFIED, LICENSE_CHECK_RETRY,
                  ACCOUNT_SUSPENDED, EMAIL_CHANGE_VERIFY, EMAIL_CHANGE_REQUESTED_NOTICE, EMAIL_CHANGED_NOTICE,
                  PASSWORD_CHANGED, SUPPORT_CASE_RECEIVED, SUPPORT_REPLY, SUPPORT_CASE_SOLVED,
-                 SUPPORT_URGENT_ALERT -> EmailCategory.ACCOUNT;
+                 SUPPORT_URGENT_ALERT, SUPPORT_REPLY_OVERDUE -> EmailCategory.ACCOUNT;
             default -> EmailCategory.TRIP_UPDATES;
         };
     }
