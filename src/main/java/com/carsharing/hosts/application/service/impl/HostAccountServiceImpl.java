@@ -2,7 +2,6 @@ package com.carsharing.hosts.application.service.impl;
 
 import com.carsharing.hosts.application.dto.AcceptAgreementRequest;
 import com.carsharing.hosts.HostPhoneVerifier;
-import com.carsharing.hosts.application.config.HostsProperties;
 import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
@@ -25,8 +24,8 @@ import com.carsharing.hosts.domain.repository.HostAccountRepository;
 import com.carsharing.shared.security.AuthenticatedUser;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.Objects;
 import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.hosts.application.dto.ChangeSmsPreferencesRequest;
 import com.carsharing.hosts.application.dto.ChangeNameRequest;
 import com.carsharing.hosts.application.dto.ChangePasswordRequest;
 import com.carsharing.hosts.application.dto.ConfirmEmailChangeRequest;
@@ -61,7 +60,6 @@ public class HostAccountServiceImpl implements IHostAccountService {
     private final HostAccountRepository hosts;
     private final UploadedImageRepository images;
     private final HostPhoneVerifier phoneVerifier;
-    private final HostsProperties properties;
     private final HostAccountDtoMapper mapper;
     private final Clock clock;
     private final ILoginAccounts loginAccounts;
@@ -106,10 +104,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
     @Override
     public HostAccountResponse verifyPhoneNumber(UUID me, VerifyPhoneNumberRequest request) {
         PhoneNumber number = mapper.toPhoneNumber(request.phoneNumber());
-        if (!properties.phoneVerificationRequired()) {
-            return change(me, host -> host.changePhoneNumber(number));
-        }
-        boolean codeAccepted = Objects.nonNull(request.code()) && phoneVerifier.checkCode(number, request.code());
+        boolean codeAccepted = phoneVerifier.checkCode(number, request.code());
         return change(me, host -> host.confirmPhoneNumber(number, codeAccepted));
     }
 
@@ -146,6 +141,11 @@ public class HostAccountServiceImpl implements IHostAccountService {
     @Override
     public HostAccountResponse changeEmailPreferences(UUID me, ChangeEmailPreferencesRequest request) {
         return change(me, account -> account.changeEmailPreferences(mapper.toEmailPreferences(request)));
+    }
+
+    @Override
+    public HostAccountResponse changeSmsPreferences(UUID me, ChangeSmsPreferencesRequest request) {
+        return change(me, account -> account.changeSmsPreferences(mapper.toSmsPreferences(request)));
     }
 
     /** Keycloak is changed after the aggregate accepted the change, so a refused change never reaches Keycloak. */

@@ -11,6 +11,7 @@ import com.carsharing.hosts.domain.model.ImageId;
 import com.carsharing.hosts.domain.model.ImageUrls;
 import com.carsharing.shared.security.AuthenticatedUser;
 import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.hosts.application.dto.ChangeSmsPreferencesRequest;
 import com.carsharing.hosts.application.dto.ChangeNameRequest;
 import com.carsharing.hosts.application.dto.ChangePasswordRequest;
 import com.carsharing.hosts.application.dto.ConfirmEmailChangeRequest;
@@ -37,7 +38,7 @@ public interface IHostAccountService {
     /** Step "Mobile number": sends a one-time code by SMS. */
     void requestPhoneCode(UUID me, RequestPhoneCodeRequest request);
 
-    /** Step "Mobile number": keeps the number when the code is right. */
+    /** Step "Mobile number": keeps the number when the code sent to it is right. */
     HostAccountResponse verifyPhoneNumber(UUID me, VerifyPhoneNumberRequest request);
 
     /** Step "Payout" (placeholder: the account is only saved, no payment provider yet). */
@@ -49,6 +50,9 @@ public interface IHostAccountService {
 
     /** The host chooses which optional emails they get. */
     HostAccountResponse changeEmailPreferences(UUID me, ChangeEmailPreferencesRequest request);
+
+    /** The host chooses which optional text messages they get on their verified mobile number. */
+    HostAccountResponse changeSmsPreferences(UUID me, ChangeSmsPreferencesRequest request);
 
     /** The host changes their name, in Keycloak (the login) and in the account. */
     HostAccountResponse changeName(UUID me, ChangeNameRequest request);
