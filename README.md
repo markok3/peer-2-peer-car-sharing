@@ -202,6 +202,34 @@ notice is ignored, so a trip can start today (a same-day request must be answere
 | `fake` (default) | Local development: a page of this API with "Approve" and "Ask to retry" stands in for the provider |
 | `veriff` | Veriff (set `VERIFF_API_KEY`, `VERIFF_SHARED_SECRET`, and in the Veriff portal the decision webhook URL `<API_URL>/api/v1/webhooks/license-checks`) |
 
+## Payments (Stripe test mode)
+
+Renters save cards in Settings → Payments (plan: `docs/payments/payments-v3-plan-stripe-checked.md`). Without any
+setup the **fake gateway** is used: no provider, no money, every card is a test Visa ending in 4242.
+
+To use **Stripe in test mode**:
+
+1. In the Stripe Dashboard (test mode) create a **restricted key** (`rk_test_...`) with write access to Customers,
+   Setup Intents, Payment Intents, Payment Methods and Refunds (later also Transfers, Accounts and Account Sessions),
+   or use the test secret key (`sk_test_...`).
+2. Forward Stripe's events to the API (prints the webhook signing secret `whsec_...`):
+
+   ```bash
+   stripe listen --forward-to localhost:8080/api/v1/webhooks/payments
+   ```
+3. Create `.env.local` next to `pom.xml` (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
+
+   ```properties
+   PAYMENTS_GATEWAY=stripe
+   STRIPE_SECRET_KEY=rk_test_...
+   STRIPE_WEBHOOK_SECRET=whsec_...
+   ```
+4. In the frontend's `.env.local` set `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` and restart both apps.
+
+Test cards: `4242 4242 4242 4242` (works), `4000 0025 0000 3155` (asks for 3-D Secure), `4000 0000 0000 9995`
+(declined). Any future expiry, any CVC. The API refuses to start with a live key (`sk_live_`/`rk_live_`) unless
+`PAYMENTS_LIVE_MODE=true`, and never logs keys, client secrets or card data.
+
 ## Who is calling?
 
 Every request carries a Keycloak access token (`Authorization: Bearer ...`). The API trusts exactly three issuers,
