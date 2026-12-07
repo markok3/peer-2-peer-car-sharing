@@ -34,6 +34,7 @@ import com.carsharing.payments.domain.repository.PaymentProfileRepository;
 import com.carsharing.payments.domain.repository.TripPaymentRepository;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
+import com.carsharing.shared.domain.Money;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -219,6 +220,28 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
             return;
         }
         sendRefund(asked, refund.get());
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Override
+    public void earlyReturnRefund(UUID authorizationId, Money refund, Instant acceptedAt) {
+        if (Objects.isNull(refund) || !refund.isPositive()) {
+            return;
+        }
+        TripPaymentId id = mapper.toTripPaymentId(authorizationId);
+        Amount given = Amount.of(refund.amount(), refund.currency());
+        TripPayment asked = withRetry(() -> {
+            TripPayment payment = load(id);
+            payment.refundEarlyReturn(RefundId.newId(), given, acceptedAt);
+            return payments.save(payment);
+        });
+        Optional<Refund> asking = asked.getRefunds().stream()
+                .filter(candidate -> Refund.EARLY_RETURN.equals(candidate.getReason())).findFirst();
+        if (asking.isEmpty()) {
+            log.info("Trip payment {}: nothing left to give back for the early return ({})", id, asked.getStatus());
+            return;
+        }
+        sendRefund(asked, asking.get());
     }
 
     @Transactional(readOnly = true)
