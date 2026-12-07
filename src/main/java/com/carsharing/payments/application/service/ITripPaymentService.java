@@ -4,6 +4,7 @@ import com.carsharing.payments.application.dto.CancellationRefundResponse;
 import com.carsharing.payments.application.dto.TripAuthorizationRequest;
 import com.carsharing.payments.application.dto.TripAuthorizationResponse;
 import com.carsharing.payments.application.dto.TripPaymentResponse;
+import com.carsharing.shared.domain.Money;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +40,12 @@ public interface ITripPaymentService {
      * @param party {@code RENTER} or {@code HOST}
      */
     void bookingCancelled(UUID authorizationId, String party, Instant cancelledAt);
+
+    /**
+     * The host accepted the renter's early return and gives back {@code refund} of the unused days: paid back to the
+     * renter's card once (idempotent), never more than is left. Nothing happens for zero or a payment never charged.
+     */
+    void earlyReturnRefund(UUID authorizationId, Money refund, Instant acceptedAt);
 
     /** What the renter would get back if they cancelled their booking now. */
     CancellationRefundResponse cancellationRefund(UUID actor, UUID bookingId);

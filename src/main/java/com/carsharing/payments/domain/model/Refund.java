@@ -40,6 +40,9 @@ public class Refund extends BaseEntity {
     /** Why money is paid back: a cancelled booking. */
     public static final String BOOKING_CANCELLED = "BOOKING_CANCELLED";
 
+    /** Why money is paid back: the host gave back part of the unused days when the renter returned the car early. */
+    public static final String EARLY_RETURN = "EARLY_RETURN";
+
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
     private RefundId id;

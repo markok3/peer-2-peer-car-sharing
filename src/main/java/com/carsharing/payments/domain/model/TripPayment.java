@@ -59,7 +59,7 @@ import org.hibernate.envers.NotAudited;
  *       {@code BOOKING_WINDOW} of the hold.</li>
  *   <li>Only an authorized, unexpired hold can be charged; a charged payment is never voided, it is refunded.</li>
  *   <li>Never more is paid back than was charged. A cancelled booking is refunded once, by the {@link RefundPolicy}
- *       the payment was made under.</li>
+ *       the payment was made under. An early return is refunded once, by what the host chose to give back.</li>
  *   <li>Only a charged payment can be disputed, for at most what was charged and in its currency. A dispute only moves
  *       from open to won or lost, as the provider says, and never reopens.</li>
  * </ul>
@@ -373,6 +373,37 @@ public class TripPayment extends BaseAggregateRoot {
             return Optional.empty();
         }
         Refund refund = Refund.request(refundId, id, due, Refund.BOOKING_CANCELLED, cancelledAt);
+        refunds.add(refund);
+        return Optional.of(refund);
+    }
+
+    /**
+     * The renter returned the car early and the host chose to give back {@code given} of the unused days' price
+     * (Booking decided the most the host may give). Once per payment: a repeated request returns the refund already
+     * asked for. Never more than is still refundable: what is left is given back, so a late or repeated event never
+     * fails.
+     *
+     * @return the refund, or empty when nothing is paid back (nothing given, nothing left, or never charged)
+     */
+    public Optional<Refund> refundEarlyReturn(RefundId refundId, Amount given, Instant now) {
+        Guard.notNull(given, "given");
+        Optional<Refund> earlier = refunds.stream()
+                .filter(refund -> Refund.EARLY_RETURN.equals(refund.getReason())).findFirst();
+        if (earlier.isPresent()) {
+            return earlier;
+        }
+        if (!given.currency().equals(amount.currency())) {
+            throw new BusinessRuleViolationException("Refunds are in %s, the trip's currency"
+                    .formatted(amount.currency()));
+        }
+        if (!status.isCharged()) {
+            return Optional.empty();
+        }
+        long due = Math.min(given.minor(), refundableMinor());
+        if (due <= 0) {
+            return Optional.empty();
+        }
+        Refund refund = Refund.request(refundId, id, due, Refund.EARLY_RETURN, Guard.notNull(now, "now"));
         refunds.add(refund);
         return Optional.of(refund);
     }
