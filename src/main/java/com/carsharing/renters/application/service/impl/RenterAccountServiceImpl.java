@@ -6,6 +6,7 @@ import com.carsharing.renters.application.service.IRenterAccountService;
 import com.carsharing.renters.domain.exception.RenterAccountNotFoundException;
 import com.carsharing.shared.domain.Email;
 import com.carsharing.shared.domain.PersonName;
+import com.carsharing.renters.domain.enums.RenterStatus;
 import com.carsharing.renters.domain.model.RenterAccount;
 import com.carsharing.renters.domain.model.RenterId;
 import com.carsharing.renters.domain.repository.RenterAccountRepository;
@@ -27,6 +28,7 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
 
     private final RenterAccountRepository renters;
     private final RenterAccountDtoMapper mapper;
+    private final LicenseAutoVerification autoVerification;
 
     @Override
     public RenterAccountResponse linkLogin(AuthenticatedUser user) {
@@ -39,6 +41,9 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
                     return existing;
                 })
                 .orElseGet(() -> RenterAccount.open(id, name, email));
+        if (renter.getStatus() == RenterStatus.ACTIVE) {
+            autoVerification.approveIfEnabled(renter);
+        }
         return mapper.toResponse(renters.save(renter));
     }
 
