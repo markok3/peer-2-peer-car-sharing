@@ -99,8 +99,27 @@ app:
     period-check: ${REVIEWS_PERIOD_CHECK:PT15M}
     zone: ${BOOKING_ZONE:Europe/Skopje}
 
+  # Support (docs/support/support-system-v2-plan-in-app-messaging.md): reply targets per priority (calendar time),
+  # when waiting and solved cases are tidied up, and the zone "today" is counted in for a case's priority.
+  support:
+    sla:
+      urgent-first-reply: ${SUPPORT_SLA_URGENT_FIRST:PT15M}
+      urgent-next-reply: ${SUPPORT_SLA_URGENT_NEXT:PT30M}
+      high-first-reply: ${SUPPORT_SLA_HIGH_FIRST:PT2H}
+      high-next-reply: ${SUPPORT_SLA_HIGH_NEXT:PT4H}
+      normal-first-reply: ${SUPPORT_SLA_NORMAL_FIRST:PT8H}
+      normal-next-reply: ${SUPPORT_SLA_NORMAL_NEXT:PT8H}
+      low-first-reply: ${SUPPORT_SLA_LOW_FIRST:PT24H}
+      low-next-reply: ${SUPPORT_SLA_LOW_NEXT:PT24H}
+    solve-pending-after: ${SUPPORT_SOLVE_PENDING_AFTER:P10D}
+    close-solved-after: ${SUPPORT_CLOSE_SOLVED_AFTER:P7D}
+    housekeeping: ${SUPPORT_HOUSEKEEPING:PT15M}
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+
   notifications:
     app-url: ${APP_URL:http://localhost:3000}
+    support-alerts-to: ${SUPPORT_ALERTS_EMAIL:}     # support team inbox for urgent new cases; empty: none
+    staff-app-url: ${STAFF_APP_URL:http://localhost:3001}     # the staff console (separate frontend)
     zone: ${BOOKING_ZONE:Europe/Skopje}     # times in emails (a request's deadline) are written in this zone
     email:
       provider: ${NOTIFICATIONS_EMAIL_PROVIDER:smtp}    # smtp | sendgrid | log

@@ -117,6 +117,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/trip-reviews/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers(HttpMethod.GET, "/api/v1/trip-inspections/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers("/api/v1/trip-inspections/**").hasRole(RENTER)
+                        // Support: renters and hosts write to support here; staff work cases under /admin/support.
+                        .requestMatchers("/api/v1/support/**").hasAnyRole(RENTER, HOST)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.authenticationManagerResolver(issuerResolver()));
         return http.build();
