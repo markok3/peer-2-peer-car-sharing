@@ -116,6 +116,50 @@ earlier context maps.
 These files were generated from the code and rendered with the Excalidraw library,
 so they open and edit in Excalidraw like the others.
 
+## v5 twelve modules: the DDD overview after payments, messaging and inspections
+
+Question asked: "Create an update of the Excalidraw with the latest sketches."
+
+Redrawn from `main` after these were added: Trip inspections with a damage register,
+Favourites, Messaging (WebSocket), Payments (Stripe behind a gateway port), Balances
+(double-entry ledger for host earnings), SMS and phone verification (Twilio behind ports),
+and in-app account settings through the Keycloak Admin API. The v4 files stay as they were.
+
+- Twelve bounded contexts, one Spring Modulith module each.
+- Subdomains:
+  - Core: Listing, Booking, Trip inspections.
+  - Supporting: Renters, Hosts, Payments, Balances, Messaging, Favourites.
+  - Generic: Media, Notifications, Vehicle catalog, and Keycloak (external).
+- What changed since v4:
+  - Booking now has request-to-book, trips (`IN_PROGRESS`), blocked days and reminders.
+    It owns two more ports: `PaymentAuthorizations`, which Payments implements, and
+    `TripInspections`, which Trip inspections implements. It also offers the open host
+    services `Trips` and `TripQuotes`.
+  - Listing offers the open host service `ListedCars`, which Favourites asks through an ACL.
+  - Payments listens to Booking. Balances listens to Payments and Booking, and keeps an
+    append-only ledger.
+  - Messaging listens to Booking and reads `RenterContacts` / `HostContacts` for names.
+  - Renters' licenses are checked by Veriff behind `ILicenseVerificationProvider`. Renters
+    and Hosts change name, email and password through the shared kernel's `ILoginAccounts`
+    (Keycloak Admin API).
+  - The host's driver's license step was dropped.
+- Synchronous seams, all one hop through a port or an open host service: `ListingAvailability`,
+  `PaymentAuthorizations`, `TripQuotes`, `Trips`, `TripInspections`, `ListedCars`,
+  `RenterContacts` / `HostContacts`, `HostPhoneVerifier`. Everything else crosses module
+  borders through events.
+
+| File | What it shows |
+|------|---------------|
+| 11-context-map-v5-twelve-modules | All twelve contexts, their subdomain type, every relationship and domain event, the shared kernel and the schemas |
+| 12-core-domain-listing-booking-inspections-v5-twelve-modules | Listing, Booking and Trip inspections: aggregates, local copies, rules, events, ports |
+| 13-supporting-renters-hosts-v5-twelve-modules | Renters and Hosts with Veriff, account settings and SMS preferences |
+| 14-generic-media-notifications-catalog-v5-twelve-modules | Media, Notifications (email, SMS, phone verification) and Vehicle catalog |
+| 15-supporting-money-payments-balances-v5-twelve-modules | New: Payments (cards, holds, charges, refunds) and Balances (ledger, host earnings) |
+| 16-supporting-messaging-favourites-v5-twelve-modules | New: Messaging (conversations, messages, real-time) and Favourites |
+| diagrams-viewer-v2-all-iterations.html | Opens in a browser: every diagram above as a tab, newest first, with "Copy for Excalidraw" |
+
+The first viewer (`diagrams-viewer.html`, iteration 0 only) is still in the project folder, unchanged.
+
 ## Frontend counterpart
 
 In the frontend repository, `docs/screenshots/login-v1-double-slider/` holds the
