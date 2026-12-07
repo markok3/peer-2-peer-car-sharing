@@ -24,6 +24,7 @@ public class HostContactsImpl implements HostContacts {
     public Optional<HostContact> contactOf(UUID hostId) {
         return hosts.findById(new HostId(hostId))
                 .map(host -> new HostContact(hostId, host.getEmail().value(),
-                        host.getName().firstName(), host.getName().lastName()));
+                        host.getName().firstName(), host.getName().lastName(),
+                        host.getEmailPreferences().tripUpdates(), host.getEmailPreferences().tipsAndOffers()));
     }
 }

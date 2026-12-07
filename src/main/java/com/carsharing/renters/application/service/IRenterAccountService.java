@@ -2,6 +2,7 @@ package com.carsharing.renters.application.service;
 
 import com.carsharing.renters.application.dto.RenterAccountResponse;
 import com.carsharing.shared.security.AuthenticatedUser;
+import com.carsharing.renters.application.dto.ChangeEmailPreferencesRequest;
 import java.util.UUID;
 
 /**
@@ -17,6 +18,9 @@ public interface IRenterAccountService {
     RenterAccountResponse linkLogin(AuthenticatedUser user);
 
     RenterAccountResponse getMine(UUID me);
+
+    /** The renter chooses which optional emails they get. */
+    RenterAccountResponse changeEmailPreferences(UUID me, ChangeEmailPreferencesRequest request);
 
     RenterAccountResponse closeMine(UUID me);
 

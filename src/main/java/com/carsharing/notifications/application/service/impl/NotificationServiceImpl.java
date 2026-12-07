@@ -24,6 +24,10 @@ public class NotificationServiceImpl implements INotificationService {
     @Override
     public void notify(RecipientKind kind, UUID accountId, EmailTemplate template, Map<String, String> model) {
         directory.find(kind, accountId).ifPresentOrElse(recipient -> {
+            if (!recipient.wants(template.category())) {
+                log.debug("{} to {} {} not sent: turned off in their email preferences", template, kind, accountId);
+                return;
+            }
             Map<String, String> values = new HashMap<>(model);
             values.put("firstName", recipient.firstName());
             try {

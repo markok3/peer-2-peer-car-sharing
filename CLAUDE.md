@@ -246,6 +246,7 @@ public class Booking extends BaseAggregateRoot { ... }
 - **One email per listener method** (for example `notifyRenter(BookingConfirmed)` and `notifyHost(BookingConfirmed)`), so each email is its own event publication: a temporary failure is rethrown and only that email is retried by the event publication registry; a permanent failure is logged and dropped. Emails are not deduplicated (no state), so a publication that is redelivered after its email went out sends it again.
 - **Public API (root package):** `IEmailSender` + `EmailTemplate` (send a template to an address), `IPhoneVerification` (send / check a one-time code; only a log implementation so far, `app.notifications.phone-verification.provider=log`), `NotificationDeliveryException`. Keycloak is not involved in either.
 - Enums of the module live in `domain/enums` (`RecipientKind`). Only email is sent today; SMS was left out on purpose.
+- **Email preferences** (Settings → Notifications) are account data, kept by their owners: `RenterAccount.emailPreferences` and `HostAccount.emailPreferences` (`EmailPreferences`: `tripUpdates` on by default, `tipsAndOffers` off by default; `PUT /renters/me/email-preferences`, `PUT /hosts/me/email-preferences`). `RenterContact`/`HostContact` carry them, so Notifications stays stateless: each `EmailTemplate` has an `EmailCategory` (`ACCOUNT` always sent, `TRIP_UPDATES`, `TIPS_AND_OFFERS`) and `Recipient.wants(category)` decides before sending.
 
 ## 14. Media (images)
 

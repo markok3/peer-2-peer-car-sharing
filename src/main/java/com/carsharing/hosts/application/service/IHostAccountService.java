@@ -10,6 +10,7 @@ import com.carsharing.hosts.domain.model.HostId;
 import com.carsharing.hosts.domain.model.ImageId;
 import com.carsharing.hosts.domain.model.ImageUrls;
 import com.carsharing.shared.security.AuthenticatedUser;
+import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
 import java.util.UUID;
 
 /**
@@ -41,6 +42,9 @@ public interface IHostAccountService {
     HostAccountResponse acceptAgreement(UUID me, AcceptAgreementRequest request);
 
     HostAccountResponse activate(UUID me);
+
+    /** The host chooses which optional emails they get. */
+    HostAccountResponse changeEmailPreferences(UUID me, ChangeEmailPreferencesRequest request);
 
     HostAccountResponse closeMine(UUID me);
 

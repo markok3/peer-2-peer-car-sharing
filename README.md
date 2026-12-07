@@ -272,6 +272,7 @@ listing and booking it.
 | `POST /renters/me/license-checks` | RENTER | Start an automatic driver's license check; returns the provider's `url` to send the renter to |
 | `POST /webhooks/license-checks` | public, signed | The ID verification provider's decision (Veriff: `X-HMAC-SIGNATURE`) |
 | `GET /dev/fake-license-checks/{checkId}` | public, `provider=fake` only | Local stand-in for the provider's page (Approve / Ask to retry) |
+| `PUT /renters/me/email-preferences` | RENTER | Which optional emails the renter gets (`tripUpdates`, `tipsAndOffers`) |
 | `POST /renters/me/closure` | RENTER | Close the account; the renter can no longer book |
 | `PUT /hosts/me` | HOST | Open or update the caller's host account (starts ONBOARDING) |
 | `GET /hosts/me` | HOST | The caller's host account, with the agreement version to accept |
@@ -281,6 +282,7 @@ listing and booking it.
 | `POST /hosts/me/phone-verification` | HOST | Send a code to a mobile number (202) |
 | `PUT /hosts/me/phone-number` | HOST | Confirm the mobile number with the code |
 | `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, payout account and current agreement); the host can then list |
+| `PUT /hosts/me/email-preferences` | HOST | Which optional emails the host gets (`tripUpdates`, `tipsAndOffers`) |
 | `POST /hosts/me/closure` | HOST | Close the account; the host's cars are delisted |
 | `GET /admin/renters/{id}` | STAFF | Get a renter account |
 | `POST /admin/renters/{id}/suspension` | STAFF | Suspend a renter |
