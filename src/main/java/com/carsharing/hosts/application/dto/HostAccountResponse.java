@@ -1,6 +1,7 @@
 package com.carsharing.hosts.application.dto;
 
 import java.util.Set;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -10,6 +11,8 @@ import java.util.UUID;
  *                                 PAYOUT_ACCOUNT, CONTRACTOR_AGREEMENT
  * @param requiredAgreementVersion the contractor agreement version the host must accept before activation
  * @param emailPreferences         the optional emails the host wants
+ * @param pendingEmail             a new email waiting for confirmation, {@code null} when none is
+ * @param pendingEmailExpiresAt    when its confirmation link stops working
  */
 public record HostAccountResponse(
         UUID id,
@@ -23,6 +26,8 @@ public record HostAccountResponse(
         ContractorAgreementResponse agreement,
         Set<String> missingForActivation,
         String requiredAgreementVersion,
-        EmailPreferencesResponse emailPreferences
+        EmailPreferencesResponse emailPreferences,
+        String pendingEmail,
+        Instant pendingEmailExpiresAt
 ) {
 }

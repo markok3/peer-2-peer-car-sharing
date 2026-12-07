@@ -27,9 +27,21 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Objects;
 import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.hosts.application.dto.ChangeNameRequest;
+import com.carsharing.hosts.application.dto.ChangePasswordRequest;
+import com.carsharing.hosts.application.dto.ConfirmEmailChangeRequest;
+import com.carsharing.hosts.application.dto.RequestEmailChangeRequest;
+import com.carsharing.shared.domain.FieldRuleViolationException;
+import com.carsharing.shared.security.ICurrentPasswordCheck;
+import com.carsharing.shared.security.ILoginAccounts;
+import com.carsharing.shared.security.LoginAccountsUnavailableException;
+import com.carsharing.shared.security.enums.AccountKind;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,10 +49,14 @@ import org.springframework.transaction.annotation.Transactional;
  * Host account use cases. Maps requests to domain values and aggregates to responses (MapStruct);
  * the rules live in {@link HostAccount}.
  */
+@Slf4j
 @Service
 @Transactional
 @RequiredArgsConstructor
 public class HostAccountServiceImpl implements IHostAccountService {
+
+    private static final AccountKind KIND = AccountKind.HOST;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final HostAccountRepository hosts;
     private final UploadedImageRepository images;
@@ -48,6 +64,8 @@ public class HostAccountServiceImpl implements IHostAccountService {
     private final HostsProperties properties;
     private final HostAccountDtoMapper mapper;
     private final Clock clock;
+    private final ILoginAccounts loginAccounts;
+    private final ICurrentPasswordCheck currentPassword;
 
     @Override
     public HostAccountResponse linkLogin(AuthenticatedUser user) {
@@ -130,6 +148,59 @@ public class HostAccountServiceImpl implements IHostAccountService {
         return change(me, account -> account.changeEmailPreferences(mapper.toEmailPreferences(request)));
     }
 
+    /** Keycloak is changed after the aggregate accepted the change, so a refused change never reaches Keycloak. */
+    @Override
+    public HostAccountResponse changeName(UUID me, ChangeNameRequest request) {
+        HostAccount host = load(me);
+        host.changeName(mapper.toPersonName(request));
+        loginAccounts.changeName(KIND, me, host.getName());
+        return mapper.toResponse(hosts.save(host));
+    }
+
+    @Override
+    public HostAccountResponse requestEmailChange(UUID me, RequestEmailChangeRequest request) {
+        HostAccount host = load(me);
+        currentPassword.confirm(KIND, me, host.getEmail(), request.currentPassword());
+        Email newEmail = mapper.toEmail(request.newEmail());
+        host.requestEmailChange(newEmail, newConfirmationToken(), clock.instant());
+        if (loginAccounts.isEmailTaken(KIND, newEmail)) {
+            throw new FieldRuleViolationException("newEmail", "Another account already uses this email");
+        }
+        return mapper.toResponse(hosts.save(host));
+    }
+
+    @Override
+    public HostAccountResponse confirmEmailChange(UUID me, ConfirmEmailChangeRequest request) {
+        HostAccount host = load(me);
+        host.confirmEmailChange(request.token(), clock.instant());
+        loginAccounts.changeEmail(KIND, me, host.getEmail());
+        return mapper.toResponse(hosts.save(host));
+    }
+
+    @Override
+    public HostAccountResponse cancelEmailChange(UUID me) {
+        return change(me, HostAccount::cancelEmailChange);
+    }
+
+    /**
+     * The password is changed before the other sessions are ended: if ending them fails, the new password still
+     * holds (and the host is told), and the failure is logged.
+     */
+    @Override
+    public void changePassword(AuthenticatedUser user, ChangePasswordRequest request) {
+        HostAccount host = load(user.id());
+        currentPassword.confirm(KIND, user.id(), host.getEmail(), request.currentPassword());
+        host.passwordChanged();
+        loginAccounts.changePassword(KIND, user.id(), request.newPassword());
+        try {
+            loginAccounts.signOutOtherSessions(KIND, user.id(), user.sessionId());
+        } catch (LoginAccountsUnavailableException ex) {
+            log.error("Password of {} {} changed, but its other sessions could not be signed out", KIND,
+                    user.id(), ex);
+        }
+        hosts.save(host);
+    }
+
     @Override
     public HostAccountResponse closeMine(UUID me) {
         return change(me, HostAccount::close);
@@ -144,6 +215,13 @@ public class HostAccountServiceImpl implements IHostAccountService {
     @Override
     public HostAccountResponse suspend(UUID hostId) {
         return change(hostId, HostAccount::suspend);
+    }
+
+    /** 32 random bytes, URL-safe: the token in the confirmation link. */
+    private static String newConfirmationToken() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private HostAccountResponse change(UUID hostId, Consumer<HostAccount> change) {
