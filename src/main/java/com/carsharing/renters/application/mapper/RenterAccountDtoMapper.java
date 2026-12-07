@@ -8,6 +8,7 @@ import com.carsharing.shared.domain.PersonName;
 import com.carsharing.renters.domain.model.RenterAccount;
 import com.carsharing.renters.domain.model.RenterId;
 import com.carsharing.renters.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.renters.application.dto.ChangeNameRequest;
 import com.carsharing.renters.domain.model.EmailPreferences;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import com.carsharing.shared.security.AuthenticatedUser;
@@ -28,7 +29,16 @@ public interface RenterAccountDtoMapper {
     @Mapping(target = "firstName", source = "name.firstName")
     @Mapping(target = "lastName", source = "name.lastName")
     @Mapping(target = "email", source = "email.value")
+    @Mapping(target = "pendingEmail", source = "pendingEmailChange.newEmail")
+    @Mapping(target = "pendingEmailExpiresAt", source = "pendingEmailChange.expiresAt")
     RenterAccountResponse toResponse(RenterAccount account);
+
+    /** Name from the Settings form. */
+    PersonName toPersonName(ChangeNameRequest request);
+
+    default Email toEmail(String email) {
+        return new Email(email);
+    }
 
     LicenseCheckResponse toResponse(LicenseCheck check);
 
