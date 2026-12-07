@@ -63,7 +63,7 @@ public interface TripInspectionDtoMapper {
         return parse(InspectionStage.class, stage, "inspection");
     }
 
-    /** {@code front}, {@code left}, {@code back}, {@code right}, {@code interior-front}, {@code interior-back}. */
+    /** {@code front}, {@code left}, {@code back}, {@code right}, {@code interior-front}, {@code interior-back}, {@code trunk}. */
     default PhotoSlot toSlot(String slot) {
         return parse(PhotoSlot.class, slot, "photo");
     }
