@@ -125,9 +125,14 @@ public class RenterAccount extends BaseAggregateRoot {
     /** Asked before a check is opened at the provider, so no provider session is opened for nothing. */
     public void ensureCanStartLicenseCheck(LocalDate today) {
         ensureActive();
-        if (Objects.nonNull(driverLicense) && driverLicense.isValidOn(today.plusDays(RECHECK_DAYS))) {
+        if (hasValidLicenseFor(today)) {
             throw new BusinessRuleViolationException("Your driver's license is already verified");
         }
+    }
+
+    /** Verified and valid for at least another {@value #RECHECK_DAYS} days: no new check is needed. */
+    public boolean hasValidLicenseFor(LocalDate today) {
+        return Objects.nonNull(driverLicense) && driverLicense.isValidOn(today.plusDays(RECHECK_DAYS));
     }
 
     /**
