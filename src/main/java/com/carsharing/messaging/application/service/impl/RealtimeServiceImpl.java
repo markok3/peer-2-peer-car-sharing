@@ -15,6 +15,7 @@ import com.carsharing.messaging.domain.model.Message;
 import com.carsharing.messaging.domain.model.MessageId;
 import com.carsharing.messaging.domain.repository.ConversationRepository;
 import com.carsharing.messaging.domain.repository.MessageRepository;
+import com.carsharing.messaging.domain.repository.ParticipantPhotoRepository;
 import com.carsharing.messaging.events.ConversationStarted;
 import com.carsharing.messaging.events.MessageSent;
 import java.util.List;
@@ -34,6 +35,7 @@ public class RealtimeServiceImpl implements IRealtimeService {
 
     private final ConversationRepository conversations;
     private final MessageRepository messages;
+    private final ParticipantPhotoRepository photos;
     private final IRealtimePublisher publisher;
     private final IPresence presence;
     private final MessagingDtoMapper mapper;
@@ -43,10 +45,11 @@ public class RealtimeServiceImpl implements IRealtimeService {
         conversations.findById(new ConversationId(event.conversationId())).ifPresent(conversation -> {
             for (ParticipantRole role : ParticipantRole.values()) {
                 ParticipantRole other = role.counterpart();
+                UUID otherId = conversation.participant(other).accountId();
                 publisher.publish(role, conversation.participant(role).accountId(),
                         new RealtimeEvent(RealtimeEvent.CONVERSATION_STARTED, event.conversationId(),
-                                mapper.toResponse(conversation, role,
-                                        presence.statusOf(other, conversation.participant(other).accountId()))));
+                                mapper.toResponse(conversation, role, presence.statusOf(other, otherId),
+                                        photos.thumbnailOf(other, otherId))));
             }
         });
     }
