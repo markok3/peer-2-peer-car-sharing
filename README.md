@@ -268,10 +268,10 @@ listing and booking it.
 | `POST /listings/{id}/pause` | HOST | Pause an active listing (not bookable) |
 | `POST /listings/{id}/resumption` | HOST | Resume a paused listing |
 | `POST /listings` | HOST | Create a listing in one request (older API, used by the seed script) |
-| `GET /listings/{id}` | public | Get an active listing |
+| `GET /listings/{id}` | public | Get an active listing as anyone may see it (`PublicListingResponse`: no host id, plate, VIN, street address or listing steps) |
 | `GET /listings/mine` | HOST | The caller's listings |
-| `GET /listings/search` | public | Active listings near a point, optionally free for `startDate`–`endDate`, filterable by `bodyType`, `transmission`, `fuelType`, `minSeats`, `maxDailyPrice` |
-| `GET /listings/browse` | public | Active listings without a location (home page rows): optional `city`, `bodyTypes`, `fuelTypes` (any of, comma-separated), `minSeats`, `sort` (`NEWEST`, `LOWEST_PRICE`), `limit` (1–50, default 12) |
+| `GET /listings/search` | public | Active listings (`PublicListingResponse`) near a point, optionally free for `startDate`–`endDate`, filterable by `bodyType`, `transmission`, `fuelType`, `minSeats`, `maxDailyPrice` |
+| `GET /listings/browse` | public | Active listings (`PublicListingResponse`) without a location (home page rows): optional `city`, `bodyTypes`, `fuelTypes` (any of, comma-separated), `minSeats`, `sort` (`NEWEST`, `LOWEST_PRICE`), `limit` (1–50, default 12) |
 | `GET /listings/cities` | public | Cities with active listings and how many, most first; same optional filters, `limit` (default 10) |
 | `PUT /listings/{id}` | HOST | Revise car details, features, terms, location and photo links (owner) |
 | `PUT /listings/{id}/daily-price` | HOST | Change the daily price (owner) |

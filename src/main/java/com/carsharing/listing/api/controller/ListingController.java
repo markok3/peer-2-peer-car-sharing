@@ -12,6 +12,7 @@ import com.carsharing.listing.application.dto.ListingCityResponse;
 import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
+import com.carsharing.listing.application.dto.PublicListingResponse;
 import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.dto.SetGoalsRequest;
@@ -144,8 +145,9 @@ public class ListingController {
 
     // --- Reading ---
 
+    /** Public: an active listing without what only its host may see. */
     @GetMapping("/{listingId}")
-    public ListingResponse get(@PathVariable UUID listingId) {
+    public PublicListingResponse get(@PathVariable UUID listingId) {
         return listingService.getListing(listingId);
     }
 
@@ -166,7 +168,7 @@ public class ListingController {
 
     /** Active listings without a location, for example the home page rows. */
     @GetMapping("/browse")
-    public List<ListingResponse> browse(@Valid @ModelAttribute ListingBrowseRequest request) {
+    public List<PublicListingResponse> browse(@Valid @ModelAttribute ListingBrowseRequest request) {
         return listingService.browse(request);
     }
 
