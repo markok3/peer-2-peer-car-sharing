@@ -5,11 +5,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * @param code the six-digit code sent by SMS; leave it out while phone verification is turned off
- *             ({@code app.hosts.phone-verification-required=false}, the default for now)
+ * @param phoneNumber the number the code was sent to, in international format ({@code +38970123456})
+ * @param code        the code sent by SMS (four to ten digits; Twilio Verify sends six by default)
  */
 public record VerifyPhoneNumberRequest(
         @NotBlank @Size(max = 20) String phoneNumber,
-        @Pattern(regexp = "^[0-9]{6}$") String code
+        @NotBlank @Pattern(regexp = "^[0-9]{4,10}$", message = "Enter the code from the text message") String code
 ) {
 }

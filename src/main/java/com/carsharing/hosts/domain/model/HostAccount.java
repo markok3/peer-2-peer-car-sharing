@@ -101,6 +101,11 @@ public class HostAccount extends BaseAggregateRoot {
     @AttributeOverride(name = "tipsAndOffers", column = @Column(name = "email_tips_and_offers"))
     private EmailPreferences emailPreferences;
 
+    /** Optional text messages the host wants on their verified mobile number; see {@link SmsPreferences}. */
+    @Embedded
+    @AttributeOverride(name = "tripUpdates", column = @Column(name = "sms_trip_updates"))
+    private SmsPreferences smsPreferences;
+
     /** A new email waiting for the host to confirm it; {@code null} when none is (all {@code pending_email*} NULL). */
     @Embedded
     @AttributeOverride(name = "newEmail", column = @Column(name = "pending_email"))
@@ -117,6 +122,7 @@ public class HostAccount extends BaseAggregateRoot {
         this.email = Guard.notNull(email, "email");
         this.status = Guard.notNull(status, "status");
         this.emailPreferences = EmailPreferences.defaults();
+        this.smsPreferences = SmsPreferences.defaults();
     }
 
     /**
@@ -169,15 +175,6 @@ public class HostAccount extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("The code is wrong or has expired; ask for a new one");
         }
         this.phoneNumber = number;
-    }
-
-    /**
-     * Step "Mobile number" while phone verification is turned off ({@code app.hosts.phone-verification-required}):
-     * the number is kept as entered, without proof that the host controls it.
-     */
-    public void changePhoneNumber(PhoneNumber number) {
-        ensureOpen();
-        this.phoneNumber = Guard.notNull(number, "phoneNumber");
     }
 
     /** Sets or replaces where earnings are paid (step "Payout"; no payment provider yet, only saved). */
@@ -246,6 +243,12 @@ public class HostAccount extends BaseAggregateRoot {
     public void changeEmailPreferences(EmailPreferences preferences) {
         ensureOpen();
         this.emailPreferences = Guard.notNull(preferences, "emailPreferences");
+    }
+
+    /** The host chooses which optional text messages they get on their verified mobile number. */
+    public void changeSmsPreferences(SmsPreferences preferences) {
+        ensureOpen();
+        this.smsPreferences = Guard.notNull(preferences, "smsPreferences");
     }
 
     /**
