@@ -180,6 +180,14 @@ app:
     release-after: ${BALANCES_RELEASE_AFTER:P3D}  # dispute window: a host's earning is released this long after the trip
     release-check: PT15M                          # how often earnings due for release are released
     currency: ${PAYMENTS_SETTLEMENT_CURRENCY:EUR}
+    gateway: ${PAYMENTS_GATEWAY:fake}             # fake | stripe (the same provider as Payments)
+    live-mode: ${PAYMENTS_LIVE_MODE:false}
+    payout-country: ${BALANCES_PAYOUT_COUNTRY:}   # hosts' payout account country (two letters); empty = host picks it
+    payout-cron: ${BALANCES_PAYOUT_CRON:0 0 7 * * *}  # when released earnings are sent to hosts (daily, in zone)
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+    stripe:
+      secret-key: ${STRIPE_SECRET_KEY:}
+      accounts-webhook-secret: ${STRIPE_ACCOUNTS_WEBHOOK_SECRET:}
 
   media:
     bucket: ${MEDIA_BUCKET:carsharing-media}

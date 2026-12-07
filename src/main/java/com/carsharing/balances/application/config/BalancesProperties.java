@@ -5,15 +5,42 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * {@code app.balances.*} (see application.yml).
+ * {@code app.balances.*} (see application.yml). Secrets come only from environment variables (locally
+ * {@code .env.local}, which Git ignores); application.yml has no values for them.
  *
- * @param releaseAfter the dispute window: a host's earning is released this long after the trip ended or was
- *                     cancelled (payments plan v3, section 4.3)
- * @param currency     the currency balances are shown in when a host has none yet (Payments' settlement currency)
+ * @param releaseAfter  the dispute window: a host's earning is released this long after the trip ended or was
+ *                      cancelled (payments plan v3, section 4.3)
+ * @param currency      the currency balances are shown in when a host has none yet (Payments' settlement currency)
+ * @param gateway       {@code fake} (local development, no provider) or {@code stripe}
+ * @param liveMode      must be {@code true} to start with a live provider key; never in development
+ * @param payoutCountry the country hosts' payout accounts are opened in (two letters), or empty to let the host
+ *                      choose it in the provider's onboarding
+ * @param stripe        Stripe's keys (only for {@code gateway = stripe})
  */
 @ConfigurationProperties("app.balances")
 public record BalancesProperties(
         @DefaultValue("P3D") Duration releaseAfter,
-        @DefaultValue("EUR") String currency
+        @DefaultValue("EUR") String currency,
+        @DefaultValue("fake") String gateway,
+        @DefaultValue("false") boolean liveMode,
+        @DefaultValue("") String payoutCountry,
+        @DefaultValue Stripe stripe
 ) {
+
+    /**
+     * @param secretKey             the same secret or restricted key as Payments' ({@code STRIPE_SECRET_KEY})
+     * @param accountsWebhookSecret signing secret of the payout accounts webhook endpoint (thin events,
+     *                              {@code whsec_...})
+     */
+    public record Stripe(
+            @DefaultValue("") String secretKey,
+            @DefaultValue("") String accountsWebhookSecret
+    ) {
+
+        /** Never printed: the record's default toString would show the keys. */
+        @Override
+        public String toString() {
+            return "Stripe[secretKey=***, accountsWebhookSecret=***]";
+        }
+    }
 }

@@ -6,10 +6,14 @@
  * <p>
  * Learns everything from events: Payments ({@code TripPaymentCaptured}, {@code TripPaymentRefunded}) and Booking
  * ({@code BookingCompleted}, {@code BookingCancelled}). Payments never depends on Balances.
+ * <p>
+ * Slice 5: hosts' payout accounts ({@code PayoutAccount}, opened at the provider, embedded onboarding) and payouts
+ * ({@code Payout}, one transfer per released earning). Asks Hosts for the host's email ({@code hosts.HostContacts},
+ * through its own port {@code IHostDirectory}) and implements Hosts' port {@code hosts.PayoutReadiness}.
  */
 @ApplicationModule(
         displayName = "Balances",
-        allowedDependencies = {"shared", "payments :: events", "booking :: events"}
+        allowedDependencies = {"shared", "payments :: events", "booking :: events", "hosts"}
 )
 package com.carsharing.balances;
 

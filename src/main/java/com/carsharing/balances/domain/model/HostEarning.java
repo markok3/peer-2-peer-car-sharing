@@ -102,6 +102,17 @@ public class HostEarning extends BaseAggregateRoot {
 
     private Instant releasedAt;
 
+    /** When it was paid out (sent, or used to pay back what the host owed). */
+    private Instant paidOutAt;
+
+    /**
+     * The renter's charged money at the payout provider (opaque): the source of the host's payout, so it never
+     * waits for the platform's own balance. {@code null} for trips charged before payouts.
+     */
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "source_charge_ref", updatable = false))
+    private GatewayReference sourceCharge;
+
     /** The host's and the platform's share of one refund. */
     public record RefundShare(long feePart, long netPart, boolean fromAvailable) {
     }
@@ -109,7 +120,8 @@ public class HostEarning extends BaseAggregateRoot {
     /** The renter paid {@code grossMinor} for the trip: the host earns it minus the platform fee. */
     public static HostEarning record(HostEarningId id, HostId host, BookingId booking, UUID tripPaymentId,
                                      UUID listingId, String carName, LocalDate tripStart, LocalDate tripEnd,
-                                     long grossMinor, String currency, FeePolicy policy, Instant chargedAt) {
+                                     long grossMinor, String currency, FeePolicy policy, Instant chargedAt,
+                                     GatewayReference sourceCharge) {
         Guard.isTrue(grossMinor > 0, "a trip earning needs a positive amount");
         HostEarning earning = new HostEarning();
         earning.id = Guard.notNull(id, "id");
@@ -128,6 +140,7 @@ public class HostEarning extends BaseAggregateRoot {
         earning.feeBasisPoints = policy.basisPoints();
         earning.status = EarningStatus.PENDING_TRIP;
         earning.chargedAt = Guard.notNull(chargedAt, "chargedAt");
+        earning.sourceCharge = sourceCharge;
         earning.registerEvent(HostEarningRecorded.of(id.value(), host.value(), booking.value(), grossMinor,
                 earning.feeMinor, earning.netMinor, earning.currency));
         return earning;
@@ -187,6 +200,23 @@ public class HostEarning extends BaseAggregateRoot {
             this.status = EarningStatus.REVERSED;
         }
         return new RefundShare(feePart, netPart, fromAvailable);
+    }
+
+    /** Released and not paid out yet: the payout job may send it. */
+    public boolean isPayable() {
+        return status == EarningStatus.AVAILABLE && remainingNetMinor() > 0;
+    }
+
+    /** It was sent to the host, or used to pay back what they owed. Repeated news changes nothing. */
+    public void paidOut(Instant now) {
+        if (status == EarningStatus.PAID_OUT) {
+            return;
+        }
+        if (status != EarningStatus.AVAILABLE) {
+            throw new BusinessRuleViolationException("Only an available earning can be paid out (" + status + ")");
+        }
+        this.status = EarningStatus.PAID_OUT;
+        this.paidOutAt = Guard.notNull(now, "now");
     }
 
     /** The host's share still earned: net minus what was refunded. */
