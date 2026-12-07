@@ -2,7 +2,7 @@
  * Notifications: tells renters and hosts, by email and text message (SMS), what happened to their account or
  * booking, and proves that a person controls a phone number.
  * <p>
- * Stateless: no tables and no copies of anyone's data. It listens to the events of Renters, Hosts, Booking and Reviews,
+ * Stateless: no tables and no copies of anyone's data. It listens to the events of Renters, Hosts, Booking, Reviews and Support,
  * which carry only ids, and looks the recipient up by id when it sends, through its {@code IRecipientDirectory} port.
  * The adapter behind that port is an anticorruption layer over the owners of the accounts ({@code RenterContacts},
  * {@code HostContacts}); when those modules become services, a REST client replaces it.
@@ -18,7 +18,7 @@
 @ApplicationModule(
         displayName = "Notifications",
         allowedDependencies = {"shared", "renters", "renters :: events", "hosts", "hosts :: events",
-                "booking :: events", "reviews :: events"}
+                "booking :: events", "reviews :: events", "support :: events"}
 )
 package com.carsharing.notifications;
 

@@ -1,0 +1,11 @@
+Subject: URGENT support case: {subject}
+
+An urgent support case was just opened.
+
+Topic: {topic}
+From: a {requesterKind}
+Subject: {subject}
+
+Open it in the staff console: {staffCaseUrl} Urgent cases should get a first reply within 15 minutes.
+
+Car Sharing support

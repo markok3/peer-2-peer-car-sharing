@@ -13,6 +13,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param sms               the text message (SMS) provider
  * @param phoneVerification the phone verification provider
  * @param twilio            the Twilio account, for the {@code twilio} SMS and phone verification providers
+ * @param supportAlertsTo   the support team's inbox for urgent new cases; empty: no alert emails
+ * @param staffAppUrl       the staff console's address (a separate frontend), for links in alerts to staff
  */
 @ConfigurationProperties("app.notifications")
 public record NotificationProperties(
@@ -21,7 +23,9 @@ public record NotificationProperties(
         @DefaultValue EmailProvider email,
         @DefaultValue SmsProvider sms,
         @DefaultValue PhoneVerificationProvider phoneVerification,
-        @DefaultValue Twilio twilio
+        @DefaultValue Twilio twilio,
+        String supportAlertsTo,
+        @DefaultValue("http://localhost:3001") String staffAppUrl
 ) {
 
     /**
