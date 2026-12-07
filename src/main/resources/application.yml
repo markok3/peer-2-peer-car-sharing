@@ -110,6 +110,8 @@ app:
   booking:
     zone: ${BOOKING_ZONE:Europe/Skopje}
     request-response-window: ${BOOKING_REQUEST_RESPONSE_WINDOW:PT24H}
+    # Development only: ignore the hosts' advance notice so a trip can start today. Set SAME_DAY_BOOKING=false in production.
+    same-day-booking: ${SAME_DAY_BOOKING:true}
 
   hosts:
     phone-verification-required: ${PHONE_VERIFICATION_REQUIRED:false}
