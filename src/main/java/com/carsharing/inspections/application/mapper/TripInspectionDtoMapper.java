@@ -1,14 +1,19 @@
 package com.carsharing.inspections.application.mapper;
 
 import com.carsharing.inspections.application.dto.InspectionPhotoResponse;
+import com.carsharing.inspections.application.dto.NewDamageRequest;
+import com.carsharing.inspections.application.dto.NewDamageResponse;
 import com.carsharing.inspections.application.dto.RecordDashboardRequest;
 import com.carsharing.inspections.application.dto.TripInspectionResponse;
 import com.carsharing.inspections.domain.enums.InspectionStage;
 import com.carsharing.inspections.domain.enums.PhotoSlot;
 import com.carsharing.inspections.domain.model.BookingId;
+import com.carsharing.inspections.domain.model.CarDamageId;
+import com.carsharing.inspections.domain.model.DamageNote;
 import com.carsharing.inspections.domain.model.DashboardReading;
 import com.carsharing.inspections.domain.model.ImageId;
 import com.carsharing.inspections.domain.model.InspectionPhoto;
+import com.carsharing.inspections.domain.model.NewDamage;
 import com.carsharing.inspections.domain.model.RenterId;
 import com.carsharing.inspections.domain.model.TripInspection;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
@@ -25,6 +30,8 @@ public interface TripInspectionDtoMapper {
 
     @Mapping(target = "id", source = "id.value")
     @Mapping(target = "bookingId", source = "bookingId.value")
+    @Mapping(target = "listingId", source = "listingId.value")
+    @Mapping(target = "stillThereIds", source = "stillThereDamageIds")
     @Mapping(target = "photos", source = "photos")
     @Mapping(target = "odometerKm", source = "dashboard.odometerKm")
     @Mapping(target = "fuelLevelEighths", source = "dashboard.fuelLevelEighths")
@@ -40,7 +47,19 @@ public interface TripInspectionDtoMapper {
     @Mapping(target = "largeUrl", source = "urls.largeUrl")
     InspectionPhotoResponse toResponse(InspectionPhoto photo);
 
+    NewDamageResponse toResponse(NewDamage damage);
+
     DashboardReading toReading(RecordDashboardRequest request);
+
+    DamageNote toNote(NewDamageRequest request);
+
+    default List<DamageNote> toNotes(List<NewDamageRequest> requests) {
+        return Objects.requireNonNullElse(requests, List.<NewDamageRequest>of()).stream().map(this::toNote).toList();
+    }
+
+    default List<CarDamageId> toDamageIds(List<UUID> ids) {
+        return Objects.requireNonNullElse(ids, List.<UUID>of()).stream().map(CarDamageId::new).toList();
+    }
 
     default BookingId toBookingId(UUID id) {
         return new BookingId(id);

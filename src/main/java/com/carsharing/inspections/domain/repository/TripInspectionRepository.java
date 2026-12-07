@@ -18,6 +18,8 @@ public interface TripInspectionRepository extends Repository<TripInspection, Ins
 
     TripInspection save(TripInspection inspection);
 
+    Optional<TripInspection> findById(InspectionId id);
+
     /** At most one per trip and stage (constraint {@code trip_inspections_one_per_stage}). */
     Optional<TripInspection> findByBookingIdAndStage(BookingId bookingId, InspectionStage stage);
 
