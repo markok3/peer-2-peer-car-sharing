@@ -200,7 +200,7 @@ TWILIO_VERIFY_SERVICE_SID=VA...            # Console → Verify → Services
 TWILIO_SMS_FROM=CarSharing                 # alphanumeric sender ID, or TWILIO_MESSAGING_SERVICE_SID=MG...
 ```
 
-Allow the destination country under Messaging → Settings → Geo permissions and Verify → Settings → Geo permissions.
+Or put only `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` there and run `./scripts/twilio-setup.sh`: it checks them, creates the Verify service, fills `TWILIO_VERIFY_SERVICE_SID` and switches both providers to `twilio` (`--off` switches back, `--send-code +389...` texts a test code). If Twilio refuses a country (21408, 60605), allow it under Geo permissions in the Console.
 Trip reminders go out from `TRIP_REMINDER_HOUR` (default 10, local time) the day before. Keycloak is not involved.
 
 ## Driver's license check (Renters module)
