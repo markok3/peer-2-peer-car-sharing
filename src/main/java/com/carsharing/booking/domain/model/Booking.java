@@ -173,6 +173,22 @@ public class Booking extends BaseAggregateRoot {
     @Embedded
     private EarlyReturn earlyReturn;
 
+    /**
+     * Delivery v1: where the host brings the car and collects it, and its fee (part of {@link #totalPrice});
+     * {@code null} when the renter picks the car up at its spot.
+     */
+    @Embedded
+    @AttributeOverride(name = "airportCode", column = @Column(name = "delivery_airport_code"))
+    @AttributeOverride(name = "address", column = @Column(name = "delivery_address"))
+    @AttributeOverride(name = "latitude", column = @Column(name = "delivery_latitude"))
+    @AttributeOverride(name = "longitude", column = @Column(name = "delivery_longitude"))
+    @AttributeOverride(name = "distanceKm", column = @Column(name = "delivery_distance_km"))
+    @AttributeOverride(name = "fee.amount", column = @Column(name = "delivery_fee_amount"))
+    @AttributeOverride(name = "fee.currency", column = @Column(name = "delivery_fee_currency"))
+    @AttributeOverride(name = "handover", column = @Column(name = "delivery_handover"))
+    @AttributeOverride(name = "instructions", column = @Column(name = "delivery_instructions"))
+    private Delivery delivery;
+
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
         this.id = Guard.notNull(id, "id");
@@ -186,10 +202,12 @@ public class Booking extends BaseAggregateRoot {
 
     private static Booking place(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
                                  DateRange period, Instant placedAt, BookingMode mode, BookingStatus status,
-                                 PaymentHold payment, boolean paymentRequired) {
-        Money price = car.priceOf(period);
+                                 PaymentHold payment, boolean paymentRequired, DeliveryPoint deliveryPoint) {
+        Delivery delivery = Objects.isNull(deliveryPoint) ? null : car.quoteDelivery(deliveryPoint, period);
+        Money tripPrice = car.priceOf(period);
+        Money price = Objects.isNull(delivery) ? tripPrice : tripPrice.plus(delivery.fee());
         if (Objects.nonNull(payment)) {
-            payment.ensureGuarantees(id, renterId, car.getListingId(), period, price);
+            payment.ensureGuarantees(id, renterId, car.getListingId(), period, price, delivery);
         } else if (paymentRequired) {
             throw new BusinessRuleViolationException("Choose a card to pay for this trip");
         }
@@ -200,6 +218,7 @@ public class Booking extends BaseAggregateRoot {
         booking.carSummary = car.getCarSummary();
         booking.renterFirstName = renterFirstName;
         booking.dailyPrice = car.getDailyPrice();
+        booking.delivery = delivery;
         return booking;
     }
 
@@ -210,9 +229,9 @@ public class Booking extends BaseAggregateRoot {
      */
     public static Booking placeInstant(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
                                        DateRange period, Instant placedAt, PaymentHold payment,
-                                       boolean paymentRequired) {
+                                       boolean paymentRequired, DeliveryPoint delivery) {
         Booking booking = place(id, car, renterId, renterFirstName, period, placedAt, BookingMode.INSTANT,
-                BookingStatus.CONFIRMED, payment, paymentRequired);
+                BookingStatus.CONFIRMED, payment, paymentRequired, delivery);
         booking.registerConfirmed("INSTANT");
         return booking;
     }
@@ -226,9 +245,9 @@ public class Booking extends BaseAggregateRoot {
      */
     public static Booking placeRequest(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
                                        DateRange period, Instant placedAt, Duration responseWindow, ZoneId zone,
-                                       PaymentHold payment, boolean paymentRequired) {
+                                       PaymentHold payment, boolean paymentRequired, DeliveryPoint delivery) {
         Booking booking = place(id, car, renterId, renterFirstName, period, placedAt, BookingMode.REQUEST,
-                BookingStatus.REQUESTED, payment, paymentRequired);
+                BookingStatus.REQUESTED, payment, paymentRequired, delivery);
         Instant windowEnds = placedAt.plus(responseWindow);
         Instant pickUpDayStarts = period.startDate().atStartOfDay(zone).toInstant();
         // A same-day request (same-day booking, a development setting) is answered by the end of the pick-up day.
@@ -358,9 +377,27 @@ public class Booking extends BaseAggregateRoot {
         return Objects.isNull(carSummary) ? null : carSummary.carName();
     }
 
-    /** The pick-up address is only for a renter whose trip is confirmed (or over), not for requests. */
+    /**
+     * The pick-up address is only for a renter whose trip is confirmed (or over), not for requests, and not for a
+     * delivered trip (the car comes to the renter).
+     */
     public String visiblePickupAddress() {
-        return Objects.isNull(carSummary) || !confirmedOnce() ? null : carSummary.pickupAddress();
+        return Objects.isNull(carSummary) || !confirmedOnce() || isDelivered() ? null : carSummary.pickupAddress();
+    }
+
+    /** Delivery v1: the host brings the car to the renter's address or an airport. */
+    public boolean isDelivered() {
+        return Objects.nonNull(delivery);
+    }
+
+    /** What the delivery costs; zero when the car is picked up at its spot. */
+    public Money deliveryFee() {
+        return isDelivered() ? delivery.fee() : Money.of(BigDecimal.ZERO, totalPrice.currency());
+    }
+
+    /** The price of the trip's days alone: the total without the delivery fee. */
+    public Money tripPrice() {
+        return totalPrice.minus(deliveryFee());
     }
 
     /**
@@ -368,8 +405,13 @@ public class Booking extends BaseAggregateRoot {
      * only once the trip is confirmed. Empty for requests and for trips booked before the pin was kept.
      */
     public Optional<CarSummary> visiblePickupSpot() {
-        return Objects.nonNull(carSummary) && confirmedOnce() && carSummary.hasPickupPoint()
+        return Objects.nonNull(carSummary) && confirmedOnce() && !isDelivered() && carSummary.hasPickupPoint()
                 ? Optional.of(carSummary) : Optional.empty();
+    }
+
+    /** The host's instructions (pick-up spot or airport handover) are for a confirmed trip only. */
+    public boolean visiblePickupInstructions() {
+        return confirmedOnce();
     }
 
     private boolean confirmedOnce() {
@@ -650,14 +692,17 @@ public class Booking extends BaseAggregateRoot {
             return Money.of(BigDecimal.ZERO, totalPrice.currency());
         }
         BigDecimal unused = pricePerChargedDay().amount().multiply(BigDecimal.valueOf(earlyReturn.unusedDays()));
-        return Money.of(unused.min(totalPrice.amount()), totalPrice.currency());
+        return Money.of(unused.min(tripPrice().amount()), totalPrice.currency());
     }
 
-    /** What one booked day cost the renter: the total charged divided by the booked days, rounded down to the cent. */
+    /**
+     * What one booked day cost the renter: the trip price (the total without a delivery fee, which is not a day's
+     * price and stays paid once the car was delivered) divided by the booked days, rounded down to the cent.
+     */
     public Money pricePerChargedDay() {
         long days = Objects.nonNull(earlyReturn) ? earlyReturn.bookedReturnDate().toEpochDay()
                 - period.startDate().toEpochDay() : period.days();
-        return Money.of(totalPrice.amount().divide(BigDecimal.valueOf(days), 2, RoundingMode.DOWN),
+        return Money.of(tripPrice().amount().divide(BigDecimal.valueOf(days), 2, RoundingMode.DOWN),
                 totalPrice.currency());
     }
 

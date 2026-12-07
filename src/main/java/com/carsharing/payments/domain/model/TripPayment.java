@@ -154,6 +154,20 @@ public class TripPayment extends BaseAggregateRoot {
     /** The {@link RefundPolicy} version this payment was made under. */
     private int refundPolicyVersion;
 
+    /**
+     * Delivery v1: the part of {@link #amount} that pays for delivery, in minor units (0 without delivery). Always paid
+     * back when the trip is cancelled ({@link RefundPolicy}).
+     */
+    private long deliveryFeeMinor;
+
+    /** Delivery v1: where the host brings the car, as quoted; {@code null} without delivery. */
+    @Embedded
+    @AttributeOverride(name = "airportCode", column = @Column(name = "delivery_airport_code", updatable = false))
+    @AttributeOverride(name = "address", column = @Column(name = "delivery_address", updatable = false))
+    @AttributeOverride(name = "latitude", column = @Column(name = "delivery_latitude", updatable = false))
+    @AttributeOverride(name = "longitude", column = @Column(name = "delivery_longitude", updatable = false))
+    private DeliveryPlace delivery;
+
     /** Paid back so far (succeeded refunds), in minor units. */
     private long refundedMinor;
 
@@ -211,6 +225,27 @@ public class TripPayment extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("You can only pay with your own cards");
         }
         return new TripPayment(id, renterId, listingId, hostId, period, carName, amount, card, now);
+    }
+
+    /**
+     * Delivery v1: the quoted trip is delivered to this place for this fee (part of the amount). Set once, before the
+     * hold is asked for.
+     */
+    public void deliverTo(DeliveryPlace place, Amount fee) {
+        if (Objects.isNull(place)) {
+            return;
+        }
+        Guard.notNull(fee, "deliveryFee");
+        Guard.isTrue(status == TripPaymentStatus.AUTHORIZING && Objects.isNull(hold),
+                "the delivery is set before the hold");
+        Guard.isTrue(fee.sameCurrencyAs(amount) && fee.minor() <= amount.minor(),
+                "the delivery fee must be part of the amount");
+        this.delivery = place;
+        this.deliveryFeeMinor = fee.minor();
+    }
+
+    public Optional<DeliveryPlace> deliveryPlace() {
+        return Optional.ofNullable(delivery);
     }
 
     /** The provider answered with a hold; it must be the same hold every time. */
@@ -347,7 +382,8 @@ public class TripPayment extends BaseAggregateRoot {
         if (!status.isCharged()) {
             return 0;
         }
-        long due = RefundPolicy.version(refundPolicyVersion).refundFor(side, amount.minor(), period.days(),
+        long due = RefundPolicy.version(refundPolicyVersion).refundFor(side, amount.minor(), deliveryFeeMinor,
+                period.days(),
                 pickUpStarts, capturedAt, cancelledAt);
         return Math.min(due, refundableMinor());
     }

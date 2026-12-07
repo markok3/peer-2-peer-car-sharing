@@ -403,4 +403,25 @@ Research and plan: `docs/listing/map-location-v1-research-and-plan.md` (later it
   the trip was confirmed (`Booking.visiblePickupSpot()`), like `pickupAddress`.
 - Copies from before v1 have no pin until Listing publishes the car's summary again; `scripts/backfill-pickup-points.sql`
   fills a local database once (a dev script, not a migration, because migrations never read another module's schema).
-- Delivery, a different return spot and "where did you park" at check-out are v2 (see the plan).
+- Delivery and "where did you leave the car" at check-out: section 24. A different return spot is still to come.
+
+## 24. Delivery (address and airport)
+
+Plans: `docs/booking/delivery-v1-research-and-plan.md` (address within a radius), then
+`docs/booking/delivery-v2-airport-handover.md` (airports). Everything is the host's choice per car.
+- **Listing owns the offer:** `DeliveryOffer` (embedded, `NULL` = no address delivery: radius 1 to 50 km, base fee,
+  optional fee per km, optional free from 2/3/5/7/14 days) and `AirportDelivery`s (JSONB: an `Airport` from the fixed
+  list, fee, `AirportHandover`, instructions). `Listing.changeDelivery` sets both; `ListingDeliveryChanged` and
+  `CarListed` carry `DeliveryOptions`. The car's home pin stays its location everywhere; airports are extra handover
+  places. Public responses show the terms, never the spot.
+- **Search:** results carry `airport` (an airport in the searched area the car is handed over at); cars from elsewhere
+  that hand over at an airport in the area are added (`delivery_airport_codes` `LIKE '%,SKP,%'`). `delivery=true`
+  keeps cars with such an airport or whose radius reaches the centre.
+- **Booking prices it:** `CarCalendar` copies the terms (`DeliveryTerms`, `AirportTerms`); `quoteDelivery` checks the
+  radius against the pick-up pin (whole km, rounded up) or the airport, and prices it (airport fees are never free by
+  trip length). The booking keeps `Delivery`; price = trip price + fee (`Booking.tripPrice()` for per-day maths). Public
+  `GET /api/v1/car-calendars/{id}/delivery-quote`. Delivered trips never show the car's own spot.
+- **Payments:** the hold is quoted with the delivery place and must match the booking's; `TripPayment.deliveryFeeMinor`.
+  A late renter cancellation deducts the first day of the trip price only; cancellations always return the fee.
+- **Inspections:** the check-out of a delivered trip asks where the car was left (`ParkingSpot` + `PARKING` photo,
+  required at airports; `PUT .../check-out/parking-spot`).

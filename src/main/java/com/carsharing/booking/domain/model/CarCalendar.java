@@ -32,17 +32,20 @@ import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
 import org.hibernate.envers.NotAudited;
+import org.hibernate.type.SqlTypes;
 
 /**
  * Aggregate root: the reservation calendar of one listed car. All reservations of a car live here,
  * so "no two bookings overlap" is checked and enforced in a single transaction (with optimistic locking).
  * <p>
- * Booking's local copy of what it needs from Listing (host, daily price, bookable, booking terms, car summary) is
+ * Booking's local copy of what it needs from Listing (host, daily price, bookable, booking terms, car summary,
+ * delivery) is
  * kept up to date from Listing events. The host's terms (notice, trip lengths) are checked here, on the server.
  * <p>
  * Also the persisted model (table {@code booking.car_calendars}). Its id is the
@@ -80,6 +83,21 @@ public class CarCalendar extends BaseAggregateRoot {
     /** {@code null} for calendars opened before Listing sent the car's summary. */
     @Embedded
     private CarSummary carSummary;
+
+    /** The host's delivery to addresses (delivery v1); {@code null} when the car is not delivered to addresses. */
+    @Embedded
+    @AttributeOverride(name = "radiusKm", column = @Column(name = "delivery_radius_km"))
+    @AttributeOverride(name = "baseFee.amount", column = @Column(name = "delivery_base_fee_amount"))
+    @AttributeOverride(name = "baseFee.currency", column = @Column(name = "delivery_base_fee_currency"))
+    @AttributeOverride(name = "feePerKm.amount", column = @Column(name = "delivery_fee_per_km_amount"))
+    @AttributeOverride(name = "feePerKm.currency", column = @Column(name = "delivery_fee_per_km_currency"))
+    @AttributeOverride(name = "freeFromDays", column = @Column(name = "delivery_free_from_days"))
+    private DeliveryTerms deliveryTerms;
+
+    /** Airports the host hands the car over at (delivery v1); {@code null} or empty for none. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "airport_deliveries", columnDefinition = "jsonb")
+    private List<AirportTerms> airportDeliveries;
 
     /**
      * Reservations are never removed: released ones are kept with {@code active = false}.
@@ -127,6 +145,48 @@ public class CarCalendar extends BaseAggregateRoot {
         this.terms = Guard.notNull(newTerms, "terms");
         this.carSummary = newSummary;
         this.bookable = true;
+    }
+
+    /** The host changed how they deliver the car (delivery v1). */
+    public void changeDelivery(DeliveryTerms addressDelivery, List<AirportTerms> airports) {
+        this.deliveryTerms = addressDelivery;
+        this.airportDeliveries = List.copyOf(Objects.requireNonNullElse(airports, List.of()));
+    }
+
+    public List<AirportTerms> getAirportDeliveries() {
+        return Objects.isNull(airportDeliveries) ? List.of() : List.copyOf(airportDeliveries);
+    }
+
+    /**
+     * Where and for how much the host delivers the car for this trip (delivery v1). An airport must be one the host
+     * hands over at; an address must be within the host's radius of the car's pick-up spot (straight line), and its
+     * fee counts every started kilometre. Throws when the host doesn't deliver there.
+     */
+    public Delivery quoteDelivery(DeliveryPoint point, DateRange period) {
+        Guard.notNull(point, "delivery");
+        Guard.notNull(period, "period");
+        if (point.isAirport()) {
+            return getAirportDeliveries().stream()
+                    .filter(airport -> airport.code().equals(point.airportCode()))
+                    .findFirst()
+                    .map(Delivery::atAirport)
+                    .orElseThrow(() -> new BusinessRuleViolationException(
+                            "The host doesn't hand this car over at that airport"));
+        }
+        if (Objects.isNull(deliveryTerms)) {
+            throw new BusinessRuleViolationException("The host doesn't deliver this car to addresses");
+        }
+        if (Objects.isNull(carSummary) || !carSummary.hasPickupPoint()) {
+            throw new BusinessRuleViolationException("This car can't be delivered yet");
+        }
+        double km = Delivery.distanceKm(carSummary.pickupLatitude(), carSummary.pickupLongitude(), point.latitude(),
+                point.longitude());
+        int chargedKm = (int) Math.max(1, Math.ceil(km));
+        if (!deliveryTerms.covers(km)) {
+            throw new BusinessRuleViolationException("The host delivers up to %d km from the car; this address is %d km away"
+                    .formatted(deliveryTerms.radiusKm(), chargedKm));
+        }
+        return Delivery.toAddress(point, chargedKm, deliveryTerms.feeFor(chargedKm, period));
     }
 
     public void changeBookingTerms(BookingTerms newTerms) {

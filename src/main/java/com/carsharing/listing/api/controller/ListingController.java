@@ -2,6 +2,8 @@ package com.carsharing.listing.api.controller;
 
 import com.carsharing.listing.application.dto.AcknowledgeSafetyStandardsRequest;
 import com.carsharing.listing.application.dto.ArrangePhotosRequest;
+import com.carsharing.listing.application.dto.AirportResponse;
+import com.carsharing.listing.application.dto.ChangeDeliveryRequest;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
@@ -111,6 +113,19 @@ public class ListingController {
                                             @PathVariable UUID listingId,
                                             @Valid @RequestBody ChangePriceRequest request) {
         return listingService.changeDailyPrice(actor, listingId, request);
+    }
+
+    /** Delivery v1: to the renter's address within a radius, and airport handovers, each with the host's fees. */
+    @PutMapping("/{listingId}/delivery")
+    public ListingResponse changeDelivery(@CurrentAccount UUID actor, @PathVariable UUID listingId,
+                                          @Valid @RequestBody ChangeDeliveryRequest request) {
+        return listingService.changeDelivery(actor, listingId, request);
+    }
+
+    /** The airports hosts may hand cars over at (public). */
+    @GetMapping("/airports")
+    public List<AirportResponse> airports() {
+        return listingService.airports();
     }
 
     // --- Lifecycle ---

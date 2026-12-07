@@ -12,7 +12,8 @@ import java.time.Instant;
  *   <li>The host cancels: everything is paid back, always.</li>
  *   <li>The renter cancels at least {@code fullRefundBeforePickUp} before the pick-up day starts, or within
  *       {@code gracePeriod} of being charged: everything is paid back.</li>
- *   <li>The renter cancels later: everything except the first day's price.</li>
+ *   <li>The renter cancels later: everything except the first day's price. A delivery fee (delivery v1) is no day's
+ *       price: a cancelled trip was never delivered, so it is always paid back.</li>
  * </ul>
  *
  * @param fullRefundBeforePickUp how long before the start of the pick-up day a renter still gets everything back
@@ -40,15 +41,17 @@ public record RefundPolicy(int version, Duration fullRefundBeforePickUp, Duratio
 
     /**
      * @param charged        what the renter paid for the whole trip, in minor units
+     * @param deliveryFee    the part of it that paid for delivery, in minor units (0 without delivery)
      * @param days           the trip's number of days
      * @param pickUpStarts   the start of the pick-up day, in the platform's time zone
      * @param chargedAt      when the renter was charged (the booking was confirmed)
      * @param cancelledAt    when the booking was cancelled
      * @return how much is paid back, in minor units
      */
-    public long refundFor(CancellingSide side, long charged, long days, Instant pickUpStarts, Instant chargedAt,
-                          Instant cancelledAt) {
+    public long refundFor(CancellingSide side, long charged, long deliveryFee, long days, Instant pickUpStarts,
+                          Instant chargedAt, Instant cancelledAt) {
         Guard.isTrue(charged >= 0, "charged must not be negative");
+        Guard.isTrue(deliveryFee >= 0 && deliveryFee <= charged, "the delivery fee must be part of what was charged");
         Guard.isTrue(days > 0, "days must be positive");
         if (side == CancellingSide.HOST) {
             return charged;
@@ -58,7 +61,7 @@ public record RefundPolicy(int version, Duration fullRefundBeforePickUp, Duratio
         if (earlyEnough || changedMindQuickly) {
             return charged;
         }
-        long firstDay = charged / days;
+        long firstDay = (charged - deliveryFee) / days;
         return charged - firstDay;
     }
 }

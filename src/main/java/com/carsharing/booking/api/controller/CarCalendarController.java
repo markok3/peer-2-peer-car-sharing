@@ -5,6 +5,10 @@ import com.carsharing.booking.application.service.IPublicCalendarService;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import com.carsharing.booking.application.dto.DeliveryQuoteResponse;
+import com.carsharing.booking.application.dto.DeliveryRequestDto;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,5 +36,18 @@ public class CarCalendarController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return publicCalendarService.unavailablePeriods(listingId, from, to);
+    }
+
+    /**
+     * Delivery v1: whether the host delivers the car to this airport ({@code airport=SKP}) or address point
+     * ({@code address}, {@code latitude}, {@code longitude}) for these dates, and the fee.
+     */
+    @GetMapping("/{listingId}/delivery-quote")
+    public DeliveryQuoteResponse deliveryQuote(
+            @PathVariable UUID listingId,
+            @Valid @ModelAttribute DeliveryRequestDto place,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return publicCalendarService.deliveryQuote(listingId, place, startDate, endDate);
     }
 }

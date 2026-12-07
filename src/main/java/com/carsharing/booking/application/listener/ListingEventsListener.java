@@ -6,7 +6,14 @@ import com.carsharing.booking.domain.model.BookingTerms;
 import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
+import com.carsharing.booking.domain.model.AirportTerms;
+import com.carsharing.booking.domain.model.DeliveryTerms;
 import com.carsharing.listing.events.CarListed;
+import com.carsharing.listing.events.DeliveryOptions;
+import com.carsharing.listing.events.ListingDeliveryChanged;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import com.carsharing.listing.events.ListingBookingTermsChanged;
 import com.carsharing.listing.events.ListingDelisted;
 import com.carsharing.listing.events.ListingPaused;
@@ -33,6 +40,24 @@ public class ListingEventsListener {
                 terms(event.bookingMode(), event.advanceNoticeHours(), event.minTripDays(), event.maxTripDays()),
                 new CarSummary(event.carName(), event.thumbnailUrl(), event.city(), event.pickupAddress(),
                         event.pickupLatitude(), event.pickupLongitude(), event.pickupInstructions()));
+        deliveryChanged(event.listingId(), event.delivery());
+    }
+
+    @ApplicationModuleListener
+    void on(ListingDeliveryChanged event) {
+        deliveryChanged(event.listingId(), event.delivery());
+    }
+
+    /** Events from before delivery v1, and cars not delivered, carry no options: no delivery. */
+    private void deliveryChanged(UUID listingId, DeliveryOptions options) {
+        DeliveryTerms address = Objects.isNull(options) || Objects.isNull(options.radiusKm()) ? null
+                : new DeliveryTerms(options.radiusKm(), options.baseFee(), options.feePerKm(), options.freeFromDays());
+        List<AirportTerms> airports = Objects.isNull(options) || Objects.isNull(options.airports()) ? List.of()
+                : options.airports().stream()
+                        .map(airport -> AirportTerms.of(airport.code(), airport.name(), airport.latitude(),
+                                airport.longitude(), airport.fee(), airport.handover(), airport.instructions()))
+                        .toList();
+        calendarService.deliveryChanged(new ListingId(listingId), address, airports);
     }
 
     @ApplicationModuleListener

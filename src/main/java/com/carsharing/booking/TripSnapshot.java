@@ -13,7 +13,9 @@ import java.util.UUID;
  * @param status    the booking's status: {@code REQUESTED}, {@code CONFIRMED}, {@code IN_PROGRESS}, {@code COMPLETED},
  *                  {@code CANCELLED}, {@code DECLINED} or {@code EXPIRED}
  * @param carName   the car as the renter booked it; {@code null} on bookings before booking plan v5
+ * @param delivery  delivery v1: {@code ADDRESS} or {@code AIRPORT} when the host brings the car, {@code null} when
+ *                  the renter picks it up at its spot
  */
 public record TripSnapshot(UUID bookingId, UUID listingId, UUID renterId, UUID hostId, LocalDate startDate, LocalDate endDate,
-                           String status, String carName) {
+                           String status, String carName, String delivery) {
 }

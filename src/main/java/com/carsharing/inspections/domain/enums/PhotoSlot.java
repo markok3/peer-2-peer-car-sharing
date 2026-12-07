@@ -10,7 +10,9 @@ public enum PhotoSlot {
     INTERIOR_BACK("back seats"),
     TRUNK("trunk"),
     DASHBOARD("dashboard"),
-    DAMAGE("damage");
+    DAMAGE("damage"),
+    /** Delivery v1: where the renter left a delivered car, at check-out. */
+    PARKING("photo of where you left the car");
 
     private final String label;
 

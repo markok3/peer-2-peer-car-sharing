@@ -15,7 +15,12 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Year;
 import java.util.Optional;
+import com.carsharing.listing.application.dto.AirportResponse;
+import com.carsharing.listing.application.dto.ChangeDeliveryRequest;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
+import com.carsharing.listing.domain.enums.Airport;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.ListingBrowseRequest;
 import com.carsharing.listing.application.dto.ListingCitiesRequest;
@@ -136,6 +141,18 @@ public class ListingServiceImpl implements IListingService {
         return changeOwn(actor, listingId, listing -> listing.changeDailyPrice(mapper.toMoney(request.dailyPrice())));
     }
 
+    @Override
+    public ListingResponse changeDelivery(UUID actor, UUID listingId, ChangeDeliveryRequest request) {
+        return changeOwn(actor, listingId, listing -> listing.changeDelivery(mapper.toDeliveryOffer(request.address()),
+                mapper.toAirportDeliveries(request.airports())));
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<AirportResponse> airports() {
+        return mapper.toAirportResponses(List.of(Airport.values()));
+    }
+
     // --- Lifecycle ----------------------------------------------------------------------------------------------
 
     /** Loads Listing's view of the host (empty while the host account is not activated); the listing decides. */
@@ -217,10 +234,28 @@ public class ListingServiceImpl implements IListingService {
         SearchArea area = new SearchArea(search.latitude(), search.longitude(), search.radiusKm());
         ListingSearchCriteria criteria = ListingSearchCriteria.within(area, search.bodyType(), search.transmission(),
                 search.fuelType(), search.minSeats(), search.maxDailyPrice());
+        List<Airport> airports = area.airportsInside();
 
-        List<ListingMatch> matches = listings.searchActive(criteria).stream()
-                .map(listing -> new ListingMatch(listing, area.distanceKmTo(listing.approximateLocation())))
+        Map<ListingId, ListingMatch> found = new LinkedHashMap<>();
+        listings.searchActive(criteria).stream()
+                .map(listing -> new ListingMatch(listing, area.distanceKmTo(listing.approximateLocation()),
+                        nearestAirportOf(listing, airports, area)))
                 .filter(match -> area.covers(match.distanceKm()))
+                .filter(match -> !search.deliveryOnly() || Objects.nonNull(match.airport())
+                        || match.listing().deliversTo(search.latitude(), search.longitude()))
+                .forEach(match -> found.put(match.listing().getId(), match));
+        // Cars from elsewhere that the host hands over at an airport in the area show at that airport (delivery v1).
+        if (!airports.isEmpty()) {
+            listings.searchActive(criteria.deliveringToAnyOf(airports)).stream()
+                    .filter(listing -> !found.containsKey(listing.getId()))
+                    .forEach(listing -> {
+                        Airport airport = nearestAirportOf(listing, airports, area);
+                        if (Objects.nonNull(airport)) {
+                            found.put(listing.getId(), new ListingMatch(listing, area.distanceKmTo(airport), airport));
+                        }
+                    });
+        }
+        List<ListingMatch> matches = found.values().stream()
                 .sorted(Comparator.comparingDouble(ListingMatch::distanceKm))
                 .toList();
 
@@ -231,6 +266,14 @@ public class ListingServiceImpl implements IListingService {
                 matches.stream().map(match -> match.listing().getId().value()).toList(),
                 search.period().startDate(), search.period().endDate());
         return matches.stream().filter(match -> !taken.contains(match.listing().getId().value())).toList();
+    }
+
+    /** The airport in the area nearest to its centre that the host hands this car over at, or {@code null}. */
+    private static Airport nearestAirportOf(Listing listing, List<Airport> airports, SearchArea area) {
+        return airports.stream()
+                .filter(airport -> listing.airportDelivery(airport).isPresent())
+                .min(Comparator.comparingDouble(area::distanceKmTo))
+                .orElse(null);
     }
 
     private ListingResponse changeOwn(UUID actor, UUID listingId, Consumer<Listing> change) {
