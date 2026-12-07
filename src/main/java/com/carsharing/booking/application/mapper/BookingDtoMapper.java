@@ -71,6 +71,8 @@ public interface BookingDtoMapper {
     @Mapping(target = "dailyPriceCurrency", source = "calendar.dailyPrice.currency")
     @Mapping(target = "bookingMode", source = "calendar.terms.bookingMode")
     @Mapping(target = "bookable", source = "calendar.bookable")
+    // The window's active blocks, never calendar.blocks (which keeps unblocked ones as history).
+    @Mapping(target = "blocks", source = "blocks")
     HostCalendarResponse toHostCalendar(CarCalendar calendar, List<BookingResponse> bookings,
                                         List<BookingResponse> requests, List<CalendarBlockResponse> blocks);
 
