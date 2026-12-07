@@ -5,7 +5,7 @@ Hosts list their cars, renters book them. A Spring Modulith modular monolith wit
 | Module | What it does |
 |---|---|
 | **Renters** | Renter accounts: opened on the first login, driver's license submitted by the renter and verified by staff, suspended by staff or closed by the renter. |
-| **Hosts** | Host accounts. Hosts are independent contractors: they add a profile photo, confirm a mobile number, submit a driver's license, add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
+| **Hosts** | Host accounts. Hosts are independent contractors: they add a profile photo, confirm a mobile number, add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
 | **Listing** | Hosts list a car step by step (Turo style, resumable), publish, pause, resume and delist it. Renters search by location, dates and car type. |
 | **Vehicle catalog** | Makes, models and model years (at most 20 years old) for the "Your car" step, and VIN decoding. Stateless: NHTSA vPIC plus a curated list of EU models. |
 | **Booking** | Renters book and cancel; hosts complete bookings. Each car's calendar prevents overlapping bookings. |
@@ -85,7 +85,7 @@ placeholder images from `picsum.photos`, for example `https://picsum.photos/seed
 
 Design and reasons: [v1, step by step](docs/listing/listing-wizard-v1-step-by-step.md). The host portal's wizard
 (`/host/vehicles/new`) saves each step to the module that owns it: car steps to Listing, host steps (profile photo,
-mobile number, driver's license, payout) to Hosts. A listing is `IN_PROGRESS` until submitted, then `ACTIVE` (or
+mobile number, payout) to Hosts. A listing is `IN_PROGRESS` until submitted, then `ACTIVE` (or
 `SUBMITTED` until the host account is activated); an active listing can be paused and resumed. `GET /listings/mine/{id}`
 returns `completedSteps` and `nextStep`, so the wizard resumes where the host stopped.
 
@@ -189,14 +189,12 @@ STAFF_TOKEN=$(token staff admin@example.com admin)
 curl -s -X PUT $API/hosts/me -H "Authorization: Bearer $HOST_TOKEN"
 RENTER=$(curl -s -X PUT $API/renters/me -H "Authorization: Bearer $RENTER_TOKEN" | jq -r .id)
 
-# Ana onboards as a host: profile photo (an image she uploaded through Media, see "Images"), mobile number, driver's
-# license, payout account, host agreement, activation. scripts/seed-demo.sh shows the profile photo upload.
+# Ana onboards as a host: profile photo (an image she uploaded through Media, see "Images"), mobile number, payout
+# account, host agreement, activation. scripts/seed-demo.sh shows the profile photo upload.
 curl -s -X POST $API/hosts/me/phone-verification -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"phoneNumber":"+38970123456"}'
 curl -s -X PUT $API/hosts/me/phone-number -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"phoneNumber":"+38970123456","code":"000000"}'   # the code from the log, or PHONE_VERIFICATION_FIXED_CODE
-curl -s -X PUT $API/hosts/me/driver-license -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"country":"MK","number":"MK1234567","firstName":"Ana","lastName":"Host","dateOfBirth":"1990-04-12","expiresOn":"2032-04-12"}'
 curl -s -X PUT $API/hosts/me/payout-account -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}'
 curl -s -X POST $API/hosts/me/agreement-acceptance -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
@@ -248,8 +246,7 @@ listing and booking it.
 | `PUT /hosts/me/profile-photo` | HOST | Set the profile photo (`imageId` of a public image the host uploaded) |
 | `POST /hosts/me/phone-verification` | HOST | Send a code to a mobile number (202) |
 | `PUT /hosts/me/phone-number` | HOST | Confirm the mobile number with the code |
-| `PUT /hosts/me/driver-license` | HOST | Submit the host's driver's license (host at least 21, license valid) |
-| `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, driver's license, payout account and current agreement); the host can then list |
+| `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, payout account and current agreement); the host can then list |
 | `POST /hosts/me/closure` | HOST | Close the account; the host's cars are delisted |
 | `GET /admin/renters/{id}` | STAFF | Get a renter account |
 | `POST /admin/renters/{id}/driver-license/verification` | STAFF | Verify the renter's license |

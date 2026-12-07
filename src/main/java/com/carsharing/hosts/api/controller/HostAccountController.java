@@ -4,7 +4,6 @@ import com.carsharing.hosts.application.dto.AcceptAgreementRequest;
 import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
-import com.carsharing.hosts.application.dto.SubmitDriverLicenseRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
 import com.carsharing.hosts.application.service.IHostAccountService;
@@ -62,12 +61,6 @@ public class HostAccountController {
     public HostAccountResponse verifyPhoneNumber(@CurrentAccount UUID me,
                                                  @Valid @RequestBody VerifyPhoneNumberRequest request) {
         return hostAccountService.verifyPhoneNumber(me, request);
-    }
-
-    @PutMapping("/driver-license")
-    public HostAccountResponse submitDriverLicense(@CurrentAccount UUID me,
-                                                   @Valid @RequestBody SubmitDriverLicenseRequest request) {
-        return hostAccountService.submitDriverLicense(me, request);
     }
 
     /** Payout placeholder: the account is saved, no payment provider is connected yet. */

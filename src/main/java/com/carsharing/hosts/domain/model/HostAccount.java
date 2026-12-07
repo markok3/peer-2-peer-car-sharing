@@ -38,7 +38,7 @@ import org.hibernate.envers.Audited;
  * Opened on the first login of a user of the Keycloak realm {@code hosts}; the id is that user's {@code sub}.
  * Keycloak owns the credentials, the name and the email: they are copied here on every login.
  * A new host is {@code ONBOARDING}; it becomes {@code ACTIVE} (and may list cars) once it has a profile photo, a
- * verified mobile number, a driver's license of an adult of at least {@value #MIN_HOST_AGE} that has not expired, a
+ * verified mobile number, a
  * payout account and the current contractor agreement accepted ({@link #missingForActivation}). These are the host
  * steps of listing a first car; they are done once per account. A host account never books cars; renters have their
  * own logins.
@@ -53,8 +53,6 @@ import org.hibernate.envers.Audited;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 public class HostAccount extends BaseAggregateRoot {
-
-    public static final int MIN_HOST_AGE = 21;
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -87,16 +85,6 @@ public class HostAccount extends BaseAggregateRoot {
     @Embedded
     @AttributeOverride(name = "value", column = @Column(name = "phone_number"))
     private PhoneNumber phoneNumber;
-
-    /** {@code null} until the host enters it. */
-    @Embedded
-    @AttributeOverride(name = "country", column = @Column(name = "license_country"))
-    @AttributeOverride(name = "number", column = @Column(name = "license_number"))
-    @AttributeOverride(name = "firstName", column = @Column(name = "license_first_name"))
-    @AttributeOverride(name = "lastName", column = @Column(name = "license_last_name"))
-    @AttributeOverride(name = "dateOfBirth", column = @Column(name = "license_date_of_birth"))
-    @AttributeOverride(name = "expiresOn", column = @Column(name = "license_expires_on"))
-    private DriverLicense driverLicense;
 
     @Enumerated(EnumType.STRING)
     private HostStatus status;
@@ -169,21 +157,6 @@ public class HostAccount extends BaseAggregateRoot {
         this.phoneNumber = Guard.notNull(number, "phoneNumber");
     }
 
-    /**
-     * Step "Driver's license": it must not be expired and the host must be at least {@value #MIN_HOST_AGE}.
-     */
-    public void submitDriverLicense(DriverLicense license, LocalDate today) {
-        ensureOpen();
-        Guard.notNull(license, "driverLicense");
-        if (license.isExpiredOn(today)) {
-            throw new BusinessRuleViolationException("The driver's license has expired");
-        }
-        if (license.holderAgeOn(today) < MIN_HOST_AGE) {
-            throw new BusinessRuleViolationException("Hosts must be at least %d years old".formatted(MIN_HOST_AGE));
-        }
-        this.driverLicense = license;
-    }
-
     /** Sets or replaces where earnings are paid (step "Payout"; no payment provider yet, only saved). */
     public void changePayoutAccount(PayoutAccount payoutAccount) {
         ensureOpen();
@@ -222,9 +195,6 @@ public class HostAccount extends BaseAggregateRoot {
         }
         if (Objects.isNull(phoneNumber)) {
             missing.add(OnboardingItem.PHONE_NUMBER);
-        }
-        if (Objects.isNull(driverLicense)) {
-            missing.add(OnboardingItem.DRIVER_LICENSE);
         }
         if (Objects.isNull(payoutAccount)) {
             missing.add(OnboardingItem.PAYOUT_ACCOUNT);

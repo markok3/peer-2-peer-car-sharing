@@ -66,9 +66,6 @@ curl -sf -X POST "$API/hosts/me/phone-verification" "${as_host[@]}" -H "$JSON" -
 curl -sf -X PUT "$API/hosts/me/phone-number" "${as_host[@]}" -H "$JSON" \
   -d '{"phoneNumber":"'"$PHONE"'","code":"'"${PHONE_CODE:-000000}"'"}' > /dev/null
 
-curl -sf -X PUT "$API/hosts/me/driver-license" "${as_host[@]}" -H "$JSON" \
-  -d '{"country":"MK","number":"MK1234567","firstName":"Ana","lastName":"Host","dateOfBirth":"1990-04-12","expiresOn":"2032-04-12"}' \
-  > /dev/null
 curl -sf -X PUT "$API/hosts/me/payout-account" "${as_host[@]}" -H "$JSON" \
   -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}' > /dev/null
 VERSION=$(curl -sf "$API/hosts/me" "${as_host[@]}" | grep -o '"requiredAgreementVersion":"[^"]*"' | cut -d'"' -f4)
