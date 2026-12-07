@@ -73,6 +73,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/mine", "/api/v1/listings/mine/**").hasRole(HOST)
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/media/images", "/api/v1/media/images/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/car-calendars/**").permitAll()
                         .requestMatchers("/api/v1/listings/**").hasRole(HOST)
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole(RENTER)
                         .requestMatchers("/api/v1/bookings/**").hasAnyRole(RENTER, HOST)

@@ -19,8 +19,8 @@ import com.carsharing.booking.domain.repository.BookingRepository;
 import com.carsharing.booking.domain.repository.CarCalendarRepository;
 import com.carsharing.booking.domain.repository.RenterRepository;
 import com.carsharing.shared.domain.DateRange;
-import com.carsharing.shared.domain.Money;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -50,7 +50,7 @@ public class BookingServiceImpl implements IBookingService {
     private final BookingProperties properties;
 
     @Override
-    public BookingResponse book(UUID actor, CreateBookingRequest request) {
+    public BookingResponse book(UUID actor, String firstName, CreateBookingRequest request) {
         RenterId renterId = mapper.toRenterId(actor);
         ListingId listingId = mapper.toListingId(request.listingId());
         DateRange period = mapper.toPeriod(request);
@@ -60,8 +60,9 @@ public class BookingServiceImpl implements IBookingService {
                 .orElseThrow(() -> new CarNotBookableException(listingId));
 
         BookingId bookingId = BookingId.newId();
-        Money totalPrice = calendar.reserve(bookingId, period, clock.instant(), properties.zone());
-        Booking booking = Booking.confirm(bookingId, listingId, renterId, calendar.getHostId(), period, totalPrice);
+        Instant now = clock.instant();
+        calendar.reserve(bookingId, period, now, properties.zone());
+        Booking booking = Booking.placeInstant(bookingId, calendar, renterId, firstName, period, now);
 
         calendars.save(calendar);
         return mapper.toResponse(bookings.save(booking));

@@ -1,5 +1,6 @@
 package com.carsharing.booking.domain.model;
 
+import com.carsharing.booking.domain.enums.BookingMode;
 import com.carsharing.booking.domain.enums.BookingStatus;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
@@ -18,7 +19,9 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -72,6 +75,30 @@ public class Booking extends BaseAggregateRoot {
     @Enumerated(EnumType.STRING)
     private BookingStatus status;
 
+    /** How the car was booked: instantly, or as a request the host answers. {@code null} on bookings before plan v5. */
+    @Enumerated(EnumType.STRING)
+    private BookingMode bookingMode;
+
+    /** When the renter booked or sent the request. {@code null} on bookings before plan v5. */
+    private Instant placedAt;
+
+    /** The car as it was when the renter booked, so the trip keeps it. {@code null} on bookings before plan v5. */
+    @Embedded
+    @AttributeOverride(name = "carName", column = @Column(name = "car_name"))
+    @AttributeOverride(name = "thumbnailUrl", column = @Column(name = "car_thumbnail_url"))
+    @AttributeOverride(name = "city", column = @Column(name = "car_city"))
+    @AttributeOverride(name = "pickupAddress", column = @Column(name = "car_pickup_address"))
+    private CarSummary carSummary;
+
+    /** The renter's first name, for the host ("Bo wants to book"). {@code null} on bookings before plan v5. */
+    private String renterFirstName;
+
+    /** The daily price the trip was priced at. {@code null} on bookings before plan v5. */
+    @Embedded
+    @AttributeOverride(name = "amount", column = @Column(name = "daily_price_amount"))
+    @AttributeOverride(name = "currency", column = @Column(name = "daily_price_currency"))
+    private Money dailyPrice;
+
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
         this.id = Guard.notNull(id, "id");
@@ -83,15 +110,47 @@ public class Booking extends BaseAggregateRoot {
         this.status = Guard.notNull(status, "status");
     }
 
-    /**
-     * Created once the car's calendar has accepted the reservation.
-     */
-    public static Booking confirm(BookingId id, ListingId listingId, RenterId renterId, HostId hostId,
-                                  DateRange period, Money totalPrice) {
-        Booking booking = new Booking(id, listingId, renterId, hostId, period, totalPrice, BookingStatus.CONFIRMED);
-        booking.registerEvent(BookingConfirmed.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
-                period.startDate(), period.endDate(), totalPrice));
+    private static Booking place(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
+                                 DateRange period, Instant placedAt, BookingMode mode, BookingStatus status) {
+        Booking booking = new Booking(id, car.getListingId(), renterId, car.getHostId(), period,
+                car.priceOf(period), status);
+        booking.bookingMode = mode;
+        booking.placedAt = Guard.notNull(placedAt, "placedAt");
+        booking.carSummary = car.getCarSummary();
+        booking.renterFirstName = renterFirstName;
+        booking.dailyPrice = car.getDailyPrice();
         return booking;
+    }
+
+    /**
+     * An instant booking: created once the car's calendar has reserved the dates ({@link CarCalendar#reserve}),
+     * confirmed at once.
+     */
+    public static Booking placeInstant(BookingId id, CarCalendar car, RenterId renterId, String renterFirstName,
+                                       DateRange period, Instant placedAt) {
+        Booking booking = place(id, car, renterId, renterFirstName, period, placedAt, BookingMode.INSTANT,
+                BookingStatus.CONFIRMED);
+        booking.registerConfirmed("INSTANT");
+        return booking;
+    }
+
+    private void registerConfirmed(String confirmation) {
+        registerEvent(BookingConfirmed.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                period.startDate(), period.endDate(), totalPrice, confirmation, carName(), city()));
+    }
+
+    /** The car's name as the renter booked it, or {@code null} on old bookings. */
+    public String carName() {
+        return Objects.isNull(carSummary) ? null : carSummary.carName();
+    }
+
+    /** The pick-up address is only for a renter whose trip is confirmed (or under way, or over). */
+    public String visiblePickupAddress() {
+        return Objects.isNull(carSummary) || status == BookingStatus.CANCELLED ? null : carSummary.pickupAddress();
+    }
+
+    private String city() {
+        return Objects.isNull(carSummary) ? null : carSummary.city();
     }
 
 
