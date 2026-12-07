@@ -1,5 +1,6 @@
 package com.carsharing.listing.domain.model;
 
+import com.carsharing.listing.domain.enums.Airport;
 import com.carsharing.listing.domain.enums.CarUsage;
 import com.carsharing.listing.domain.enums.Feature;
 import com.carsharing.listing.domain.enums.ListingStatus;
@@ -9,7 +10,10 @@ import com.carsharing.listing.domain.enums.OdometerRange;
 import com.carsharing.listing.domain.enums.SharingGoal;
 import com.carsharing.listing.domain.exception.ListingNotFoundException;
 import com.carsharing.listing.domain.exception.NotAHostException;
+import com.carsharing.listing.events.AirportDeliveryOption;
 import com.carsharing.listing.events.CarListed;
+import com.carsharing.listing.events.DeliveryOptions;
+import com.carsharing.listing.events.ListingDeliveryChanged;
 import com.carsharing.listing.events.ListingBookingTermsChanged;
 import com.carsharing.listing.events.ListingDelisted;
 import com.carsharing.listing.events.ListingPaused;
@@ -125,6 +129,31 @@ public class Listing extends BaseAggregateRoot {
     @Embedded
     private RentalTerms rentalTerms;
 
+    // --- Delivery (delivery v1, optional, after the car is listed) -------------------------------------------------
+
+    /** Delivery to the renter's address; {@code null} when the host does not deliver to addresses. */
+    @Embedded
+    @AttributeOverride(name = "radiusKm", column = @Column(name = "delivery_radius_km"))
+    @AttributeOverride(name = "baseFee.amount", column = @Column(name = "delivery_base_fee_amount"))
+    @AttributeOverride(name = "baseFee.currency", column = @Column(name = "delivery_base_fee_currency"))
+    @AttributeOverride(name = "feePerKm.amount", column = @Column(name = "delivery_fee_per_km_amount"))
+    @AttributeOverride(name = "feePerKm.currency", column = @Column(name = "delivery_fee_per_km_currency"))
+    @AttributeOverride(name = "freeFromDays", column = @Column(name = "delivery_free_from_days"))
+    private DeliveryOffer delivery;
+
+    /** Airports the host hands the car over at, one entry per airport; {@code null} on listings from before. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "airport_deliveries", columnDefinition = "jsonb")
+    private List<AirportDelivery> airportDeliveries;
+
+    /**
+     * Search key: the codes of {@link #airportDeliveries} between commas (",SKP,OHD,"), so search can find the cars
+     * that deliver to an airport without reading JSON. {@code null} when none.
+     */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "delivery_airport_codes")
+    private String deliveryAirportCodes;
+
     // --- Step VEHICLE_DETAILS -----------------------------------------------------------------------------------
 
     @Embedded
@@ -167,6 +196,7 @@ public class Listing extends BaseAggregateRoot {
         this.features = EnumSet.noneOf(Feature.class);
         this.photos = List.of();
         this.completedSteps = EnumSet.noneOf(ListingStep.class);
+        this.airportDeliveries = List.of();
         this.status = ListingStatus.IN_PROGRESS;
     }
 
@@ -432,6 +462,53 @@ public class Listing extends BaseAggregateRoot {
         }
     }
 
+    // --- Delivery -------------------------------------------------------------------------------------------------
+
+    /**
+     * The host sets how they deliver the car (delivery v1): to addresses within a radius ({@code addressDelivery},
+     * {@code null} for not at all) and at airports (one entry per airport, empty for none). Replaces what was set
+     * before. Fees are in the car's currency; address delivery needs the car's pick-up spot (step CAR), since the
+     * radius is measured from it. An active car tells Booking ({@link ListingDeliveryChanged}).
+     */
+    public void changeDelivery(DeliveryOffer addressDelivery, List<AirportDelivery> airports) {
+        List<AirportDelivery> newAirports = List.copyOf(Objects.requireNonNullElse(airports, List.of()));
+        Guard.isTrue(newAirports.stream().map(AirportDelivery::airport).distinct().count() == newAirports.size(),
+                "each airport can be added only once");
+        if (Objects.nonNull(addressDelivery)) {
+            Guard.isTrue(Objects.nonNull(location), "add the car's pick-up spot before offering delivery");
+            ensureCarCurrency(addressDelivery.currency());
+        }
+        newAirports.forEach(airport -> ensureCarCurrency(airport.feeCurrency()));
+        DeliveryOptions before = deliveryOptions();
+        this.delivery = addressDelivery;
+        this.airportDeliveries = newAirports;
+        this.deliveryAirportCodes = newAirports.isEmpty() ? null : newAirports.stream()
+                .map(airport -> airport.airport().name())
+                .collect(Collectors.joining(",", ",", ","));
+        DeliveryOptions now = deliveryOptions();
+        if (status == ListingStatus.ACTIVE && !Objects.equals(before, now)) {
+            registerEvent(ListingDeliveryChanged.of(id.value(), now));
+        }
+    }
+
+    public List<AirportDelivery> getAirportDeliveries() {
+        return Objects.isNull(airportDeliveries) ? List.of() : List.copyOf(airportDeliveries);
+    }
+
+    /** The host's handover at this airport, if they offer one. */
+    public Optional<AirportDelivery> airportDelivery(Airport airport) {
+        return getAirportDeliveries().stream().filter(offer -> offer.airport() == airport).findFirst();
+    }
+
+    /**
+     * Whether the host delivers to this point (an address search), measured from the real pick-up spot; the answer
+     * says nothing more precise than yes or no.
+     */
+    public boolean deliversTo(double latitude, double longitude) {
+        return Objects.nonNull(delivery) && Objects.nonNull(location)
+                && delivery.covers(location.distanceKmTo(latitude, longitude));
+    }
+
     public Set<Feature> getFeatures() {
         return Set.copyOf(features);
     }
@@ -476,7 +553,28 @@ public class Listing extends BaseAggregateRoot {
                 availability.advanceNotice().duration().toHours(), availability.minTripDays(),
                 availability.maxTripDays(), summary.carName(), summary.thumbnailUrl(), summary.city(),
                 summary.pickupAddress(), summary.pickupLatitude(), summary.pickupLongitude(),
-                summary.pickupInstructions()));
+                summary.pickupInstructions(), deliveryOptions()));
+    }
+
+    /** Delivery as Booking copies it; {@code null} when the host does not deliver at all. */
+    private DeliveryOptions deliveryOptions() {
+        List<AirportDeliveryOption> airports = getAirportDeliveries().stream()
+                .map(offer -> new AirportDeliveryOption(offer.airport().name(), offer.airport().displayName(),
+                        offer.airport().latitude(), offer.airport().longitude(), offer.fee(),
+                        offer.handover().name(), offer.instructions()))
+                .toList();
+        if (Objects.isNull(delivery) && airports.isEmpty()) {
+            return null;
+        }
+        return Objects.isNull(delivery)
+                ? new DeliveryOptions(null, null, null, null, airports)
+                : new DeliveryOptions(delivery.radiusKm(), delivery.baseFee(), delivery.feePerKm(),
+                        delivery.freeFromDays(), airports);
+    }
+
+    private void ensureCarCurrency(String currency) {
+        Guard.isTrue(Objects.isNull(dailyPrice) || dailyPrice.currency().equals(currency),
+                "delivery fees must be in the car's currency");
     }
 
     /**

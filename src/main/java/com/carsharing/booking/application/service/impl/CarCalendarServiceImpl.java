@@ -1,7 +1,9 @@
 package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.application.service.ICarCalendarService;
+import com.carsharing.booking.domain.model.AirportTerms;
 import com.carsharing.booking.domain.model.BookingId;
+import com.carsharing.booking.domain.model.DeliveryTerms;
 import com.carsharing.booking.domain.model.BookingTerms;
 import com.carsharing.booking.domain.model.CarCalendar;
 import com.carsharing.booking.domain.model.CarSummary;
@@ -48,6 +50,14 @@ public class CarCalendarServiceImpl implements ICarCalendarService {
     public void bookingTermsChanged(ListingId listingId, BookingTerms terms) {
         calendars.findById(listingId).ifPresent(calendar -> {
             calendar.changeBookingTerms(terms);
+            calendars.save(calendar);
+        });
+    }
+
+    @Override
+    public void deliveryChanged(ListingId listingId, DeliveryTerms addressDelivery, List<AirportTerms> airports) {
+        calendars.findById(listingId).ifPresent(calendar -> {
+            calendar.changeDelivery(addressDelivery, airports);
             calendars.save(calendar);
         });
     }

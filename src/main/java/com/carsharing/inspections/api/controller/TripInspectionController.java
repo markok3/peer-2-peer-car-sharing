@@ -1,6 +1,7 @@
 package com.carsharing.inspections.api.controller;
 
 import com.carsharing.inspections.application.dto.AttachPhotoRequest;
+import com.carsharing.inspections.application.dto.ParkingSpotRequest;
 import com.carsharing.inspections.application.dto.RecordDashboardRequest;
 import com.carsharing.inspections.application.dto.ReportDamageRequest;
 import com.carsharing.inspections.application.dto.TripInspectionResponse;
@@ -70,6 +71,14 @@ public class TripInspectionController {
                                                @PathVariable String stage,
                                                @Valid @RequestBody ReportDamageRequest request) {
         return inspectionService.reportDamage(actor, bookingId, stage, request);
+    }
+
+    /** Delivery v1: at the check-out of a delivered trip, where the renter left the car (pin, note, photo). */
+    @PutMapping("/{stage}/parking-spot")
+    public TripInspectionResponse markParkingSpot(@CurrentAccount UUID actor, @PathVariable UUID bookingId,
+                                                  @PathVariable String stage,
+                                                  @Valid @RequestBody ParkingSpotRequest request) {
+        return inspectionService.markParkingSpot(actor, bookingId, stage, request);
     }
 
     @PostMapping("/{stage}/completion")

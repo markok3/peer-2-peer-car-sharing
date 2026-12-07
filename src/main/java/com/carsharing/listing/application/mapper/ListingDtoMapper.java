@@ -1,6 +1,17 @@
 package com.carsharing.listing.application.mapper;
 
+import com.carsharing.listing.application.dto.AirportDeliveryDto;
+import com.carsharing.listing.application.dto.AirportDeliveryResponse;
+import com.carsharing.listing.application.dto.AirportResponse;
 import com.carsharing.listing.application.dto.CarDto;
+import com.carsharing.listing.application.dto.DeliveryOfferDto;
+import com.carsharing.listing.application.dto.DeliveryResponse;
+import com.carsharing.listing.application.dto.FeeDto;
+import com.carsharing.listing.application.dto.PublicAirportDeliveryResponse;
+import com.carsharing.listing.application.dto.PublicDeliveryResponse;
+import com.carsharing.listing.domain.enums.Airport;
+import com.carsharing.listing.domain.model.AirportDelivery;
+import com.carsharing.listing.domain.model.DeliveryOffer;
 import com.carsharing.listing.application.dto.CarPhotoDto;
 import com.carsharing.listing.application.dto.ListingBrowseRequest;
 import com.carsharing.listing.application.dto.ListingCitiesRequest;
@@ -76,6 +87,62 @@ public interface ListingDtoMapper {
         return Objects.isNull(dto) ? null : Money.of(dto.amount(), dto.currency());
     }
 
+    /** {@code null} when the host does not deliver to addresses; a fee per km of 0 means none. */
+    default DeliveryOffer toDeliveryOffer(DeliveryOfferDto dto) {
+        if (Objects.isNull(dto)) {
+            return null;
+        }
+        return new DeliveryOffer(dto.radiusKm(), toMoney(dto.baseFee()), toMoney(dto.feePerKm()), dto.freeFromDays());
+    }
+
+    default List<AirportDelivery> toAirportDeliveries(List<AirportDeliveryDto> dtos) {
+        return Objects.requireNonNullElse(dtos, List.<AirportDeliveryDto>of()).stream()
+                .map(dto -> AirportDelivery.of(dto.airport(), toMoney(dto.fee()), dto.handover(), dto.instructions()))
+                .toList();
+    }
+
+    default Money toMoney(FeeDto dto) {
+        return Objects.isNull(dto) ? null : Money.of(dto.amount(), dto.currency());
+    }
+
+    default FeeDto toFee(Money money) {
+        return Objects.isNull(money) ? null : new FeeDto(money.amount(), money.currency());
+    }
+
+    default DeliveryOfferDto toDto(DeliveryOffer offer) {
+        return Objects.isNull(offer) ? null : new DeliveryOfferDto(offer.radiusKm(), toFee(offer.baseFee()),
+                toFee(offer.feePerKm()), offer.freeFromDays());
+    }
+
+    default DeliveryResponse toDeliveryResponse(Listing listing) {
+        return new DeliveryResponse(toDto(listing.getDelivery()), listing.getAirportDeliveries().stream()
+                .map(offer -> new AirportDeliveryResponse(offer.airport().name(), offer.airport().displayName(),
+                        offer.airport().city(), toFee(offer.fee()), offer.handover().name(), offer.instructions()))
+                .toList());
+    }
+
+    default PublicDeliveryResponse toPublicDelivery(Listing listing) {
+        return new PublicDeliveryResponse(toDto(listing.getDelivery()), listing.getAirportDeliveries().stream()
+                .map(this::toPublicAirport)
+                .toList());
+    }
+
+    default PublicAirportDeliveryResponse toPublicAirport(AirportDelivery offer) {
+        Airport airport = offer.airport();
+        return new PublicAirportDeliveryResponse(airport.name(), airport.displayName(), airport.city(),
+                airport.latitude(), airport.longitude(), toFee(offer.fee()), offer.handover().name());
+    }
+
+    default PublicAirportDeliveryResponse toPublicAirport(ListingMatch match) {
+        return Objects.isNull(match.airport()) ? null
+                : match.listing().airportDelivery(match.airport()).map(this::toPublicAirport).orElse(null);
+    }
+
+    default List<AirportResponse> toAirportResponses(List<Airport> airports) {
+        return airports.stream().map(airport -> new AirportResponse(airport.name(), airport.displayName(),
+                airport.city(), airport.latitude(), airport.longitude())).toList();
+    }
+
     default List<ImageId> toImageIds(List<UUID> ids) {
         return Objects.requireNonNullElse(ids, List.<UUID>of()).stream().map(ImageId::new).toList();
     }
@@ -85,6 +152,7 @@ public interface ListingDtoMapper {
 
     @Mapping(target = "radiusKm", expression = "java(request.radiusKmOrDefault())")
     @Mapping(target = "period", expression = "java(toPeriod(request))")
+    @Mapping(target = "deliveryOnly", expression = "java(Boolean.TRUE.equals(request.delivery()))")
     ListingSearch toSearch(ListingSearchRequest request);
 
     @Mapping(target = "criteria", source = "request")
@@ -104,6 +172,7 @@ public interface ListingDtoMapper {
     @Mapping(target = "nextStep", expression = "java(listing.nextStep().orElse(null))")
     @Mapping(target = "requiredSafetyStandardsVersion",
             expression = "java(SafetyStandardsAcknowledgement.CURRENT_VERSION)")
+    @Mapping(target = "delivery", expression = "java(toDeliveryResponse(listing))")
     ListingResponse toResponse(Listing listing);
 
     List<ListingResponse> toResponses(List<Listing> listings);
@@ -114,11 +183,13 @@ public interface ListingDtoMapper {
      */
     @Mapping(target = "host", ignore = true)
     @Mapping(target = "location", expression = "java(toPublicLocation(listing.approximateLocation()))")
+    @Mapping(target = "delivery", expression = "java(toPublicDelivery(listing))")
     PublicListingResponse toPublicResponse(Listing listing);
 
     /** The car page: the public listing with its host's first name and photo thumbnail (no host id). */
     @Mapping(target = "host", expression = "java(java.util.Objects.isNull(host) ? null : toPublicHost(host))")
     @Mapping(target = "location", expression = "java(toPublicLocation(listing.approximateLocation()))")
+    @Mapping(target = "delivery", expression = "java(toPublicDelivery(listing))")
     PublicListingResponse toPublicResponse(Listing listing, @Context HostProfile host);
 
     PublicLocationResponse toPublicLocation(ApproximateLocation location);
@@ -135,6 +206,7 @@ public interface ListingDtoMapper {
     @Mapping(target = "largeUrl", source = "urls.largeUrl")
     CarPhotoDto toDto(CarPhoto photo);
 
+    @Mapping(target = "airport", expression = "java(toPublicAirport(match))")
     ListingSearchResultResponse toResponse(ListingMatch match);
 
     List<ListingSearchResultResponse> toSearchResponses(List<ListingMatch> matches);

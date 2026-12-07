@@ -10,6 +10,7 @@ import java.util.UUID;
  * platform need: the host's id, plate, VIN, street address, condition, goals and the listing steps. Renters see the
  * city and the map position; the exact address comes with a booking.
  *
+ * @param delivery how the host delivers the car (radius, fees, airports); never {@code null}
  * @param photos in display order, cover photo first, with their permanent URLs
  * @param host   first name and profile photo of the host; only on the car page ({@code GET /listings/{id}}), {@code null}
  *               in lists and search results, and until Listing has heard of the host's profile
@@ -22,6 +23,7 @@ public record PublicListingResponse(
         MoneyDto dailyPrice,
         AvailabilityDto availability,
         RentalTermsDto rentalTerms,
+        PublicDeliveryResponse delivery,
         Set<Feature> features,
         String description,
         List<CarPhotoDto> photos,

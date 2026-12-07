@@ -14,7 +14,9 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 /**
- * Query parameters of {@code GET /api/v1/listings/search}. Give both dates or neither.
+ * Query parameters of {@code GET /api/v1/listings/search}. Give both dates or neither. {@code delivery=true}
+ * ("Deliver to me") keeps only cars the host would bring to the searched point, and cars handed over at an airport
+ * in the area.
  */
 public record ListingSearchRequest(
         @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
@@ -26,7 +28,8 @@ public record ListingSearchRequest(
         Transmission transmission,
         FuelType fuelType,
         @Min(1) @Max(9) Integer minSeats,
-        @DecimalMin(value = "0", inclusive = false) BigDecimal maxDailyPrice
+        @DecimalMin(value = "0", inclusive = false) BigDecimal maxDailyPrice,
+        Boolean delivery
 ) {
 
     public static final double DEFAULT_RADIUS_KM = 10;

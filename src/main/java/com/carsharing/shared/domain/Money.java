@@ -27,6 +27,19 @@ public record Money(BigDecimal amount, String currency) {
         return amount.signum() > 0;
     }
 
+    /** The sum of two amounts in the same currency. */
+    public Money plus(Money other) {
+        Guard.isTrue(currency.equals(other.currency), "can't add %s to %s".formatted(other.currency, currency));
+        return new Money(amount.add(other.amount), currency);
+    }
+
+    /** The difference of two amounts in the same currency; never negative. */
+    public Money minus(Money other) {
+        Guard.isTrue(currency.equals(other.currency),
+                "can't subtract %s from %s".formatted(other.currency, currency));
+        return new Money(amount.subtract(other.amount), currency);
+    }
+
     public Money times(long factor) {
         return new Money(amount.multiply(BigDecimal.valueOf(factor)), currency);
     }

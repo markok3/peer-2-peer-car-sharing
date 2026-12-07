@@ -1,6 +1,8 @@
 package com.carsharing.booking.application.service;
 
+import com.carsharing.booking.domain.model.AirportTerms;
 import com.carsharing.booking.domain.model.BookingId;
+import com.carsharing.booking.domain.model.DeliveryTerms;
 import com.carsharing.booking.domain.model.BookingTerms;
 import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
@@ -19,6 +21,9 @@ public interface ICarCalendarService extends ListingAvailability {
     void carListed(ListingId listingId, HostId hostId, Money dailyPrice, BookingTerms terms, CarSummary summary);
 
     void bookingTermsChanged(ListingId listingId, BookingTerms terms);
+
+    /** Delivery v1: the host changed how they deliver the car. */
+    void deliveryChanged(ListingId listingId, DeliveryTerms addressDelivery, List<AirportTerms> airports);
 
     void summaryChanged(ListingId listingId, CarSummary summary);
 

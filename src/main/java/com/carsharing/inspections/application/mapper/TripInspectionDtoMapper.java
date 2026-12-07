@@ -17,6 +17,8 @@ import com.carsharing.inspections.domain.model.NewDamage;
 import com.carsharing.inspections.domain.model.RenterId;
 import com.carsharing.inspections.domain.model.TripInspection;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
+import com.carsharing.inspections.application.dto.ParkingSpotRequest;
+import com.carsharing.inspections.domain.model.ParkingSpot;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import java.util.List;
 import java.util.Locale;
@@ -37,6 +39,8 @@ public interface TripInspectionDtoMapper {
     @Mapping(target = "fuelLevelEighths", source = "dashboard.fuelLevelEighths")
     @Mapping(target = "completedSteps", expression = "java(inspection.completedSteps().stream().map(Enum::name).toList())")
     @Mapping(target = "missing", expression = "java(inspection.missing())")
+    @Mapping(target = "parkingSpotRequired", expression = "java(inspection.needsParkingSpot())")
+    @Mapping(target = "parkingPhotoRequired", expression = "java(inspection.needsParkingPhoto())")
     TripInspectionResponse toResponse(TripInspection inspection);
 
     List<TripInspectionResponse> toResponses(List<TripInspection> inspections);
@@ -59,6 +63,10 @@ public interface TripInspectionDtoMapper {
 
     default List<CarDamageId> toDamageIds(List<UUID> ids) {
         return Objects.requireNonNullElse(ids, List.<UUID>of()).stream().map(CarDamageId::new).toList();
+    }
+
+    default ParkingSpot toParkingSpot(ParkingSpotRequest request) {
+        return new ParkingSpot(request.latitude(), request.longitude(), request.note());
     }
 
     default BookingId toBookingId(UUID id) {

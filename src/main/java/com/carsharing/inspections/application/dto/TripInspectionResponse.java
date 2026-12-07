@@ -16,6 +16,9 @@ import java.util.UUID;
  * @param newDamages         damage the renter found that was not known; enters the register on completion
  * @param completedSteps     {@code EXTERIOR}, {@code INTERIOR}, {@code DASHBOARD}, {@code DAMAGE}, in flow order
  * @param missing            what is still missing before it can be completed, in words for the renter
+ * @param parkingSpotRequired delivery v1: the check-out of a delivered trip asks where the car was left
+ * @param parkingPhotoRequired delivery v1: an airport return needs a photo of where the car was left
+ * @param parkingSpot        where the renter left a delivered car (its photo is the {@code PARKING} photo)
  */
 public record TripInspectionResponse(
         UUID id,
@@ -32,6 +35,9 @@ public record TripInspectionResponse(
         List<NewDamageResponse> newDamages,
         List<String> completedSteps,
         List<String> missing,
+        boolean parkingSpotRequired,
+        boolean parkingPhotoRequired,
+        ParkingSpotResponse parkingSpot,
         Instant startedAt,
         Instant completedAt
 ) {

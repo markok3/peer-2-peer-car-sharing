@@ -15,7 +15,9 @@ public interface TripQuotes {
     /**
      * @param renterId the renter who wants to book
      * @param endDate  the return day
+     * @param delivery where the host should deliver the car; {@code null} for picking it up at its spot
      * @return empty when Booking does not know the car
      */
-    Optional<TripQuote> quote(UUID renterId, UUID listingId, LocalDate startDate, LocalDate endDate);
+    Optional<TripQuote> quote(UUID renterId, UUID listingId, LocalDate startDate, LocalDate endDate,
+                              TripDelivery delivery);
 }
