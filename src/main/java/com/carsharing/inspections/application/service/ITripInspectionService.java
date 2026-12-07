@@ -5,6 +5,7 @@ import com.carsharing.inspections.application.dto.RecordDashboardRequest;
 import com.carsharing.inspections.application.dto.ReportDamageRequest;
 import com.carsharing.inspections.application.dto.TripInspectionResponse;
 import java.util.List;
+import com.carsharing.inspections.application.dto.ParkingSpotRequest;
 import java.util.UUID;
 
 /**
@@ -30,4 +31,7 @@ public interface ITripInspectionService {
     TripInspectionResponse reportDamage(UUID actor, UUID bookingId, String stage, ReportDamageRequest request);
 
     TripInspectionResponse complete(UUID actor, UUID bookingId, String stage);
+
+    /** Delivery v1, check-out of a delivered trip: where the renter left the car. */
+    TripInspectionResponse markParkingSpot(UUID actor, UUID bookingId, String stage, ParkingSpotRequest request);
 }

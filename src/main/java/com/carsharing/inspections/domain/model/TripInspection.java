@@ -43,7 +43,8 @@ import org.hibernate.type.SqlTypes;
  * One per trip and stage.
  * <p>
  * Steps: the four sides of the car, the front seats, the back seats and the trunk, the dashboard with the odometer and fuel level, and damage
- * found (photos and an optional note) or none. The renter fills them in any order and may redo one until the
+ * found (photos and an optional note) or none. At the check-out of a delivered trip (delivery v1) also where the renter
+ * left the car ({@link #markParkingSpot}). The renter fills them in any order and may redo one until the
  * inspection is completed; then it is the record of the car's condition and never changes. The trip starts (ends)
  * only once its check-in (check-out) is completed: Booking asks before it starts or ends the trip.
  * <p>
@@ -116,6 +117,16 @@ public class TripInspection extends BaseAggregateRoot {
     @Column(name = "new_damages", columnDefinition = "jsonb")
     private List<NewDamage> newDamages = new ArrayList<>();
 
+    /**
+     * Delivery v1: {@code ADDRESS} or {@code AIRPORT} when the host brought the car (then the check-out needs the
+     * {@link #parkingSpot}, and at an airport its photo); {@code null} otherwise and on inspections from before.
+     */
+    private String tripDelivery;
+
+    /** Check-out of a delivered trip: where the renter left the car; {@code null} until marked. */
+    @Embedded
+    private ParkingSpot parkingSpot;
+
     private Instant startedAt;
 
     private Instant completedAt;
@@ -127,6 +138,7 @@ public class TripInspection extends BaseAggregateRoot {
         this.stage = Guard.notNull(stage, "stage");
         this.renterId = trip.renterId();
         this.hostId = trip.hostId();
+        this.tripDelivery = trip.delivery();
         this.status = InspectionStatus.IN_PROGRESS;
         this.startedAt = Guard.notNull(startedAt, "startedAt");
     }
@@ -217,6 +229,41 @@ public class TripInspection extends BaseAggregateRoot {
         this.damageFound = true;
         this.stillThereDamageIds = confirmed.stream().map(CarDamageId::value).toList();
         this.newDamages = damages;
+    }
+
+    /**
+     * Delivery v1, check-out: where the renter left the car (a pin and an optional note), with a photo of the spot
+     * (required when the car was handed over at an airport). Replaces an earlier answer.
+     *
+     * @param imageId {@code null} for no photo
+     */
+    public void markParkingSpot(RenterId actor, ParkingSpot spot, ImageId imageId,
+                                Collection<RenterImage> knownImages) {
+        ensureEditableBy(actor);
+        if (stage != InspectionStage.CHECK_OUT) {
+            throw new BusinessRuleViolationException("Where you left the car is marked at check-out");
+        }
+        Guard.notNull(spot, "parking spot");
+        if (isAirportTrip() && Objects.isNull(imageId)) {
+            throw new BusinessRuleViolationException("Add a photo of where you left the car at the airport");
+        }
+        replacePhotos(PhotoSlot.PARKING, Objects.isNull(imageId) ? List.of()
+                : List.of(photoFor(PhotoSlot.PARKING, imageId, knownImages)));
+        this.parkingSpot = spot;
+    }
+
+    /** The check-out of a car the host delivered asks where the renter left it. */
+    public boolean needsParkingSpot() {
+        return stage == InspectionStage.CHECK_OUT && Objects.nonNull(tripDelivery);
+    }
+
+    /** An airport return also needs a photo of where the car was left. */
+    public boolean needsParkingPhoto() {
+        return needsParkingSpot() && isAirportTrip();
+    }
+
+    private boolean isAirportTrip() {
+        return "AIRPORT".equals(tripDelivery);
     }
 
     private NewDamage validNewDamage(DamageNote note) {
@@ -312,7 +359,11 @@ public class TripInspection extends BaseAggregateRoot {
         Stream<String> dashboardMissing = isDone(InspectionStep.DASHBOARD) ? Stream.empty()
                 : Stream.of("dashboard photo with odometer and fuel level");
         Stream<String> damageMissing = isDone(InspectionStep.DAMAGE) ? Stream.empty() : Stream.of("damage report");
-        return Stream.of(photosMissing, dashboardMissing, damageMissing).flatMap(s -> s).toList();
+        Stream<String> parkingMissing = !needsParkingSpot() ? Stream.empty()
+                : Objects.isNull(parkingSpot) ? Stream.of("where you left the car")
+                : isAirportTrip() && !hasPhotoIn(PhotoSlot.PARKING) ? Stream.of(PhotoSlot.PARKING.label())
+                : Stream.empty();
+        return Stream.of(photosMissing, dashboardMissing, damageMissing, parkingMissing).flatMap(s -> s).toList();
     }
 
     public boolean involves(UUID accountId) {
