@@ -8,6 +8,8 @@ import java.math.BigDecimal;
 
 /**
  * What a renter is looking for. {@code period} and the filters are optional.
+ *
+ * @param deliveryOnly only cars delivered to the searched point or at an airport in the area
  */
 public record ListingSearch(
         double latitude,
@@ -18,6 +20,7 @@ public record ListingSearch(
         Transmission transmission,
         FuelType fuelType,
         Integer minSeats,
-        BigDecimal maxDailyPrice
+        BigDecimal maxDailyPrice,
+        boolean deliveryOnly
 ) {
 }
