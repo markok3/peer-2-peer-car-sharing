@@ -1,5 +1,7 @@
 package com.carsharing.booking.application.service;
 
+import com.carsharing.booking.domain.model.BookingTerms;
+import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
 import com.carsharing.listing.ListingAvailability;
@@ -12,7 +14,11 @@ import java.util.List;
  */
 public interface ICarCalendarService extends ListingAvailability {
 
-    void carListed(ListingId listingId, HostId hostId, Money dailyPrice);
+    void carListed(ListingId listingId, HostId hostId, Money dailyPrice, BookingTerms terms, CarSummary summary);
+
+    void bookingTermsChanged(ListingId listingId, BookingTerms terms);
+
+    void summaryChanged(ListingId listingId, CarSummary summary);
 
     void priceChanged(ListingId listingId, Money dailyPrice);
 

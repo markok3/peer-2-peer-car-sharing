@@ -1,5 +1,6 @@
 package com.carsharing.booking.application.service.impl;
 
+import com.carsharing.booking.application.config.BookingProperties;
 import com.carsharing.booking.application.dto.BookingResponse;
 import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
@@ -46,6 +47,7 @@ public class BookingServiceImpl implements IBookingService {
     private final RenterRepository renters;
     private final BookingDtoMapper mapper;
     private final Clock clock;
+    private final BookingProperties properties;
 
     @Override
     public BookingResponse book(UUID actor, CreateBookingRequest request) {
@@ -58,7 +60,7 @@ public class BookingServiceImpl implements IBookingService {
                 .orElseThrow(() -> new CarNotBookableException(listingId));
 
         BookingId bookingId = BookingId.newId();
-        Money totalPrice = calendar.reserve(bookingId, period, today());
+        Money totalPrice = calendar.reserve(bookingId, period, clock.instant(), properties.zone());
         Booking booking = Booking.confirm(bookingId, listingId, renterId, calendar.getHostId(), period, totalPrice);
 
         calendars.save(calendar);
@@ -109,6 +111,6 @@ public class BookingServiceImpl implements IBookingService {
     }
 
     private LocalDate today() {
-        return LocalDate.now(clock);
+        return LocalDate.now(clock.withZone(properties.zone()));
     }
 }

@@ -9,9 +9,11 @@ import com.carsharing.listing.domain.enums.OdometerRange;
 import com.carsharing.listing.domain.enums.SharingGoal;
 import com.carsharing.listing.domain.exception.NotAHostException;
 import com.carsharing.listing.events.CarListed;
+import com.carsharing.listing.events.ListingBookingTermsChanged;
 import com.carsharing.listing.events.ListingDelisted;
 import com.carsharing.listing.events.ListingPaused;
 import com.carsharing.listing.events.ListingPriceChanged;
+import com.carsharing.listing.events.ListingSummaryChanged;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.ForbiddenOperationException;
@@ -223,10 +225,12 @@ public class Listing extends BaseAggregateRoot {
         Guard.notNull(newCar, "car");
         Guard.notNull(newCondition, "condition");
         ensureEligible(newCar, newCondition, currentYear);
+        Summary before = summary();
         this.car = newCar;
         this.condition = newCondition;
         this.location = Guard.notNull(newLocation, "location");
         complete(ListingStep.CAR);
+        publishSummaryChangeSince(before);
     }
 
     /** Step "Your goals" (optional). */
@@ -245,9 +249,15 @@ public class Listing extends BaseAggregateRoot {
 
     /** Step "Car availability": notice, trip lengths and the daily price. */
     public void setAvailability(Availability newAvailability, Money newDailyPrice) {
+        Availability before = availability;
         this.availability = Guard.notNull(newAvailability, "availability");
         changeDailyPrice(newDailyPrice);
         complete(ListingStep.AVAILABILITY);
+        if (status == ListingStatus.ACTIVE && !availability.equals(before)) {
+            registerEvent(ListingBookingTermsChanged.of(id.value(), availability.bookingMode().name(),
+                    availability.advanceNotice().duration().toHours(), availability.minTripDays(),
+                    availability.maxTripDays()));
+        }
     }
 
     /** Step "Vehicle details". */
@@ -271,6 +281,7 @@ public class Listing extends BaseAggregateRoot {
         Guard.isTrue(ids.size() <= MAX_PHOTOS, "a listing can have at most " + MAX_PHOTOS + " photos");
         Guard.isTrue(new HashSet<>(ids).size() == ids.size(), "a photo can be added only once");
         List<CarPhoto> arranged = ids.stream().map(imageId -> photoFor(imageId, knownImages)).toList();
+        Summary before = summary();
         if (isLive()) {
             Guard.isTrue(arranged.size() + photoUrls.size() >= MIN_PHOTOS,
                     "a published listing needs at least " + MIN_PHOTOS + " photo");
@@ -279,6 +290,7 @@ public class Listing extends BaseAggregateRoot {
         }
         this.photos = arranged;
         markPhotosStep();
+        publishSummaryChangeSince(before);
     }
 
     /**
@@ -289,17 +301,21 @@ public class Listing extends BaseAggregateRoot {
         if (!image.uploadedBy(hostId)) {
             return;
         }
+        Summary before = summary();
         this.photos = photos.stream()
                 .map(photo -> photo.shows(image.getId()) && photo.specVersion() < image.getSpecVersion()
                         ? CarPhoto.of(image) : photo)
                 .toList();
+        publishSummaryChangeSince(before);
     }
 
     /** Media rejected an image (not a picture, too large...): it is taken off the listing's photos. */
     public void imageRejected(ImageId imageId) {
         if (photos.stream().anyMatch(photo -> photo.shows(imageId) && !photo.processed())) {
+            Summary before = summary();
             this.photos = photos.stream().filter(photo -> !photo.shows(imageId)).toList();
             markPhotosStep();
+            publishSummaryChangeSince(before);
         }
     }
 
@@ -398,8 +414,10 @@ public class Listing extends BaseAggregateRoot {
     public void updateCarDetails(Car newCar, CarSpecs newSpecs, int currentYear) {
         Guard.notNull(newCar, "car");
         ensureEligible(newCar, condition, currentYear);
+        Summary before = summary();
         this.car = newCar;
         this.specs = Guard.notNull(newSpecs, "specs");
+        publishSummaryChangeSince(before);
     }
 
     public void updateFeatures(Set<Feature> newFeatures) {
@@ -411,7 +429,9 @@ public class Listing extends BaseAggregateRoot {
     }
 
     public void relocate(Location newLocation) {
+        Summary before = summary();
         this.location = Guard.notNull(newLocation, "location");
+        publishSummaryChangeSince(before);
     }
 
     public void replacePhotos(List<String> newPhotoUrls) {
@@ -420,8 +440,10 @@ public class Listing extends BaseAggregateRoot {
             Guard.isTrue(urls.size() + photos.size() >= MIN_PHOTOS,
                     "a published listing needs at least " + MIN_PHOTOS + " photo");
         }
+        Summary before = summary();
         this.photoUrls = urls;
         markPhotosStep();
+        publishSummaryChangeSince(before);
     }
 
     public void changeDailyPrice(Money newPrice) {
@@ -474,7 +496,43 @@ public class Listing extends BaseAggregateRoot {
         Guard.isTrue(photos.size() + photoUrls.size() >= MIN_PHOTOS,
                 "Add at least " + MIN_PHOTOS + " photo before publishing");
         this.status = ListingStatus.ACTIVE;
-        registerEvent(CarListed.of(id.value(), hostId.value(), dailyPrice));
+        Summary summary = summary();
+        registerEvent(CarListed.of(id.value(), hostId.value(), dailyPrice, availability.bookingMode().name(),
+                availability.advanceNotice().duration().toHours(), availability.minTripDays(),
+                availability.maxTripDays(), summary.carName(), summary.thumbnailUrl(), summary.city(),
+                summary.pickupAddress()));
+    }
+
+    /** The car's name ("Volkswagen Golf 2019"), for Booking's trip pages and emails; {@code null} before step CAR. */
+    public String carName() {
+        return Objects.isNull(car) ? null : "%s %s %d".formatted(car.make(), car.model(), car.year());
+    }
+
+    /** The cover photo's thumbnail: the first processed Media photo, else the first plain URL; {@code null} if none. */
+    public String thumbnailUrl() {
+        if (!photos.isEmpty()) {
+            CarPhoto cover = photos.getFirst();
+            return cover.processed() ? cover.urls().thumbnailUrl() : null;
+        }
+        return photoUrls.isEmpty() ? null : photoUrls.getFirst();
+    }
+
+    /** What Booking copies to show the car on trips: name, cover thumbnail, city and pick-up address. */
+    private record Summary(String carName, String thumbnailUrl, String city, String pickupAddress) {
+    }
+
+    private Summary summary() {
+        return new Summary(carName(), thumbnailUrl(), Objects.isNull(location) ? null : location.city(),
+                Objects.isNull(location) ? null : location.address());
+    }
+
+    /** Tells Booking when an active car's summary changed. */
+    private void publishSummaryChangeSince(Summary before) {
+        Summary now = summary();
+        if (status == ListingStatus.ACTIVE && !now.equals(before)) {
+            registerEvent(ListingSummaryChanged.of(id.value(), now.carName(), now.thumbnailUrl(), now.city(),
+                    now.pickupAddress()));
+        }
     }
 
     /** A known image must be this host's; an unknown one is still processing (or will be rejected). */
