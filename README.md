@@ -26,9 +26,18 @@ Requirements: Java 25 and Docker. The login theme is built in the frontend repo
 # 1. Start PostgreSQL and Keycloak (Keycloak imports the renters, hosts and staff realms on its first start)
 docker compose -f docker-compose/docker-compose.yml up -d
 
-# 2. Start the application (Flyway creates the schemas and tables on startup)
+# 2. Once per Keycloak database: the API's admin client and the password policy (safe to run again)
+scripts/keycloak-admin-clients.sh
+
+# 3. Start the application (Flyway creates the schemas and tables on startup)
 ./mvnw spring-boot:run
 ```
+
+`scripts/keycloak-admin-clients.sh` sets up in the running Keycloak (through `kcadm` in its container) what the realm
+files also contain, for a Keycloak whose realms were imported before: the confidential client `carsharing-api-admin`
+in the `renters` and `hosts` realms (its service account may manage users; the API uses it to change a name, email or
+password, see [docs/accounts](docs/accounts/account-settings-v1-in-app-identity-changes.md)), the password policy
+(10 to 128 characters, not the email) and a password-only direct grant flow, so the API can check a current password.
 
 - API: http://localhost:8080/api/v1
 - Swagger UI: http://localhost:8080/swagger-ui.html (click "Authorize" and paste an access token)
@@ -274,6 +283,11 @@ listing and booking it.
 | `GET /dev/fake-license-checks/{checkId}` | public, `provider=fake` only | Local stand-in for the provider's page (Approve / Ask to retry) |
 | `PUT /renters/me/email-preferences` | RENTER | Which optional emails the renter gets (`tripUpdates`, `tipsAndOffers`) |
 | `POST /renters/me/closure` | RENTER | Close the account; the renter can no longer book |
+| `PUT /renters/me/name` | RENTER | Change the legal name (also in Keycloak) |
+| `POST /renters/me/email-change` | RENTER | Ask to change the email (`newEmail`, `currentPassword`); emails a link to the new address (valid 24 h) |
+| `POST /renters/me/email-change/confirmation` | RENTER | Confirm with the link's `token`; the new email becomes the login |
+| `POST /renters/me/email-change/cancellation` | RENTER | Drop the pending email change |
+| `PUT /renters/me/password` | RENTER | Change the password (`currentPassword`, `newPassword`); signs out the other sessions (204) |
 | `PUT /hosts/me` | HOST | Open or update the caller's host account (starts ONBOARDING) |
 | `GET /hosts/me` | HOST | The caller's host account, with the agreement version to accept |
 | `PUT /hosts/me/payout-account` | HOST | Set the payout account (IBAN, account holder) |
@@ -284,6 +298,11 @@ listing and booking it.
 | `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, payout account and current agreement); the host can then list |
 | `PUT /hosts/me/email-preferences` | HOST | Which optional emails the host gets (`tripUpdates`, `tipsAndOffers`) |
 | `POST /hosts/me/closure` | HOST | Close the account; the host's cars are delisted |
+| `PUT /hosts/me/name` | HOST | Change the legal name (also in Keycloak) |
+| `POST /hosts/me/email-change` | HOST | Ask to change the email (`newEmail`, `currentPassword`); emails a link to the new address (valid 24 h) |
+| `POST /hosts/me/email-change/confirmation` | HOST | Confirm with the link's `token`; the new email becomes the login |
+| `POST /hosts/me/email-change/cancellation` | HOST | Drop the pending email change |
+| `PUT /hosts/me/password` | HOST | Change the password (`currentPassword`, `newPassword`); signs out the other sessions (204) |
 | `GET /admin/renters/{id}` | STAFF | Get a renter account |
 | `POST /admin/renters/{id}/suspension` | STAFF | Suspend a renter |
 | `GET /admin/hosts/{id}` | STAFF | Get a host account |
