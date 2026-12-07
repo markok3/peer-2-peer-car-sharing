@@ -180,6 +180,10 @@ photos of the license and a selfie there and comes back to `/account/verificatio
 at `POST /webhooks/license-checks` and either verifies the license (approved, a driver's license, not expired) or
 asks the renter to check again (with an email saying why).
 
+**Local shortcut:** with `LICENSE_AUTO_VERIFY=true` (the default in `application.yml`) every renter's license counts
+as verified on their first login, and "Verify your license" approves it at once and comes straight back. Set
+`LICENSE_AUTO_VERIFY=false` to try the check flow below; never enable it in production.
+
 | `LICENSE_VERIFICATION_PROVIDER` | What happens |
 |---|---|
 | `fake` (default) | Local development: a page of this API with "Approve" and "Ask to retry" stands in for the provider |

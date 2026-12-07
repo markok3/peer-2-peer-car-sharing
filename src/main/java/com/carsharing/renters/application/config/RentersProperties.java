@@ -16,9 +16,12 @@ public record RentersProperties(@DefaultValue LicenseVerification licenseVerific
      * @param appUrl      the web app's URL; renters only ever return to pages under it
      * @param apiUrl      this API's public URL (the fake provider's page is served from it)
      * @param veriff      Veriff's API (only for {@code provider = veriff})
+     * @param autoVerify  local development only: every renter's license counts as verified at once (on the first
+     *                    login, and whenever a check is started), without any provider. Never in production.
      */
     public record LicenseVerification(
             @DefaultValue("fake") String provider,
+            @DefaultValue("false") boolean autoVerify,
             @DefaultValue("http://localhost:3000") String appUrl,
             @DefaultValue("http://localhost:8080") String apiUrl,
             @DefaultValue Veriff veriff
