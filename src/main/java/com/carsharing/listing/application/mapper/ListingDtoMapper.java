@@ -42,6 +42,7 @@ import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -110,9 +111,8 @@ public interface ListingDtoMapper {
     PublicListingResponse toPublicResponse(Listing listing);
 
     /** The car page: the public listing with its host's first name and photo thumbnail (no host id). */
-    default PublicListingResponse toPublicResponse(Listing listing, HostProfile host) {
-        return toPublicResponse(listing).withHost(Objects.isNull(host) ? null : toPublicHost(host));
-    }
+    @Mapping(target = "host", expression = "java(java.util.Objects.isNull(host) ? null : toPublicHost(host))")
+    PublicListingResponse toPublicResponse(Listing listing, @Context HostProfile host);
 
     @Mapping(target = "photoUrl", source = "photoThumbnailUrl")
     PublicHostResponse toPublicHost(HostProfile host);

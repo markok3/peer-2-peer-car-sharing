@@ -27,9 +27,4 @@ public record PublicListingResponse(
         List<CarPhotoDto> photos,
         PublicHostResponse host
 ) {
-
-    public PublicListingResponse withHost(PublicHostResponse host) {
-        return new PublicListingResponse(id, car, specs, location, dailyPrice, availability, rentalTerms, features,
-                description, photos, host);
-    }
 }
