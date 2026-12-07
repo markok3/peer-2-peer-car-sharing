@@ -1,7 +1,9 @@
 package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.application.service.ICarCalendarService;
+import com.carsharing.booking.domain.model.BookingTerms;
 import com.carsharing.booking.domain.model.CarCalendar;
+import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
 import com.carsharing.booking.domain.repository.CarCalendarRepository;
@@ -30,14 +32,31 @@ public class CarCalendarServiceImpl implements ICarCalendarService {
     private final CarCalendarRepository calendars;
 
     @Override
-    public void carListed(ListingId listingId, HostId hostId, Money dailyPrice) {
+    public void carListed(ListingId listingId, HostId hostId, Money dailyPrice, BookingTerms terms,
+                          CarSummary summary) {
         CarCalendar calendar = calendars.findById(listingId)
                 .map(existing -> {
-                    existing.reopen(hostId, dailyPrice);
+                    existing.reopen(hostId, dailyPrice, terms, summary);
                     return existing;
                 })
-                .orElseGet(() -> CarCalendar.open(listingId, hostId, dailyPrice));
+                .orElseGet(() -> CarCalendar.open(listingId, hostId, dailyPrice, terms, summary));
         calendars.save(calendar);
+    }
+
+    @Override
+    public void bookingTermsChanged(ListingId listingId, BookingTerms terms) {
+        calendars.findById(listingId).ifPresent(calendar -> {
+            calendar.changeBookingTerms(terms);
+            calendars.save(calendar);
+        });
+    }
+
+    @Override
+    public void summaryChanged(ListingId listingId, CarSummary summary) {
+        calendars.findById(listingId).ifPresent(calendar -> {
+            calendar.changeSummary(summary);
+            calendars.save(calendar);
+        });
     }
 
     @Override
