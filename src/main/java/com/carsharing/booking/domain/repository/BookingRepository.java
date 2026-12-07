@@ -7,6 +7,7 @@ import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.booking.domain.enums.BookingStatus;
 import com.carsharing.booking.domain.model.ListingId;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.Repository;
@@ -34,6 +35,12 @@ public interface BookingRepository extends Repository<Booking, BookingId> {
 
     /** A car's bookings in a status, for finding overlapping requests (index {@code bookings_listing_status_idx}). */
     List<Booking> findByListingIdAndStatus(ListingId listingId, BookingStatus status);
+
+    /** Confirmed bookings picked up on a day and not reminded yet (trip reminders). */
+    List<Booking> findByStatusAndPeriodStartDateAndPickUpRemindedAtIsNull(BookingStatus status, LocalDate startDate);
+
+    /** Trips under way that end on a day and were not reminded yet (trip reminders). */
+    List<Booking> findByStatusAndPeriodEndDateAndReturnRemindedAtIsNull(BookingStatus status, LocalDate endDate);
 
     default List<Booking> findByRenterId(RenterId renterId) {
         return findByRenterIdOrderByPeriodStartDateDesc(renterId);

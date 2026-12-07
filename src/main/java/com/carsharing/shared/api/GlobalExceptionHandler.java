@@ -2,6 +2,7 @@ package com.carsharing.shared.api;
 
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.FieldRuleViolationException;
+import com.carsharing.shared.domain.ServiceUnavailableException;
 import com.carsharing.shared.domain.TooManyAttemptsException;
 import com.carsharing.shared.security.LoginAccountsUnavailableException;
 import com.carsharing.shared.domain.ForbiddenOperationException;
@@ -62,6 +63,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(response.getStatusCode())
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, ex.getRetryAfter().toSeconds())))
                 .body(response.getBody());
+    }
+
+    /** An outside service (for example the SMS provider) could not be reached: nothing was changed. */
+    @ExceptionHandler(ServiceUnavailableException.class)
+    ResponseEntity<ErrorResponse> handleServiceUnavailable(ServiceUnavailableException ex,
+                                                           HttpServletRequest request) {
+        log.error("Outside service call failed on {}", request.getRequestURI(), ex);
+        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), Map.of(), request);
     }
 
     /** Keycloak could not be reached or failed: nothing was changed, the client may try again. */

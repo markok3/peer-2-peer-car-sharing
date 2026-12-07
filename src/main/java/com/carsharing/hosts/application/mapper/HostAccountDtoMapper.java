@@ -13,6 +13,8 @@ import com.carsharing.shared.domain.Email;
 import com.carsharing.shared.domain.PersonName;
 import com.carsharing.shared.domain.PhoneNumber;
 import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.hosts.application.dto.ChangeSmsPreferencesRequest;
+import com.carsharing.hosts.domain.model.SmsPreferences;
 import com.carsharing.hosts.application.dto.ChangeNameRequest;
 import com.carsharing.hosts.domain.model.EmailPreferences;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
@@ -63,6 +65,8 @@ public interface HostAccountDtoMapper {
     }
 
     EmailPreferences toEmailPreferences(ChangeEmailPreferencesRequest request);
+
+    SmsPreferences toSmsPreferences(ChangeSmsPreferencesRequest request);
 
     default UUID toUuid(HostId id) {
         return id.value();

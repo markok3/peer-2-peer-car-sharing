@@ -6,6 +6,8 @@ import com.carsharing.booking.events.BookingConfirmed;
 import com.carsharing.booking.events.BookingDeclined;
 import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
+import com.carsharing.booking.events.PickUpReminderIssued;
+import com.carsharing.booking.events.ReturnReminderIssued;
 import com.carsharing.booking.events.TripStarted;
 import com.carsharing.notifications.EmailTemplate;
 import com.carsharing.notifications.application.config.NotificationProperties;
@@ -158,6 +160,25 @@ public class BookingNotificationsListener {
                 "bookingId", event.bookingId().toString(),
                 "carName", car(event.carName()),
                 "endDate", day(event.endDate())));
+    }
+
+    @ApplicationModuleListener
+    void notifyRenter(PickUpReminderIssued event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.PICK_UP_REMINDER_RENTER,
+                Map.of(
+                        "bookingId", event.bookingId().toString(),
+                        "carName", car(event.carName()),
+                        "startDate", day(event.startDate()),
+                        "cityLine", Objects.isNull(event.city()) ? "" : " in " + event.city()));
+    }
+
+    @ApplicationModuleListener
+    void notifyRenter(ReturnReminderIssued event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.RETURN_REMINDER_RENTER,
+                Map.of(
+                        "bookingId", event.bookingId().toString(),
+                        "carName", car(event.carName()),
+                        "endDate", day(event.endDate())));
     }
 
     /** Events from before booking plan v5 carry no host: nobody to tell. */
