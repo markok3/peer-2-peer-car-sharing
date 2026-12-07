@@ -244,18 +244,28 @@ except the first day's price. Refunds also follow Stripe's `refund.updated` / `c
 **pending** until the trip ends or is cancelled and **available** 3 days later (`BALANCES_RELEASE_AFTER`, an ISO
 duration such as `PT2M` to try it locally). Refunds come out of the fee and the host's share alike. Behind it is an
 append-only double-entry ledger (`balances.journal_entries`, `balances.postings`; the database refuses to change or
-delete its rows). Paying hosts out comes next (slice 5).
+delete its rows).
+
+**Host payouts**: a host opens a payout account in Settings -> Payouts and finishes the provider's onboarding there
+(Stripe's embedded form in our colours; bank and identity details go to Stripe, never to us). Hosts can only be
+activated (list cars) once it is ready. Every day at 07:00 (`BALANCES_PAYOUT_CRON`, Europe/Skopje) each available
+earning is sent to the host's account (Stripe: a transfer taken from the renter's charge); Stripe then pays the
+host's bank on its own schedule. If a host owes money after a refund, their next payouts are reduced by it.
 
 To use **Stripe in test mode**:
 
-1. In the Stripe Dashboard (test mode) create a **restricted key** (`rk_test_...`) with write access to Customers,
-   Setup Intents, Payment Intents, Payment Methods and Refunds (later also Transfers, Accounts and Account Sessions),
-   or use the test secret key (`sk_test_...`).
+1. In the Stripe Dashboard (test mode) turn on **Connect** (platform / marketplace), then create a **restricted key**
+   (`rk_test_...`) with write access to Customers, Setup Intents, Payment Intents, Payment Methods, Refunds,
+   Transfers, Accounts (v2) and Account Sessions, or use the test secret key (`sk_test_...`).
 2. Forward Stripe's events to the API (prints the webhook signing secret `whsec_...`):
 
    ```bash
+   # Terminal 1: payments (snapshot events)
    stripe listen --events payment_intent.amount_capturable_updated,payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled,refund.updated,charge.refund.updated \
      --forward-to localhost:8080/api/v1/webhooks/payments
+   # Terminal 2: hosts' payout accounts (thin events; one URL can't receive both kinds)
+   stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' \
+     --forward-to localhost:8080/api/v1/webhooks/payout-accounts
    ```
 3. Create `.env.local` next to `pom.xml` (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
 
@@ -263,7 +273,12 @@ To use **Stripe in test mode**:
    PAYMENTS_GATEWAY=stripe
    STRIPE_SECRET_KEY=rk_test_...
    STRIPE_WEBHOOK_SECRET=whsec_...
+   STRIPE_ACCOUNTS_WEBHOOK_SECRET=whsec_...
    ```
+
+   Each `stripe listen` prints its `whsec_...`: the first is `STRIPE_WEBHOOK_SECRET`, the second
+   `STRIPE_ACCOUNTS_WEBHOOK_SECRET` (often the same value; it doesn't change between restarts). `BALANCES_PAYOUT_COUNTRY` (two letters, for
+   example `DE`) opens hosts' payout accounts in that country; left empty, the host picks it in Stripe's form.
 4. In the frontend's `.env.local` set `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` and restart both apps.
 
 Test cards: `4242 4242 4242 4242` (works), `4000 0025 0000 3155` (asks for 3-D Secure), `4000 0000 0000 9995`
@@ -302,13 +317,14 @@ curl -s -X PUT $API/hosts/me -H "Authorization: Bearer $HOST_TOKEN"
 RENTER=$(curl -s -X PUT $API/renters/me -H "Authorization: Bearer $RENTER_TOKEN" | jq -r .id)
 
 # Ana onboards as a host: profile photo (an image she uploaded through Media, see "Images"), mobile number, payout
-# account, host agreement, activation. scripts/seed-demo.sh shows the profile photo upload.
+# account (Balances; the fake provider makes it ready at once, Stripe needs its onboarding in the web app), host
+# agreement, activation. scripts/seed-demo.sh shows the profile photo upload.
 curl -s -X POST $API/hosts/me/phone-verification -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"phoneNumber":"+38970123456"}'
 curl -s -X PUT $API/hosts/me/phone-number -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"phoneNumber":"+38970123456","code":"000000"}'   # PHONE_VERIFICATION_FIXED_CODE, or the texted code
-curl -s -X PUT $API/hosts/me/payout-account -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}'
+curl -s -X PUT $API/balances/me/payout-account -H "Authorization: Bearer $HOST_TOKEN"
+curl -s -X POST $API/balances/me/payout-account/refresh -H "Authorization: Bearer $HOST_TOKEN"
 curl -s -X POST $API/hosts/me/agreement-acceptance -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"version":"2026-12"}'
 curl -s -X POST $API/hosts/me/activation -H "Authorization: Bearer $HOST_TOKEN"
@@ -372,7 +388,6 @@ listing and booking it.
 | `PUT /renters/me/password` | RENTER | Change the password (`currentPassword`, `newPassword`); signs out the other sessions (204) |
 | `PUT /hosts/me` | HOST | Open or update the caller's host account (starts ONBOARDING) |
 | `GET /hosts/me` | HOST | The caller's host account, with the agreement version to accept |
-| `PUT /hosts/me/payout-account` | HOST | Set the payout account (IBAN, account holder) |
 | `POST /hosts/me/agreement-acceptance` | HOST | Accept the current host agreement |
 | `PUT /hosts/me/profile-photo` | HOST | Set the profile photo (`imageId` of a public image the host uploaded) |
 | `POST /hosts/me/phone-verification` | HOST | Send a code to a mobile number (202) |
@@ -417,6 +432,12 @@ listing and booking it.
 | `GET /payments/me/bookings/{bookingId}/cancellation-refund` | RENTER | What cancelling the booking now would pay back |
 | `GET /balances/me` | HOST | The host's balance: pending, available, owed, paid out |
 | `GET /balances/me/earnings` | HOST | The host's latest 100 trip earnings: gross, fee, refunded, net, status, release date |
+| `GET /balances/me/payouts` | HOST | Earnings sent to the host's payout account, newest first |
+| `GET /balances/me/payout-account` | HOST | The payout account: `NOT_STARTED`, `ONBOARDING`, `READY` or `RESTRICTED`, and the provider |
+| `PUT /balances/me/payout-account` | HOST | Open the payout account at the provider (again: the same account) |
+| `POST /balances/me/payout-account/onboarding-session` | HOST | `{provider, clientToken}` for the provider's onboarding component (no-store) |
+| `POST /balances/me/payout-account/refresh` | HOST | Read the payout account back from the provider |
+| `POST /webhooks/payout-accounts` | public, signed | The provider's events about payout accounts (Stripe thin events) |
 | `POST /bookings` | RENTER | Book a car (verified license only) with `paymentAuthorizationId` (an authorized hold for this car, these dates and at least the price, at most 20 minutes old): `CONFIRMED` for instant cars (charged), `REQUESTED` for request cars (held) |
 | `GET /bookings/{id}` | RENTER, HOST | Get a booking (its renter or host) |
 | `GET /bookings/mine?role=RENTER\|HOST&status=` | RENTER, HOST | The caller's bookings, optionally in one status; hosts see `overlapsPendingRequest` |
