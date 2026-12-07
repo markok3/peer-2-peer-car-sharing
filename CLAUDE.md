@@ -26,7 +26,7 @@ This file is the source of truth for how code in this project is structured. Fol
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `favourites`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `favourites`, `messaging`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
@@ -53,6 +53,7 @@ This file is the source of truth for how code in this project is structured. Fol
   - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `LicenseCheckNeedsRetry`, `RenterSuspended`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`) and Booking (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `TripStarted`, `BookingCancelled`, `BookingCompleted`), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (a synchronous query, section 2). Nothing depends on Notifications.
   - Trip inspections (`inspections`) depends on Booking's root (`booking.Trips`, `booking.TripInspections`), `media :: events` and `shared`; Booking never depends on it. Booking asks its own port `booking.TripInspections` (implemented in `inspections`) before a trip starts or ends; Inspections asks Booking's open host service `booking.Trips` when the renter opens an inspection (section 17).
   - Favourites (`favourites`) depends on Listing's root (`listing.ListedCars`), `listing :: events` and `shared`; nothing depends on it. It keeps its own copy of listed cars from Listing's events and asks `listing.ListedCars` only the first time a renter saves a car it has no copy of (section 18).
+  - Messaging (`messaging`) listens to Booking's events (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `BookingCancelled`, `TripStarted`, `BookingCompleted`) and asks `renters.RenterContacts` / `hosts.HostContacts` for display names through its own port `IParticipantDirectory` (section 19). Nothing depends on it.
   - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageProcessed`, `ImageRejected`).
   - Hosts and Listing listen to `media :: events` (`ImageProcessed`, `ImageRejected`) and keep local copies of their hosts' processed public images (`hosts.uploaded_images`, `listing.host_images`).
   - Hosts confirms phone numbers through its own port `hosts.HostPhoneVerifier`, implemented in Notifications (`notifications.infrastructure.verification.HostPhoneVerifierAdapter`, on top of `IPhoneVerification`), so Hosts never depends on Notifications (that would be a cycle).
@@ -121,7 +122,7 @@ peer-2-peer-car-sharing/
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
     │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
-    │   ├── renters | hosts | listing | booking | inspections | payments | favourites | notifications | media | vehiclecatalog
+    │   ├── renters | hosts | listing | booking | inspections | payments | favourites | messaging | notifications | media | vehiclecatalog
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -130,7 +131,7 @@ peer-2-peer-car-sharing/
     │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
-        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,favourites,media}
+        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,favourites,messaging,media}
 ```
 
 ## 6. Records
@@ -181,6 +182,7 @@ Mappers sit at the boundary between the API records and the domain. All mappers 
   - Local copies of images, updated from Media's events: Listing's `HostServiceImpl.imageProcessed` saves the `HostImage` and every `Listing` of that host that shows the photo, `HostServiceImpl.imageRejected` every such `Listing`; Hosts' `HostAccountServiceImpl.imageProcessed` saves the `UploadedImage` and the uploader's `HostAccount` (profile photo). They only copy Media's facts into local copies, are idempotent (an older or equal `specVersion` changes nothing) and decide no business rule, so a redelivered event repeats them safely and no use case waits on them.
 
   - Favourites' `FavouriteServiceImpl.save`, only for a car listed before Favourites existed: it asks `listing.ListedCars` once and stores the `Car` copy with the new `Favourite`. The copy only repeats Listing's facts; Listing's events keep it up to date after that.
+  - `ConversationServiceImpl.send` and `BookingNewsServiceImpl.record` (Messaging): the `Conversation` numbers the new `Message` (its sequence) and both are saved together; the conversation row is locked (`findForPosting...`, `PESSIMISTIC_WRITE`) so concurrent messages get consecutive numbers.
 
   Everything else that touches a second aggregate does it from an event, in its own transaction: cancelling changes only the `Booking`, and Booking's own listener `BookingEventsListener` releases the reservation on the `CarCalendar` when it hears `BookingCancelled` (until then the dates stay blocked, the safe side). Accepting a request or blocking days declines the overlapping open requests one by one, each in its own transaction (`BookingRequestsListener` → `IBookingRequestService`, `REQUIRES_NEW`); the expiry job does the same per request.
 - Concurrency is protected by optimistic locking (`version`); a conflict returns HTTP 409.
@@ -241,7 +243,7 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 12. Database and Docker
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `favourites`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `favourites`, `messaging`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
 - S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
@@ -318,4 +320,16 @@ Design and reasons: `docs/favourites/favourites-v1-saved-cars.md` (keep later it
 - **Aggregates.** `Favourite` (one per renter and car, `favourites.favourites`, unique `(renter_id, listing_id)`): `save` / `saveAgain` / `remove`, all idempotent; removing is a state change (`REMOVED`, `removedAt`), saving again brings the same row back. Publishes `CarFavourited` and `CarUnfavourited` (no listener yet). `Car` (`favourites.cars`, id = the listing id) is Favourites' copy of a listed car as a card shows it (`CarDetails`: name, cover thumbnail, city; daily price; `CarStatus` `LISTED` / `PAUSED` / `DELISTED`) and decides `ensureCanBeSaved` (only a listed car can be saved; a saved one stays when it is paused or delisted and is shown as not available).
 - **Local copy from Listing's events** (`application.listener.ListingEventsListener`, bean `favouritesListingEventsListener`): `CarListed` copies or relists, `ListingSummaryChanged` and `ListingPriceChanged` update a known copy, `ListingPaused` and `ListingDelisted` mark it. Cars listed before the module existed are copied on first save through the open host service `listing.ListedCars` (implemented by `listing.application.service.impl.ListedCarsImpl`), reached only through `infrastructure.listing.ListingCarDirectory` behind the port `application.port.ICarDirectory`.
 - **API** (`FavouriteController`, RENTER only in `SecurityConfig`): `GET /api/v1/favourites` (saved cars with the copy, saved last first), `GET /listing-ids` (ids only, for the hearts), `PUT /{listingId}` (save), `DELETE /{listingId}` (remove, 204).
+
+## 19. Messaging (renter and host chat)
+
+Plan and scenarios: `docs/messaging/messaging-v1-plan.md` (keep later iterations as new `-v2-...` files).
+
+- **Own bounded context `messaging`**, schema `messaging`. One `Conversation` per renter and host (unique pair), opened by Booking's `BookingRequested` or `BookingConfirmed` (`BookingNewsListener` → `IBookingNewsService`, idempotent by Booking's event id stored as the notice's `sourceEventId`). Every booking step posts a **system notice** (`SystemNotice`: one wording for the renter, one for the host, a neutral summary for the inbox) and updates the conversation's `trips` (JSONB `TripReference`, a local copy of the booking). Participant names ("Ana P.") are a local copy from `RenterContacts`/`HostContacts` through the port `application.port.IParticipantDirectory` (adapter `infrastructure.directory.AccountModulesParticipantDirectory`), refreshed with each booking.
+- **Aggregates:** `Conversation` (both `Participant`s with their read marker, `lastSequence`, inbox preview, trips; `post`, `recordBookingNews`, `markRead` forward only and never past the last message, `unreadFor`, `ensureParticipant`) and `Message` (sequence 1, 2, 3... per conversation, text 1-2000 characters or a notice, `reactions` JSONB: one per participant, only `Reaction.ALLOWED`, none on notices). Actors are `Actor(role, accountId)`; staff are refused.
+- **Events:** published `ConversationStarted`, `MessageSent` (`messaging.events`); internal `ConversationRead`, `MessageReactionChanged` (`domain.event`). `MessagingRealtimeListener` pushes all four after commit.
+- **Real time:** STOMP over a plain WebSocket at `/ws` (`infrastructure.config.MessagingWebSocketConfig`, simple broker, heartbeats 10 s). The frontend keeps tokens on the server, so the browser authenticates the CONNECT frame with a **single-use ticket** (header `ticket`, 30 s) from `POST /api/v1/messaging/realtime-tickets` (`InMemoryRealtimeTickets`, `StompTicketChannelInterceptor`). Clients may only subscribe to `/user/queue/messaging` and never SEND; every command is REST. Pushes are `RealtimeEvent {type, conversationId, payload}`: `MESSAGE_SENT`, `REACTION_CHANGED`, `CONVERSATION_READ`, `PRESENCE_CHANGED`, `CONVERSATION_STARTED`; principal names are `renter:<id>` / `host:<id>`.
+- **Presence** (`InMemoryPresenceTracker`, port `IPresence`): online while an account has an open session (tabs count once), "last seen" when the last closes; changes go to the counterparts of its conversations. Tickets, presence and the broker are in memory: one API instance only (Redis and a broker relay behind the same ports to scale out).
+- **API** (`ConversationController`, RENTER or HOST): `GET /api/v1/conversations`, `GET /{id}`, `GET /with/{counterpartId}`, `GET /{id}/messages?before={sequence}&limit=` (cursor = sequence, oldest to newest, `hasMore`, `oldestSequence`), `POST /{id}/messages`, `PUT|DELETE /{id}/messages/{messageId}/reaction`, `PUT /{id}/read-marker`.
+- Not built: attachments, editing or removing messages, typing indicators, emails or push notifications about messages (listen to `MessageSent`).
 
