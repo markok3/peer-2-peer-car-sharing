@@ -16,7 +16,8 @@ import org.springframework.data.repository.Repository;
  * <p>
  * Spring Data repository of the {@link Listing} aggregate. Saving publishes the listing's domain events.
  */
-public interface ListingRepository extends Repository<Listing, ListingId>, JpaSpecificationExecutor<Listing> {
+public interface ListingRepository extends Repository<Listing, ListingId>, JpaSpecificationExecutor<Listing>,
+        ListingCityCounts {
 
     Listing save(Listing listing);
 
@@ -46,13 +47,6 @@ public interface ListingRepository extends Repository<Listing, ListingId>, JpaSp
             case NEWEST -> newest;
             case LOWEST_PRICE -> Sort.by(Sort.Direction.ASC, "dailyPrice.amount").and(newest);
         };
-        return findBy(ListingSpecifications.browsing(criteria), query -> query.sortBy(sort).limit(limit).all());
-    }
-
-    /**
-     * All active listings matching the criteria, in no particular order.
-     */
-    default List<Listing> findActive(ListingBrowseCriteria criteria) {
-        return findAll(ListingSpecifications.browsing(criteria));
+        return findBy(criteria.toSpecification(), query -> query.sortBy(sort).limit(limit).all());
     }
 }

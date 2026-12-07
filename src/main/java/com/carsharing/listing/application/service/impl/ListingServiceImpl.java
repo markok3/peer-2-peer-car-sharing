@@ -23,7 +23,6 @@ import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
 import com.carsharing.listing.application.dto.PublicListingResponse;
-import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.mapper.ListingDtoMapper;
 import com.carsharing.listing.application.service.IListingService;
 import com.carsharing.listing.application.service.ListingBrowse;
@@ -36,21 +35,17 @@ import com.carsharing.listing.domain.model.Host;
 import com.carsharing.listing.domain.model.HostId;
 import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.model.ListingId;
+import com.carsharing.listing.domain.model.SearchArea;
 import com.carsharing.listing.domain.repository.HostRepository;
 import com.carsharing.listing.domain.repository.ListingRepository;
 import com.carsharing.listing.domain.repository.ListingSearchCriteria;
-import com.carsharing.shared.domain.Guard;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,12 +58,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ListingServiceImpl implements IListingService {
 
-    private static final double KM_PER_DEGREE_LATITUDE = 111.32;
-    private static final double MAX_RADIUS_KM = 200;
-
     private final ListingRepository listings;
     private final HostRepository hosts;
-    private final ObjectProvider<ListingAvailability> availability;
+    private final ListingAvailability availability;
     private final HostImageRepository hostImages;
     private final ListingDtoMapper mapper;
     private final Clock clock;
@@ -130,22 +122,11 @@ public class ListingServiceImpl implements IListingService {
         HostId hostId = mapper.toHostId(actor);
         Host host = loadHost(hostId);
         ListingDetails details = mapper.toDetails(request);
+        List<ImageId> photoIds = mapper.toImageIds(request.photoIds());
         Listing listing = Listing.draft(host, details.car(), details.specs(), details.features(),
-                details.rentalTerms(), details.location(), mapper.toMoney(request.dailyPrice()), details.photoUrls(),
-                Year.now(clock).getValue());
+                details.rentalTerms(), details.location(), mapper.toMoney(request.dailyPrice()), photoIds,
+                hostImages.findAllByIdIn(photoIds), Year.now(clock).getValue());
         return mapper.toResponse(listings.save(listing));
-    }
-
-    @Override
-    public ListingResponse reviseDetails(UUID actor, UUID listingId, ReviseListingRequest request) {
-        ListingDetails details = mapper.toDetails(request);
-        return changeOwn(actor, listingId, listing -> {
-            listing.updateCarDetails(details.car(), details.specs(), Year.now(clock).getValue());
-            listing.updateFeatures(details.features());
-            listing.updateRentalTerms(details.rentalTerms());
-            listing.relocate(details.location());
-            listing.replacePhotos(details.photoUrls());
-        });
     }
 
     @Override
@@ -180,15 +161,11 @@ public class ListingServiceImpl implements IListingService {
 
     // --- Reading ------------------------------------------------------------------------------------------------
 
-    /** Only active listings are public; any other status is "not found" for everyone but the owner. */
     @Transactional(readOnly = true)
     @Override
     public PublicListingResponse getListing(UUID listingId) {
-        ListingId id = mapper.toListingId(listingId);
-        Listing listing = load(id);
-        if (!listing.isActive()) {
-            throw new ListingNotFoundException(id);
-        }
+        Listing listing = load(mapper.toListingId(listingId));
+        listing.ensurePubliclyVisible();
         return mapper.toPublicResponse(listing);
     }
 
@@ -220,66 +197,39 @@ public class ListingServiceImpl implements IListingService {
     }
 
     /**
-     * Counts in memory: fine for now, and no JPA query in the domain. Host-typed city names are grouped without case
-     * and surrounding spaces; the first spelling seen is shown.
+     * Cities with active listings, counted in the database: host-typed names are grouped without case and
+     * surrounding spaces, most listings first.
      */
     @Transactional(readOnly = true)
     @Override
     public List<ListingCityResponse> cities(ListingCitiesRequest request) {
-        Map<String, String> spelling = new LinkedHashMap<>();
-        Map<String, Long> counts = new LinkedHashMap<>();
-        listings.findActive(mapper.toCriteria(request)).stream()
-                .map(Listing::getLocation)
-                .filter(Objects::nonNull)
-                .map(location -> location.city().strip())
-                .forEach(city -> {
-                    String key = city.toLowerCase(Locale.ROOT);
-                    spelling.putIfAbsent(key, city);
-                    counts.merge(key, 1L, Long::sum);
-                });
-        return counts.entrySet().stream()
-                .map(entry -> new ListingCityResponse(spelling.get(entry.getKey()), entry.getValue()))
-                .sorted(Comparator.comparingLong(ListingCityResponse::listingCount).reversed()
-                        .thenComparing(ListingCityResponse::city))
-                .limit(request.limitOrDefault())
-                .toList();
+        return mapper.toCityResponses(listings.countActiveByCity(mapper.toCriteria(request), request.limitOrDefault()));
     }
 
     /**
-     * Active listings within the radius, optionally free for the whole period, nearest first.
+     * Active listings within the search area, optionally free for the whole period, nearest first. The area and its
+     * rules are the domain's ({@link SearchArea}); free dates are Booking's answer, asked through
+     * {@link ListingAvailability} (a query port that Listing owns and Booking implements; one hop, no chain).
      */
     private List<ListingMatch> search(ListingSearch search) {
-        Guard.isTrue(search.radiusKm() > 0 && search.radiusKm() <= MAX_RADIUS_KM,
-                "radiusKm must be above 0 and at most " + (int) MAX_RADIUS_KM);
-        double latDelta = search.radiusKm() / KM_PER_DEGREE_LATITUDE;
-        double lonDelta = search.radiusKm()
-                / (KM_PER_DEGREE_LATITUDE * Math.max(Math.cos(Math.toRadians(search.latitude())), 0.01));
-        ListingSearchCriteria criteria = new ListingSearchCriteria(
-                search.latitude() - latDelta, search.latitude() + latDelta,
-                search.longitude() - lonDelta, search.longitude() + lonDelta,
-                search.bodyType(), search.transmission(), search.fuelType(), search.minSeats(),
-                search.maxDailyPrice());
+        SearchArea area = new SearchArea(search.latitude(), search.longitude(), search.radiusKm());
+        ListingSearchCriteria criteria = ListingSearchCriteria.within(area, search.bodyType(), search.transmission(),
+                search.fuelType(), search.minSeats(), search.maxDailyPrice());
 
         List<ListingMatch> matches = listings.searchActive(criteria).stream()
-                .map(listing -> new ListingMatch(listing,
-                        listing.getLocation().distanceKmTo(search.latitude(), search.longitude())))
-                .filter(match -> match.distanceKm() <= search.radiusKm())
+                .map(listing -> new ListingMatch(listing, area.distanceKmTo(listing.getLocation())))
+                .filter(match -> area.covers(match.distanceKm()))
                 .sorted(Comparator.comparingDouble(ListingMatch::distanceKm))
                 .toList();
 
         if (Objects.isNull(search.period()) || matches.isEmpty()) {
             return matches;
         }
-        ListingAvailability port = availability.getIfAvailable();
-        if (Objects.isNull(port)) {
-            return matches;
-        }
-        Set<UUID> taken = port.unavailableListingIds(
+        Set<UUID> taken = availability.unavailableListingIds(
                 matches.stream().map(match -> match.listing().getId().value()).toList(),
                 search.period().startDate(), search.period().endDate());
         return matches.stream().filter(match -> !taken.contains(match.listing().getId().value())).toList();
     }
-
 
     private ListingResponse changeOwn(UUID actor, UUID listingId, Consumer<Listing> change) {
         Listing listing = load(mapper.toListingId(listingId));

@@ -31,7 +31,12 @@ This file is the source of truth for how code in this project is structured. Fol
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
 - **Each context names its own view of an account.** Renters owns `RenterAccount`, Hosts owns `HostAccount`; Listing keeps a local `Host` (may this host list?); Booking keeps a local `Renter` (may this renter book, until when?). Local copies are filled only from the owning module's events.
-- **Modules talk through events.** A module reacts to another module's published events and keeps its own local copy of what it needs (for example Booking's `CarCalendar` holds the listing's host and daily price).
+- **Modules talk through events; queries may be synchronous.** Every state change that another module cares about travels as a published event: a module reacts to another module's events and keeps its own local copy of what it needs to make its own decisions (for example Booking's `CarCalendar` holds the listing's host and daily price). Never change another module's state by calling it.
+- **Synchronous queries are allowed, through a port the caller owns, one hop only.** When a module needs a live answer that another module owns (which cars are free on these dates, how to reach an account), it may ask synchronously, also while serving a request:
+  - the caller defines the port, or the owner publishes a read-only open host service, in a **module root package** (`listing.ListingAvailability`, `renters.RenterContacts`, `hosts.HostContacts`); the caller reaches it through one class of its own (an adapter or the injected port), so after a split only that class becomes a REST client;
+  - queries only: a port never changes state;
+  - **one hop, no chains:** a module that answers a query answers from its own data and never calls a third module to do so;
+  - the port is required (plain constructor injection), never optional: a missing implementation fails at startup instead of silently ignoring part of a request.
 - **No CQRS.** One model per module, used for both reads and writes. No separate read models, command/query buses, query handlers, or event-sourced projections. Searches use the same repositories as writes.
 
 ## 3. Module boundaries (Spring Modulith)
@@ -39,17 +44,17 @@ This file is the source of truth for how code in this project is structured. Fol
 - Every direct sub-package of `com.carsharing` is a module. A module's **root package is its public API**; everything in its sub-packages (`api`, `application`, `domain`) is internal.
 - Exposed to other modules, and nothing else:
   - `<module>.events`: event records other modules may listen to, marked `@NamedInterface("events")` in `package-info.java`.
-  - Interfaces in the module root, such as the port `listing.ListingAvailability`.
+  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `renters.RenterContacts`, `hosts.HostContacts`, `hosts.HostPhoneVerifier`). See section 2 for when a synchronous query is allowed.
 - Each module declares its allowed dependencies in `package-info.java` with `@ApplicationModule(allowedDependencies = {...})`.
 - **Dependency direction (no cycles):** `hosts` ← `listing` ← `booking`, and `renters` ← `booking`. `renters` and `hosts` never depend on each other or on anything but `shared`.
   - Listing listens to Hosts' events (`HostActivated` enrolls the host; `HostSuspended`, `HostClosed` stop listing) and ignores renters.
   - Booking listens to Renters' events (`DriverLicenseSubmitted`, `DriverLicenseVerified`, `RenterSuspended`, `RenterClosed`) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingDelisted`), and ignores hosts.
-  - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `RenterSuspended`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`) and Booking (`BookingConfirmed`, `BookingCancelled`, `BookingCompleted`), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (only from its event listeners, never to serve a request). Nothing depends on Notifications.
-  - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageReady`, `ImageRejected`).
+  - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `RenterSuspended`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`) and Booking (`BookingConfirmed`, `BookingCancelled`, `BookingCompleted`), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (a synchronous query, section 2). Nothing depends on Notifications.
+  - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageProcessed`, `ImageRejected`).
   - Hosts and Listing listen to `media :: events` (`ImageProcessed`, `ImageRejected`) and keep local copies of their hosts' processed public images (`hosts.uploaded_images`, `listing.host_images`).
   - Hosts confirms phone numbers through its own port `hosts.HostPhoneVerifier`, implemented in Notifications (`notifications.infrastructure.verification.HostPhoneVerifierAdapter`, on top of `IPhoneVerification`), so Hosts never depends on Notifications (that would be a cycle).
   - `vehiclecatalog` depends only on `shared`, has no tables and no events; only the frontend calls it.
-  - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a port in its root package and Booking implements it (dependency inversion).
+  - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a query port in its root package and Booking implements it (dependency inversion). `ListingServiceImpl` injects `ListingAvailability` as a required dependency; Booking answers from its own calendars only.
 - `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, the shared value objects `Money`, `DateRange`, `Email`, `PersonName`, `PhoneNumber`, domain exceptions, auditing, the security setup (`shared.security`, `shared.infrastructure.security`), the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
 
 ## 4. Layers inside a module
@@ -68,7 +73,7 @@ Rules:
 - **Mapping happens in the application service, not in the controller.** Controllers receive request records, pass them (with path IDs and the acting account as `UUID`) to a service, and return the response record they get back. Controllers never see an aggregate or a domain value object.
 - Controllers call application services only, never repositories or mappers.
 - Public application service methods take request DTOs / `UUID`s and return response DTOs, never aggregates or JPA entities. Services used only by event listeners (for example `ICarCalendarService`) take domain values.
-- **One model.** The aggregates are the persisted model: there are no separate JPA entity classes, persistence mappers or repository adapters (section 8a). Infrastructure-only code (Spring config, auditing) lives in `shared`.
+- **One model.** The aggregates are the persisted model: there are no separate JPA entity classes, persistence mappers or repository adapters (section 8a). Infrastructure-only code (Spring config, auditing) lives in `shared`; a module's own technical adapters live in `<module>.infrastructure` (for example the repository fragment `listing.infrastructure.persistence.ListingCityCountsImpl`, section 8).
 - The acting account comes from the access token: a controller parameter `@CurrentAccount UUID actor` (the token's `sub`) or `@CurrentAccount AuthenticatedUser user` (id, kind, name, email). Controllers pass it to services. Never read it from a header or the request body. Auditing never reads it in business code: see section 10.
 
 ## 4a. Services behind interfaces, dependency injection and Lombok
@@ -114,7 +119,8 @@ peer-2-peer-car-sharing/
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
     │   │   ├── application/{service (I...Service), service/impl (...ServiceImpl), dto, mapper, listener}
-    │   │   └── domain/{model,repository,exception}
+    │   │   ├── domain/{model,repository,exception}
+    │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
         └── db/migration/{shared,renters,hosts,listing,booking}
@@ -155,14 +161,18 @@ Mappers sit at the boundary between the API records and the domain. All mappers 
 
 ## 8. Aggregates and DDD rules
 
-- One repository per aggregate root: an interface in `domain.repository` that extends Spring Data's bare `Repository<Aggregate, AggregateId>`. Spring Data implements it; declare only the methods the domain needs (`save`, `findById`, finders). Repositories have **no delete methods**. Search queries are Spring Data `Specification`s next to the repository (`ListingSpecifications`).
+- One repository per aggregate root: an interface in `domain.repository` that extends Spring Data's bare `Repository<Aggregate, AggregateId>`. Spring Data implements it; declare only the methods the domain needs (`save`, `findById`, finders). Repositories have **no delete methods**. Search queries are Spring Data `Specification`s next to the repository (`ListingSpecifications`). A query that a `Specification` cannot express (grouping, counting) is a Spring Data custom fragment: its interface sits in `domain.repository` and the repository extends it (`ListingCityCounts`, returning the record `CityCount`), its implementation `<Fragment>Impl` uses the Criteria API in `<module>.infrastructure.persistence` (`ListingCityCountsImpl`), so the domain still holds no JPA query. Spring Data looks for fragment implementations only in the fragment interface's package, so each one is registered in `src/main/resources/META-INF/spring.factories`, keyed by the repository interface.
 - Reference other aggregates by ID, never by object, and never across modules by JPA relationship or foreign key.
 - Create aggregates through static factory methods (`Listing.draft(...)`, `Booking.confirm(...)`) that enforce invariants.
 - **Business rules live in the aggregates.** Every decision about what is allowed (who may list, who may book, whether a booking can be cancelled, whether dates overlap) is a method on the aggregate that throws a domain exception, for example `renter.ensureCanRent(period)` or `host.ensureCanList()`. Application services never make that decision with their own `if`/`throw`.
 - **Services stay thin:** load the aggregate(s), call one business method, save, map the result. Checks that need a repository (email uniqueness) are the only rule-related code allowed in a service.
 - **Base classes hold technical concerns only.** `BaseEntity` and `BaseAggregateRoot` contain id-based equality, `version`, created/updated by and at, the soft-delete flag and domain-event recording. Never put business rules or business state in them.
 - **Ownership and security checks.** Role checks are Spring Security's (section 4b). A pure ownership check ("is this booking the caller's?") stays in the application service. When ownership is itself a business rule of the aggregate (only the owning host changes a listing: `Listing.ensureOwnedBy`), it lives in the aggregate.
-- One aggregate changed per transaction. The single documented exception is `BookingServiceImpl.book`: `CarCalendar` guards the no-overlap rule and the new `Booking` is created from its result, so both commit together.
+- One aggregate changed per transaction. There are two documented exceptions:
+  - `BookingServiceImpl.book`: `CarCalendar` guards the no-overlap rule and the new `Booking` is created from its result, so both commit together.
+  - Local copies of images, updated from Media's events: Listing's `HostServiceImpl.imageProcessed` saves the `HostImage` and every `Listing` of that host that shows the photo, `HostServiceImpl.imageRejected` every such `Listing`; Hosts' `HostAccountServiceImpl.imageProcessed` saves the `UploadedImage` and the uploader's `HostAccount` (profile photo). They only copy Media's facts into local copies, are idempotent (an older or equal `specVersion` changes nothing) and decide no business rule, so a redelivered event repeats them safely and no use case waits on them.
+
+  Everything else that touches a second aggregate does it from an event, in its own transaction: cancelling changes only the `Booking`, and Booking's own listener `BookingEventsListener` releases the reservation on the `CarCalendar` when it hears `BookingCancelled` (until then the dates stay blocked, the safe side).
 - Concurrency is protected by optimistic locking (`version`); a conflict returns HTTP 409.
 - Entities inside an aggregate (`Reservation` in `CarCalendar`) are created and changed only by their root (package-private methods), and refer to their root by ID, never by object.
 
@@ -174,7 +184,7 @@ The aggregates are both the domain model and the JPA model, mapped with plain JP
 - **Id:** a typed-ID record as `@EmbeddedId` with `@AttributeOverride(name = "value", column = @Column(name = "id"))`. References to other aggregates are the same records as `@Embedded` with an override (`host_id`, `listing_id`, ...).
 - **Value objects:** `@Embeddable` records, used as `@Embedded` fields. Column names come from the record components (`firstName` → `first_name`); rename with `@AttributeOverride` on the field (`Money` as `daily_price_amount`/`daily_price_currency`), or with `@Column`/`@Enumerated(EnumType.STRING)` on the record component when the default is always wrong (`Car.year` → `production_year`, enums as strings). An embedded value whose columns are all NULL loads as `null` (`RenterAccount.driverLicense`).
 - **Fields** are private and not `final` (Hibernate sets them when loading). `equals`/`hashCode` come from `BaseEntity` (same type and same id); each class exposes its typed id through `getId()`.
-- Collections of plain values (features, photo URLs) are JSONB columns with `@JdbcTypeCode(SqlTypes.JSON)`.
+- Collections of plain values and small value objects (features, photos) are JSONB columns with `@JdbcTypeCode(SqlTypes.JSON)`.
 - Only these persistence annotations are allowed in `domain`: `jakarta.persistence` mapping annotations, Hibernate `@SQLDelete`, `@SQLRestriction`, `@JdbcTypeCode`, Envers `@Audited`/`@NotAudited`. No JPA queries or `EntityManager` in the domain.
 - Invariants are enforced by the factory and business methods, which are the only way to change state.
 
@@ -183,7 +193,7 @@ The aggregates are both the domain model and the JPA model, mapped with plain JP
 - Records implementing `shared.domain.DomainEvent` (`eventId`, `occurredAt`), named in the past tense: `CarListed`, `BookingConfirmed`, `HostRegistered`, `DriverLicenseVerified`.
 - They live in `<module>.events` and carry IDs and plain values only (plus `Money`).
 - Aggregates record events with `registerEvent(...)` (from `BaseAggregateRoot`). Spring Data publishes them when the application service calls `repository.save(aggregate)` (`@DomainEvents` / `@AfterDomainEventPublication`), inside the same transaction. Always save a changed aggregate through its repository, even when it is already managed, so its events are published.
-- Other modules listen with `@ApplicationModuleListener` (asynchronous, own transaction, after commit), in `<module>.application.listener`.
+- Other modules listen with `@ApplicationModuleListener` (asynchronous, own transaction, after commit), in `<module>.application.listener`. A module may also listen to its own events to change a second aggregate of its own in a separate transaction (`booking.application.listener.BookingEventsListener`).
 - The **Event Publication Registry** (`spring-modulith-starter-jdbc`, table `public.event_publication`) is the outbox: each publication is stored with the business transaction, marked complete when the listener succeeds, and republished on restart if it was not.
 - Listeners must be idempotent: an event can be delivered more than once.
 - Published events are a contract: never break them silently. When a module is extracted into its own service, its events are externalized to a broker without changing their shape.
@@ -205,8 +215,8 @@ public class Booking extends BaseAggregateRoot { ... }
 
 - **No hard deletes.** Rows are never physically removed. Business "removal" is a state change in the domain (`Listing.delist()`, `Booking.cancel()`, `RenterAccount.close()`, `HostAccount.suspend()`, a released `Reservation` keeps its row with `active = false`). `@SQLDelete` is the safety net that turns any accidental delete into a soft delete. Child collections (`CarCalendar.reservations`) only ever grow; children are changed in place, never removed (no `orphanRemoval`).
 - **Who and when** (same pattern as the course services): `BaseEntity` has `createdAt`/`createdBy` (`updatable = false`) and `updatedAt`/`updatedBy` (`insertable = false`, so they stay empty until the first update), filled by Spring Data auditing (`AuditingEntityListener`). Who performed the action is registered in one place, `shared.audit.AuditAwareImpl` (`@Component("auditAwareImpl") implements AuditorAware<String>`), enabled with `@EnableJpaAuditing(auditorAwareRef = "auditAwareImpl")` on `CarSharingApplication`. It returns the principal name of the access token, `<kind>:<sub>` (for example `host:9f8e...`, `staff:...`), `SYSTEM` outside a request (event listeners) and `ANONYMOUS` for an unauthenticated request (public endpoints).
-- **Full change history.** Hibernate Envers writes every version of every row to `audit.<table>_aud`, with `revtype` (0 insert, 1 update, 2 delete) and a revision in `audit.revisions` holding the time and `changed_by`. `AuditRevisionListener` takes `changed_by` from the same `AuditorAware`, so both always agree.
-- Every new aggregate or entity needs its table **and** its `audit.<table>_aud` table in the Flyway migration.
+- **Full change history.** Hibernate Envers writes every version of every row to `<module schema>.<table>_aud` (for example `booking.bookings_aud`), next to the table it tracks, so a module takes its history with it when it is extracted. Each entity names its history table explicitly: `@AuditTable(value = "<table>_aud", schema = "<module>")`. Each version has `revtype` (0 insert, 1 update, 2 delete) and a revision in the shared `audit.revisions` holding the time and `changed_by` (technical, like `public.event_publication`). `AuditRevisionListener` takes `changed_by` from the same `AuditorAware`, so both always agree.
+- Every new aggregate or entity needs its table **and** its `<module schema>.<table>_aud` table in the Flyway migration, plus `@AuditTable` on the class.
 - `BaseEntity` has getters only; Spring Data auditing, Hibernate and the database fill its fields.
 
 ## 11. Naming
@@ -221,7 +231,7 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 12. Database and Docker
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `media`) plus `audit` (Envers history). Notifications is stateless and has no schema.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
 - S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
@@ -253,7 +263,8 @@ Design and reasons: `docs/listing/listing-wizard-v1-step-by-step.md` (keep later
 
 - **Turo's steps, split by owner.** Car steps belong to the `Listing` aggregate (car, goals, monthly trips, availability and price, vehicle details, photos, safety standards, submit). Host steps belong to `HostAccount` and are done once per host (profile photo, mobile number, driver's license, payout account, agreement). Never copy host data onto a listing.
 - **Lifecycle** (`listing.domain.enums.ListingStatus`): `IN_PROGRESS` → `ACTIVE`, or `SUBMITTED` until Listing has seen `HostActivated`; `ACTIVE` ⇄ `PAUSED` (`ListingPaused` closes Booking's calendar, `CarListed` reopens it); `DELISTED` can be relisted. Each step method records itself in `completedSteps`; `nextStep()` is where the wizard resumes; `publish` checks `ListingStep.REQUIRED_FOR_PUBLICATION`.
-- **Rules stay in the aggregates:** car at most 20 years old, clean title, under 200,000 km (`Listing.describeCar`); 1–20 own, processed photos (`arrangePhotos`); host at least 21 with a valid license (`HostAccount.submitDriverLicense`); activation needs `missingForActivation()` empty.
+- **Rules stay in the aggregates and value objects:** car at most 20 years old, clean title, under 200,000 km (`Listing.describeCar`); only active listings are public (`Listing.ensurePubliclyVisible`); search radius above 0 and at most 200 km, bounding box and distance (`listing.domain.model.SearchArea`); 1–20 own, processed photos (`arrangePhotos`); host at least 21 with a valid license (`HostAccount.submitDriverLicense`); activation needs `missingForActivation()` empty.
 - **Images in the entity:** `Listing.photos` (JSONB list of `CarPhoto`: image id, spec version, four permanent URLs) and `HostAccount.profilePhoto`, filled from Media's `ImageProcessed`. Store URLs of public images only.
+- **One path to change a listing.** A listing changes only through the step methods. `POST /listings` (`Listing.draft`) still creates a listing in one go for API clients and `scripts/seed-demo.sh`; its `photoIds` are Media images with the same rules as `arrangePhotos` (one photo model: `Listing.photos`, `CarPhoto`; the old column `photo_urls` stays in the table but is no longer mapped); there is no one-go revision (`PUT /listings/{id}` and `Listing.updateCarDetails`/`updateFeatures`/`updateRentalTerms`/`relocate`/`replacePhotos` were removed).
 - **Vehicle catalog:** `vehiclecatalog` (generic subdomain) serves model years (current − 20 … current + 1), makes, models and VIN decoding. Port `IVehicleDataSource` (adapter `VpicVehicleDataSource`, NHTSA vPIC, cached) plus `ICuratedCatalog` (`CsvCuratedCatalog`: `resources/vehiclecatalog/{makes,models,wmi}.csv` for EU models and makes). Hosts may always override what it suggests.
 - **Phone codes:** only a log provider exists. `app.notifications.phone-verification.fixed-code` (`PHONE_VERIFICATION_FIXED_CODE`) makes every code fixed, for local scripts only; never set it in production.

@@ -3,6 +3,7 @@ package com.carsharing.listing.application.dto;
 import com.carsharing.listing.domain.enums.BodyType;
 import com.carsharing.listing.domain.enums.FuelType;
 import com.carsharing.listing.domain.enums.Transmission;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -32,5 +33,11 @@ public record ListingSearchRequest(
 
     public double radiusKmOrDefault() {
         return Objects.requireNonNullElse(radiusKm, DEFAULT_RADIUS_KM);
+    }
+
+    /** Input check (400): a search period needs both its dates, or none for a search without dates. */
+    @AssertTrue(message = "Give both startDate and endDate, or neither")
+    public boolean isBothDatesOrNeither() {
+        return Objects.isNull(startDate) == Objects.isNull(endDate);
     }
 }
