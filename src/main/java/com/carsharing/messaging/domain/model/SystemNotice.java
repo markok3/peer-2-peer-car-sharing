@@ -2,6 +2,8 @@ package com.carsharing.messaging.domain.model;
 
 import com.carsharing.messaging.domain.enums.NoticeKind;
 import com.carsharing.shared.domain.Guard;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -29,8 +31,9 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
      * @param renter the renter's name as the host sees it
      * @param host   the host's name as the renter sees it
      * @param detail the decline reason ({@code DATES_TAKEN} or {@code DECLINED_BY_HOST}), the cancelling party
-     *               ({@code RENTER} or {@code HOST}), or the asked early return day ({@code yyyy-MM-dd}, early return
-     *               requested, declined or withdrawn); {@code null} for the other kinds
+     *               ({@code RENTER} or {@code HOST}), the asked early return day ({@code yyyy-MM-dd}, early return
+     *               requested, accepted, declined, withdrawn or missed), or the refund of a trip ended early
+     *               ({@code "45.00 EUR"}, {@code null} for none); {@code null} for the other kinds
      */
     public static SystemNotice about(NoticeKind kind, String renter, String host, TripReference trip, String detail) {
         String car = Objects.isNull(trip.carName()) ? "car" : trip.carName();
@@ -84,10 +87,26 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
                             .formatted(renter, car, day(detail)),
                     "Early return asked · %s".formatted(day(detail)));
             case EARLY_RETURN_ACCEPTED -> new SystemNotice(kind,
-                    "%s agreed: your trip now ends on %s. Check out the car and end the trip that day."
-                            .formatted(host, day(trip.endDate())),
-                    "You agreed that %s returns the %s on %s.".formatted(renter, car, day(trip.endDate())),
-                    "Early return agreed · %s".formatted(day(trip.endDate())));
+                    "%s agreed that you return the car on %s. Do the return inspection and end the trip that day; any refund goes out then."
+                            .formatted(host, day(detail)),
+                    "You agreed that %s returns the %s on %s. The days are freed and any refund is sent once the trip ends that day."
+                            .formatted(renter, car, day(detail)),
+                    "Early return agreed · %s".formatted(day(detail)));
+            case EARLY_RETURN_COMPLETED -> new SystemNotice(kind,
+                    Objects.isNull(detail) ? "You returned the %s early, on %s.".formatted(car, day(trip.endDate()))
+                            : "You returned the %s early, on %s. %s is on its way back to your card."
+                            .formatted(car, day(trip.endDate()), money(detail)),
+                    Objects.isNull(detail) ? "%s returned the %s early, on %s.".formatted(renter, car,
+                            day(trip.endDate()))
+                            : "%s returned the %s early, on %s. %s went back to their card."
+                            .formatted(renter, car, day(trip.endDate()), money(detail)),
+                    "Returned early · %s".formatted(day(trip.endDate())));
+            case EARLY_RETURN_MISSED -> new SystemNotice(kind,
+                    "The trip wasn't ended on %s, so the early return lapsed. The trip ends on the booked day, without a refund."
+                            .formatted(day(detail)),
+                    "%s didn't end the trip on %s, so the early return lapsed. The trip ends on the booked day."
+                            .formatted(renter, day(detail)),
+                    "Early return lapsed · %s".formatted(day(detail)));
             case EARLY_RETURN_DECLINED -> new SystemNotice(kind,
                     "%s can't take the car back on %s. Your trip still ends on %s."
                             .formatted(host, day(detail), day(trip.endDate())),
@@ -106,6 +125,17 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
         }
         return "%s – %s".formatted(DAY.format(LocalDate.parse(trip.startDate())),
                 DAY.format(LocalDate.parse(trip.endDate())));
+    }
+
+    /** "€45" or "€45.50" from "45.00 EUR"; other currencies as "45.00 USD". */
+    private static String money(String amountAndCurrency) {
+        String[] parts = amountAndCurrency.split(" ");
+        if (parts.length != 2 || !"EUR".equals(parts[1])) {
+            return amountAndCurrency;
+        }
+        BigDecimal amount = new BigDecimal(parts[0]);
+        return "€" + (amount.stripTrailingZeros().scale() <= 0 ? amount.toBigInteger().toString()
+                : amount.setScale(2, RoundingMode.HALF_UP).toPlainString());
     }
 
     /** "12 Dec" from an ISO day, or "the booked day" when it is not known. */
