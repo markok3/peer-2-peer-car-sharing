@@ -285,11 +285,17 @@ To use **Stripe in test mode**:
    STRIPE_SECRET_KEY=rk_test_...
    STRIPE_WEBHOOK_SECRET=whsec_...
    STRIPE_ACCOUNTS_WEBHOOK_SECRET=whsec_...
+   BALANCES_PAYOUT_COUNTRY=US
    ```
 
    Each `stripe listen` prints its `whsec_...`: the first is `STRIPE_WEBHOOK_SECRET`, the second
-   `STRIPE_ACCOUNTS_WEBHOOK_SECRET` (often the same value; it doesn't change between restarts). `BALANCES_PAYOUT_COUNTRY` (two letters, for
-   example `DE`) opens hosts' payout accounts in that country; left empty, the host picks it in Stripe's form.
+   `STRIPE_ACCOUNTS_WEBHOOK_SECRET` (often the same value; it doesn't change between restarts).
+   `BALANCES_PAYOUT_COUNTRY` (two letters) is **required** with Stripe: Stripe needs the country when a host's payout
+   account is opened, and the API refuses to start without it. It must be a country the platform account can open
+   transfer-only accounts in: a **US** sandbox platform can only open `US` ones (an EU account is refused with
+   `capability_not_available_without_other_capability`), so use `US` there; hosts in the EU need an **EU platform
+   account**. If Stripe still refuses to set up an account, the API answers 422 (and logs Stripe's code and request
+   id), not 503.
 4. In the frontend's `.env.local` set `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` and restart both apps.
 
 Test cards: `4242 4242 4242 4242` (works), `4000 0025 0000 3155` (asks for 3-D Secure), `4000 0000 0000 9995`
