@@ -31,14 +31,6 @@ public class RenterServiceImpl implements IRenterService {
     }
 
     @Override
-    public void licenseSubmitted(RenterId renterId) {
-        renters.findById(renterId).ifPresent(renter -> {
-            renter.licenseUnverified();
-            renters.save(renter);
-        });
-    }
-
-    @Override
     public void deactivated(RenterId renterId) {
         renters.findById(renterId).ifPresent(renter -> {
             renter.deactivate();

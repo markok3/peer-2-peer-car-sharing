@@ -4,6 +4,7 @@ import com.carsharing.notifications.EmailTemplate;
 import com.carsharing.notifications.application.service.INotificationService;
 import com.carsharing.notifications.domain.enums.RecipientKind;
 import com.carsharing.renters.events.DriverLicenseVerified;
+import com.carsharing.renters.events.LicenseCheckNeedsRetry;
 import com.carsharing.renters.events.RenterRegistered;
 import com.carsharing.renters.events.RenterSuspended;
 import java.util.Map;
@@ -29,6 +30,12 @@ public class RenterNotificationsListener {
     void on(DriverLicenseVerified event) {
         notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.DRIVER_LICENSE_VERIFIED,
                 Map.of("licenseExpiresOn", event.licenseExpiresOn().toString()));
+    }
+
+    @ApplicationModuleListener
+    void on(LicenseCheckNeedsRetry event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.LICENSE_CHECK_RETRY,
+                Map.of("hint", event.hint()));
     }
 
     @ApplicationModuleListener

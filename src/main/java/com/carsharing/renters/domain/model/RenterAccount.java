@@ -1,8 +1,9 @@
 package com.carsharing.renters.domain.model;
 
 import com.carsharing.renters.domain.enums.RenterStatus;
-import com.carsharing.renters.events.DriverLicenseSubmitted;
+import com.carsharing.renters.domain.enums.LicenseCheckStatus;
 import com.carsharing.renters.events.DriverLicenseVerified;
+import com.carsharing.renters.events.LicenseCheckNeedsRetry;
 import com.carsharing.renters.events.RenterClosed;
 import com.carsharing.renters.events.RenterRegistered;
 import com.carsharing.renters.events.RenterSuspended;
@@ -19,6 +20,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
 import lombok.AccessLevel;
@@ -29,7 +31,8 @@ import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.Audited;
 
 /**
- * Aggregate root: the account of a person who rents cars. A renter can book once their driver's license is verified.
+ * Aggregate root: the account of a person who rents cars. A renter can book once their driver's license is verified,
+ * which only the ID verification provider does ({@link #licenseCheckDecided}).
  * <p>
  * Opened on the first login of a user of the Keycloak realm {@code renters}; the id is that user's {@code sub}.
  * Keycloak owns the credentials, the name and the email: they are copied here on every login.
@@ -47,6 +50,9 @@ import org.hibernate.envers.Audited;
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 public class RenterAccount extends BaseAggregateRoot {
 
+    /** A verified license is checked again only when it expires within this many days. */
+    public static final int RECHECK_DAYS = 30;
+
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
     private RenterId id;
@@ -59,7 +65,7 @@ public class RenterAccount extends BaseAggregateRoot {
     private Email email;
 
     /**
-     * {@code null} until the renter submits a license (all {@code license_*} columns are then NULL).
+     * {@code null} until the ID verification provider approves a license (all {@code license_*} columns are then NULL).
      */
     @Embedded
     @AttributeOverride(name = "number", column = @Column(name = "license_number"))
@@ -67,6 +73,15 @@ public class RenterAccount extends BaseAggregateRoot {
     @AttributeOverride(name = "expiresOn", column = @Column(name = "license_expires_on"))
     @AttributeOverride(name = "verified", column = @Column(name = "license_verified"))
     private DriverLicense driverLicense;
+
+    /** The latest automatic license check; {@code null} until the renter starts one. */
+    @Embedded
+    @AttributeOverride(name = "checkId", column = @Column(name = "license_check_id"))
+    @AttributeOverride(name = "status", column = @Column(name = "license_check_status"))
+    @AttributeOverride(name = "retryHint", column = @Column(name = "license_check_retry_hint"))
+    @AttributeOverride(name = "startedAt", column = @Column(name = "license_check_started_at"))
+    @AttributeOverride(name = "decidedAt", column = @Column(name = "license_check_decided_at"))
+    private LicenseCheck licenseCheck;
 
     @Enumerated(EnumType.STRING)
     private RenterStatus status;
@@ -97,34 +112,55 @@ public class RenterAccount extends BaseAggregateRoot {
     }
 
     /**
-     * Submitting a (new) license replaces the old one and needs verification again.
+     * The renter starts an automatic license check at the ID verification provider. Replaces an unfinished or
+     * failed check. Not needed while the license is verified and valid for another {@value #RECHECK_DAYS} days.
      */
-    public void submitDriverLicense(String number, LocalDate issuedOn, LocalDate expiresOn, LocalDate today) {
+    public void startLicenseCheck(String checkId, Instant now, LocalDate today) {
+        ensureCanStartLicenseCheck(today);
+        this.licenseCheck = LicenseCheck.started(checkId, now);
+    }
+
+    /** Asked before a check is opened at the provider, so no provider session is opened for nothing. */
+    public void ensureCanStartLicenseCheck(LocalDate today) {
         ensureActive();
-        DriverLicense license = DriverLicense.submitted(number, issuedOn, expiresOn);
-        if (license.isExpiredOn(today)) {
-            throw new BusinessRuleViolationException("The driver's license has already expired");
+        if (Objects.nonNull(driverLicense) && driverLicense.isValidOn(today.plusDays(RECHECK_DAYS))) {
+            throw new BusinessRuleViolationException("Your driver's license is already verified");
         }
-        this.driverLicense = license;
-        registerEvent(DriverLicenseSubmitted.of(id.value()));
     }
 
     /**
-     * Back-office step, done by staff.
+     * The provider decided about a check. The only way a license becomes verified: approved, a driver's license (not
+     * an ID card or passport) and not expired. Anything else asks the renter to check again. A decision for a check
+     * this account does not know, or for one already approved, changes nothing (decisions can arrive twice).
      */
-    public void verifyDriverLicense(LocalDate today) {
-        ensureActive();
-        if (Objects.isNull(driverLicense)) {
-            throw new BusinessRuleViolationException("No driver's license has been submitted");
+    public void licenseCheckDecided(LicenseCheckResult result, LocalDate today, Instant now) {
+        if (Objects.isNull(licenseCheck) || !licenseCheck.is(result.checkId())
+                || licenseCheck.status() == LicenseCheckStatus.APPROVED || status != RenterStatus.ACTIVE) {
+            return;
         }
-        if (driverLicense.verified()) {
-            throw new BusinessRuleViolationException("The driver's license is already verified");
+        switch (result.outcome()) {
+            case IN_REVIEW -> this.licenseCheck = licenseCheck.decided(LicenseCheckStatus.IN_REVIEW, null, now);
+            case RETRY -> retry(Objects.requireNonNullElse(result.reason(),
+                    "We couldn't verify your license. Please check again."), now);
+            case APPROVED -> {
+                if (!result.driverLicense()) {
+                    retry("Use your driver's license, not an ID card or passport.", now);
+                } else if (Objects.isNull(result.expiresOn()) || !result.expiresOn().isAfter(today)) {
+                    retry("Your driver's license has expired.", now);
+                } else {
+                    this.driverLicense = DriverLicense.verifiedByProvider(
+                            Objects.requireNonNullElse(result.number(), "unknown"), result.issuedOn(),
+                            result.expiresOn());
+                    this.licenseCheck = licenseCheck.decided(LicenseCheckStatus.APPROVED, null, now);
+                    registerEvent(DriverLicenseVerified.of(id.value(), driverLicense.expiresOn()));
+                }
+            }
         }
-        if (driverLicense.isExpiredOn(today)) {
-            throw new BusinessRuleViolationException("An expired driver's license cannot be verified");
-        }
-        this.driverLicense = driverLicense.markVerified();
-        registerEvent(DriverLicenseVerified.of(id.value(), driverLicense.expiresOn()));
+    }
+
+    private void retry(String hint, Instant now) {
+        this.licenseCheck = licenseCheck.decided(LicenseCheckStatus.RETRY_NEEDED, hint, now);
+        registerEvent(LicenseCheckNeedsRetry.of(id.value(), hint));
     }
 
     /**

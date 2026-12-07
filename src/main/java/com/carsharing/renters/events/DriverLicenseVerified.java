@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Staff verified the renter's driver's license: the renter may book until it expires.
+ * The ID verification provider approved the renter's driver's license: the renter may book until it expires.
  */
 public record DriverLicenseVerified(UUID eventId, Instant occurredAt, UUID renterId, LocalDate licenseExpiresOn) implements DomainEvent {
 

@@ -1,7 +1,9 @@
 package com.carsharing.renters.api.controller;
 
 import com.carsharing.renters.application.dto.RenterAccountResponse;
-import com.carsharing.renters.application.dto.SubmitDriverLicenseRequest;
+import com.carsharing.renters.application.dto.LicenseCheckStartResponse;
+import com.carsharing.renters.application.dto.StartLicenseCheckRequest;
+import com.carsharing.renters.application.service.ILicenseCheckService;
 import com.carsharing.renters.application.service.IRenterAccountService;
 import com.carsharing.shared.security.AuthenticatedUser;
 import com.carsharing.shared.security.CurrentAccount;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class RenterAccountController {
 
     private final IRenterAccountService renterAccountService;
+    private final ILicenseCheckService licenseCheckService;
 
     /** Called by the frontend after every login. Opens the account the first time. */
     @PutMapping
@@ -37,10 +40,14 @@ public class RenterAccountController {
         return renterAccountService.getMine(me);
     }
 
-    @PutMapping("/driver-license")
-    public RenterAccountResponse submitDriverLicense(@CurrentAccount UUID me,
-                                                     @Valid @RequestBody SubmitDriverLicenseRequest request) {
-        return renterAccountService.submitDriverLicense(me, request);
+    /**
+     * Starts the automatic driver's license check: returns the ID verification provider's page to send the renter
+     * to. Renters never type their license.
+     */
+    @PostMapping("/license-checks")
+    public LicenseCheckStartResponse startLicenseCheck(@CurrentAccount UUID me,
+                                                       @Valid @RequestBody StartLicenseCheckRequest request) {
+        return licenseCheckService.start(me, request);
     }
 
     @PostMapping("/closure")
