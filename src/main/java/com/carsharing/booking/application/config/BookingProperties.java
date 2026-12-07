@@ -12,11 +12,14 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param requestResponseWindow  how long a host has to answer a booking request (capped at the trip's first day)
  * @param sameDayBooking         development setting: ignore the hosts' notice so trips can start today; off in
  *                               production
+ * @param paymentRequired        a booking needs an authorized payment hold from Payments; switch off only to book
+ *                               without paying while developing
  */
 @ConfigurationProperties("app.booking")
 public record BookingProperties(
         @DefaultValue("Europe/Skopje") ZoneId zone,
         @DefaultValue("PT24H") Duration requestResponseWindow,
-        @DefaultValue("false") boolean sameDayBooking
+        @DefaultValue("false") boolean sameDayBooking,
+        @DefaultValue("true") boolean paymentRequired
 ) {
 }
