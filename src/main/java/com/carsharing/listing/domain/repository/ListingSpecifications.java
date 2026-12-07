@@ -20,10 +20,17 @@ final class ListingSpecifications {
     static Specification<Listing> matching(ListingSearchCriteria c) {
         List<Specification<Listing>> specs = new ArrayList<>();
         specs.add((root, query, cb) -> cb.equal(root.get("status"), ListingStatus.ACTIVE));
-        specs.add((root, query, cb) -> cb.between(root.get("location").get("latitude"),
-                c.minLatitude(), c.maxLatitude()));
-        specs.add((root, query, cb) -> cb.between(root.get("location").get("longitude"),
-                c.minLongitude(), c.maxLongitude()));
+        if (Objects.nonNull(c.minLatitude())) {
+            specs.add((root, query, cb) -> cb.between(root.get("location").get("latitude"),
+                    c.minLatitude(), c.maxLatitude()));
+            specs.add((root, query, cb) -> cb.between(root.get("location").get("longitude"),
+                    c.minLongitude(), c.maxLongitude()));
+        }
+        if (Objects.nonNull(c.deliversToAnyOf()) && !c.deliversToAnyOf().isEmpty()) {
+            specs.add((root, query, cb) -> cb.or(c.deliversToAnyOf().stream()
+                    .map(airport -> cb.like(root.get("deliveryAirportCodes"), "%," + airport.name() + ",%"))
+                    .toArray(jakarta.persistence.criteria.Predicate[]::new)));
+        }
         if (Objects.nonNull(c.bodyType())) {
             specs.add((root, query, cb) -> cb.equal(root.get("specs").get("bodyType"), c.bodyType()));
         }

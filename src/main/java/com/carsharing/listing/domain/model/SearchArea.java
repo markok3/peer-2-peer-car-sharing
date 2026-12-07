@@ -1,6 +1,8 @@
 package com.carsharing.listing.domain.model;
 
+import com.carsharing.listing.domain.enums.Airport;
 import com.carsharing.shared.domain.Guard;
+import java.util.List;
 
 /**
  * Where a renter is looking for a car: a circle of {@code radiusKm} around a point. Not persisted.
@@ -51,6 +53,16 @@ public record SearchArea(double latitude, double longitude, double radiusKm) {
      */
     public double distanceKmTo(ApproximateLocation location) {
         return location.distanceKmTo(latitude, longitude);
+    }
+
+    /** Great-circle distance from the centre of the area to an airport's terminal. */
+    public double distanceKmTo(Airport airport) {
+        return Location.distanceKm(latitude, longitude, airport.latitude(), airport.longitude());
+    }
+
+    /** The airports inside the area (searching "Skopje Airport" finds the cars handed over there). */
+    public List<Airport> airportsInside() {
+        return Airport.matching(airport -> covers(distanceKmTo(airport)));
     }
 
     public boolean covers(double distanceKm) {
