@@ -7,12 +7,14 @@ import com.carsharing.payments.application.enums.RefundOutcome;
 import com.carsharing.payments.application.port.CardSetup;
 import com.carsharing.payments.application.port.CardSetupNotConfirmedException;
 import com.carsharing.payments.application.port.ConfirmedCard;
+import com.carsharing.payments.application.port.DisputeResult;
 import com.carsharing.payments.application.port.GatewayEvent;
 import com.carsharing.payments.application.port.HoldResult;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.port.InvalidWebhookException;
 import com.carsharing.payments.application.port.PaymentProviderUnavailableException;
 import com.carsharing.payments.application.port.RefundResult;
+import com.carsharing.payments.domain.enums.DisputeStatus;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.CardDetails;
 import com.carsharing.payments.domain.model.GatewayReference;
@@ -26,6 +28,7 @@ import com.stripe.exception.SignatureVerificationException;
 import com.stripe.exception.StripeException;
 import com.stripe.model.Charge;
 import com.stripe.model.Customer;
+import com.stripe.model.Dispute;
 import com.stripe.model.Event;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.PaymentMethod;
@@ -259,6 +262,30 @@ public class StripePaymentGateway implements IPaymentGateway {
         };
     }
 
+    @Override
+    public DisputeResult readDispute(GatewayReference dispute) {
+        Dispute found = call("read dispute", () -> stripe.v1().disputes().retrieve(dispute.value(),
+                RequestOptions.getDefault()));
+        Instant respondBy = Objects.isNull(found.getEvidenceDetails())
+                || Objects.isNull(found.getEvidenceDetails().getDueBy()) ? null
+                : Instant.ofEpochSecond(found.getEvidenceDetails().getDueBy());
+        return new DisputeResult(new GatewayReference(found.getId()), new GatewayReference(found.getCharge()),
+                found.getAmount(), found.getCurrency().toUpperCase(Locale.ROOT), disputeStatus(found.getStatus()),
+                found.getReason(), respondBy);
+    }
+
+    /**
+     * Stripe's dispute states in ours. An inquiry ({@code warning_*}) holds no money yet but may become a dispute, so
+     * it counts as open; an inquiry closed without a dispute is won.
+     */
+    private static DisputeStatus disputeStatus(String status) {
+        return switch (Objects.requireNonNullElse(status, "")) {
+            case "won", "warning_closed" -> DisputeStatus.WON;
+            case "lost" -> DisputeStatus.LOST;
+            default -> DisputeStatus.OPEN;
+        };
+    }
+
     private PaymentIntent retrieve(GatewayReference hold) {
         PaymentIntentRetrieveParams params = PaymentIntentRetrieveParams.builder().addExpand("latest_charge").build();
         return call("read hold", () -> stripe.v1().paymentIntents().retrieve(hold.value(), params,
@@ -332,7 +359,8 @@ public class StripePaymentGateway implements IPaymentGateway {
             case "payment_intent.canceled" -> GatewayEventKind.HOLD_CANCELED;
             case "payment_intent.succeeded" -> GatewayEventKind.CHARGE_SUCCEEDED;
             case "charge.refund.updated", "refund.updated", "refund.failed" -> GatewayEventKind.REFUND_UPDATED;
-            case "charge.dispute.created" -> GatewayEventKind.DISPUTE_OPENED;
+            case "charge.dispute.created", "charge.dispute.updated", "charge.dispute.closed",
+                 "charge.dispute.funds_withdrawn", "charge.dispute.funds_reinstated" -> GatewayEventKind.DISPUTE_CHANGED;
             default -> GatewayEventKind.IGNORED;
         };
     }

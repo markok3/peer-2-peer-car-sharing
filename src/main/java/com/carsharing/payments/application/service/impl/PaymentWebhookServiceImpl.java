@@ -44,7 +44,7 @@ public class PaymentWebhookServiceImpl implements IPaymentWebhookService {
 
     /**
      * Hold, charge and refund events update the trip payment from the provider's current state (never from the event
-     * body). Disputes come in slice 6; until then they are only logged.
+     * body); so do disputes, which stop the host's payouts until the bank decides.
      */
     private void apply(GatewayEvent event) {
         log.info("Payment event {} ({}): {}", event.id(), event.type(), event.kind());
@@ -59,8 +59,13 @@ public class PaymentWebhookServiceImpl implements IPaymentWebhookService {
                     tripPayments.refreshRefundFromProvider(event.reference());
                 }
             }
-            case DISPUTE_OPENED, IGNORED -> {
-                // disputes: slice 6
+            case DISPUTE_CHANGED -> {
+                if (Objects.nonNull(event.reference())) {
+                    tripPayments.refreshDisputeFromProvider(event.reference());
+                }
+            }
+            case IGNORED -> {
+                // verified, nothing to do
             }
         }
     }

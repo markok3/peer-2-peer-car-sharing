@@ -1,9 +1,12 @@
 package com.carsharing.payments.domain.model;
 
 import com.carsharing.payments.domain.enums.CancellingSide;
+import com.carsharing.payments.domain.enums.DisputeStatus;
 import com.carsharing.payments.domain.enums.TripPaymentStatus;
 import com.carsharing.payments.events.TripPaymentAuthorized;
 import com.carsharing.payments.events.TripPaymentCaptured;
+import com.carsharing.payments.events.TripPaymentDisputeClosed;
+import com.carsharing.payments.events.TripPaymentDisputed;
 import com.carsharing.payments.events.TripPaymentFailed;
 import com.carsharing.payments.events.TripPaymentRefundFailed;
 import com.carsharing.payments.events.TripPaymentRefunded;
@@ -57,6 +60,8 @@ import org.hibernate.envers.NotAudited;
  *   <li>Only an authorized, unexpired hold can be charged; a charged payment is never voided, it is refunded.</li>
  *   <li>Never more is paid back than was charged. A cancelled booking is refunded once, by the {@link RefundPolicy}
  *       the payment was made under.</li>
+ *   <li>Only a charged payment can be disputed, for at most what was charged and in its currency. A dispute only moves
+ *       from open to won or lost, as the provider says, and never reopens.</li>
  * </ul>
  */
 @Entity
@@ -158,6 +163,12 @@ public class TripPayment extends BaseAggregateRoot {
     @NotAudited
     private List<Refund> refunds;
 
+    @OneToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.EAGER)
+    @JoinColumn(name = "trip_payment_id", insertable = false, updatable = false)
+    @OrderBy("openedAt")
+    @NotAudited
+    private List<Dispute> disputes;
+
     private TripPayment(TripPaymentId id, RenterId renterId, ListingId listingId, HostId hostId, DateRange period,
                         String carName, Amount amount, SavedCard card, Instant startedAt) {
         this.id = Guard.notNull(id, "id");
@@ -175,6 +186,7 @@ public class TripPayment extends BaseAggregateRoot {
         this.startedAt = Guard.notNull(startedAt, "startedAt");
         this.refundPolicyVersion = RefundPolicy.CURRENT.version();
         this.refunds = new ArrayList<>();
+        this.disputes = new ArrayList<>();
     }
 
     /**
@@ -393,7 +405,7 @@ public class TripPayment extends BaseAggregateRoot {
         this.status = refundedMinor >= amount.minor() ? TripPaymentStatus.REFUNDED : TripPaymentStatus.PARTLY_REFUNDED;
         registerEvent(TripPaymentRefunded.of(id.value(), refundId.value(), bookingIdValue(), renterId.value(),
                 hostId.value(), refund.getAmountMinor(), refundedMinor, amount.minor(), amount.currency(),
-                refund.getReason(), now));
+                refund.getReason(), refund.getGatewayReference().value(), now));
     }
 
     /** The bank refused the refund: the renter is still owed it (staff follow up). */
@@ -408,6 +420,46 @@ public class TripPayment extends BaseAggregateRoot {
         refund.failed(reason, now);
         registerEvent(TripPaymentRefundFailed.of(id.value(), refundId.value(), bookingIdValue(), renterId.value(),
                 refund.getAmountMinor(), amount.currency(), refund.getFailureReason()));
+    }
+
+    /**
+     * The provider says the renter's bank disputes this payment's charge (re-read from the provider, never from the
+     * webhook body). The first news opens the dispute here; news of the bank's decision closes it. Repeated or late
+     * news changes nothing.
+     *
+     * @param newId the id for the dispute if it is new
+     */
+    public void disputeChanged(DisputeId newId, GatewayReference disputeAtProvider, long amountMinor, String currency,
+                               DisputeStatus decision, String reason, Instant respondBy, Instant now) {
+        Guard.notNull(disputeAtProvider, "dispute");
+        Guard.notNull(decision, "decision");
+        Dispute dispute = disputes.stream().filter(candidate -> candidate.isAbout(disputeAtProvider)).findFirst()
+                .orElse(null);
+        if (Objects.isNull(dispute)) {
+            if (Objects.isNull(charge) || !status.wasCharged()) {
+                throw new IllegalStateException("Trip payment " + id + " was disputed before it was charged");
+            }
+            if (!amount.currency().equals(currency) || amountMinor <= 0 || amountMinor > amount.minor()) {
+                throw new IllegalStateException("Dispute " + disputeAtProvider + " of trip payment " + id
+                        + " is for " + amountMinor + " " + currency + ", the payment was " + amount);
+            }
+            dispute = Dispute.open(newId, id, disputeAtProvider, amountMinor, reason, respondBy, now);
+            disputes.add(dispute);
+            registerEvent(TripPaymentDisputed.of(id.value(), dispute.getId().value(), bookingIdValue(),
+                    renterId.value(), hostId.value(), dispute.getAmountMinor(), amount.currency(),
+                    dispute.getReason(), disputeAtProvider.value(), now));
+        }
+        dispute.respondBy(respondBy);
+        if (decision.isClosed() && dispute.close(decision, now)) {
+            registerEvent(TripPaymentDisputeClosed.of(id.value(), dispute.getId().value(), bookingIdValue(),
+                    renterId.value(), hostId.value(), decision.name(), dispute.getAmountMinor(), amount.currency(),
+                    disputeAtProvider.value(), now));
+        }
+    }
+
+    /** Whether the renter's bank is disputing this payment right now. */
+    public boolean isDisputed() {
+        return disputes.stream().anyMatch(Dispute::isOpen);
     }
 
     private UUID bookingIdValue() {
