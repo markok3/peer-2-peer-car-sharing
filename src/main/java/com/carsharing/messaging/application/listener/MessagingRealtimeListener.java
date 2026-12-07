@@ -3,6 +3,7 @@ package com.carsharing.messaging.application.listener;
 import com.carsharing.messaging.application.port.PresenceChanged;
 import com.carsharing.messaging.application.service.IRealtimeService;
 import com.carsharing.messaging.domain.event.ConversationRead;
+import com.carsharing.messaging.domain.event.MessagePhotosChanged;
 import com.carsharing.messaging.domain.event.MessageReactionChanged;
 import com.carsharing.messaging.events.ConversationStarted;
 import com.carsharing.messaging.events.MessageSent;
@@ -34,6 +35,11 @@ public class MessagingRealtimeListener {
     @ApplicationModuleListener
     void on(MessageReactionChanged event) {
         realtime.reactionChanged(event);
+    }
+
+    @ApplicationModuleListener
+    void on(MessagePhotosChanged event) {
+        realtime.photosChanged(event);
     }
 
     @ApplicationModuleListener

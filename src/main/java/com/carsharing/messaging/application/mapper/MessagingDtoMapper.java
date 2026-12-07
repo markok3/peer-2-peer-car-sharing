@@ -2,6 +2,7 @@ package com.carsharing.messaging.application.mapper;
 
 import com.carsharing.messaging.application.dto.BookingNews;
 import com.carsharing.messaging.application.dto.ConversationResponse;
+import com.carsharing.messaging.application.dto.MessagePhotoResponse;
 import com.carsharing.messaging.application.dto.MessageResponse;
 import com.carsharing.messaging.application.dto.ParticipantResponse;
 import com.carsharing.messaging.application.dto.PresenceResponse;
@@ -13,18 +14,23 @@ import com.carsharing.messaging.domain.enums.ParticipantRole;
 import com.carsharing.messaging.domain.model.Actor;
 import com.carsharing.messaging.domain.model.Conversation;
 import com.carsharing.messaging.domain.model.ConversationId;
+import com.carsharing.messaging.domain.model.ImageId;
 import com.carsharing.messaging.domain.model.Message;
 import com.carsharing.messaging.domain.model.MessageId;
 import com.carsharing.messaging.domain.model.Participant;
+import com.carsharing.messaging.domain.model.ParticipantImage;
 import com.carsharing.messaging.domain.model.Reaction;
+import com.carsharing.messaging.domain.model.ShownPhoto;
 import com.carsharing.messaging.domain.model.TripReference;
 import com.carsharing.shared.domain.ForbiddenOperationException;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import com.carsharing.shared.security.AuthenticatedUser;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -66,12 +72,25 @@ public interface MessagingDtoMapper {
     @Mapping(target = "kind", expression = "java(message.isNotice() ? \"NOTICE\" : \"TEXT\")")
     @Mapping(target = "noticeKind", source = "message.noticeKind")
     @Mapping(target = "text", expression = "java(message.textFor(viewer))")
+    @Mapping(target = "photos", expression = "java(toPhotos(message.photosAsShown(images)))")
     @Mapping(target = "bookingId", source = "message.bookingId")
     @Mapping(target = "sentAt", source = "message.sentAt")
     @Mapping(target = "reactions", source = "message.reactions")
-    MessageResponse toResponse(Message message, ParticipantRole viewer);
+    MessageResponse toResponse(Message message, ParticipantRole viewer, @Context Collection<ParticipantImage> images);
 
     ReactionResponse toReaction(Reaction reaction);
+
+    @Mapping(target = "thumbnailUrl", source = "urls.thumbnailUrl")
+    @Mapping(target = "smallUrl", source = "urls.smallUrl")
+    @Mapping(target = "mediumUrl", source = "urls.mediumUrl")
+    @Mapping(target = "largeUrl", source = "urls.largeUrl")
+    MessagePhotoResponse toPhoto(ShownPhoto photo);
+
+    List<MessagePhotoResponse> toPhotos(List<ShownPhoto> photos);
+
+    default List<ImageId> toImageIds(List<UUID> ids) {
+        return Objects.requireNonNullElse(ids, List.<UUID>of()).stream().map(ImageId::new).toList();
+    }
 
     @Mapping(target = "role", source = "role")
     @Mapping(target = "accountId", source = "accountId")
@@ -86,8 +105,9 @@ public interface MessagingDtoMapper {
     @Mapping(target = "endDate", source = "endDate")
     TripReference toTripReference(BookingNews news);
 
-    default List<MessageResponse> toResponses(List<Message> messages, ParticipantRole viewer) {
-        return messages.stream().map(message -> toResponse(message, viewer)).toList();
+    default List<MessageResponse> toResponses(List<Message> messages, ParticipantRole viewer,
+                                              Collection<ParticipantImage> images) {
+        return messages.stream().map(message -> toResponse(message, viewer, images)).toList();
     }
 
     default String toIsoDay(LocalDate day) {
