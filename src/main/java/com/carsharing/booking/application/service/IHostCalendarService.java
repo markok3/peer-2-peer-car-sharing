@@ -3,7 +3,9 @@ package com.carsharing.booking.application.service;
 import com.carsharing.booking.application.dto.BlockDatesRequest;
 import com.carsharing.booking.application.dto.CalendarBlockResponse;
 import com.carsharing.booking.application.dto.HostCalendarResponse;
+import com.carsharing.booking.application.dto.HostCarResponse;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -11,6 +13,9 @@ import java.util.UUID;
  * Only the car's host ({@code CarCalendar.ensureHostedBy}).
  */
 public interface IHostCalendarService {
+
+    /** The host's cars that have a calendar (listed at least once), listed ones first. */
+    List<HostCarResponse> carsOf(UUID actor);
 
     /** @param to exclusive */
     HostCalendarResponse calendarOf(UUID actor, UUID listingId, LocalDate from, LocalDate to);

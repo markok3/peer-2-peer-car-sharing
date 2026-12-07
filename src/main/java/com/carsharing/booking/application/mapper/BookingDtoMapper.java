@@ -3,6 +3,7 @@ package com.carsharing.booking.application.mapper;
 import com.carsharing.booking.application.dto.BookingResponse;
 import com.carsharing.booking.application.dto.CalendarBlockResponse;
 import com.carsharing.booking.application.dto.HostCalendarResponse;
+import com.carsharing.booking.application.dto.HostCarResponse;
 import com.carsharing.booking.domain.model.BlockId;
 import com.carsharing.booking.domain.model.CalendarBlock;
 import com.carsharing.booking.domain.model.CarCalendar;
@@ -72,6 +73,14 @@ public interface BookingDtoMapper {
     @Mapping(target = "bookable", source = "calendar.bookable")
     HostCalendarResponse toHostCalendar(CarCalendar calendar, List<BookingResponse> bookings,
                                         List<BookingResponse> requests, List<CalendarBlockResponse> blocks);
+
+    @Mapping(target = "listingId", source = "listingId")
+    @Mapping(target = "carName", source = "carSummary.carName")
+    @Mapping(target = "thumbnailUrl", source = "carSummary.thumbnailUrl")
+    @Mapping(target = "dailyPriceAmount", source = "dailyPrice.amount")
+    @Mapping(target = "dailyPriceCurrency", source = "dailyPrice.currency")
+    @Mapping(target = "bookingMode", source = "terms.bookingMode")
+    HostCarResponse toHostCar(CarCalendar calendar);
 
     default UUID toUuid(BlockId id) {
         return id.value();

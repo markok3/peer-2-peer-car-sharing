@@ -18,6 +18,8 @@ import com.carsharing.booking.domain.repository.CarCalendarRepository;
 import com.carsharing.shared.domain.DateRange;
 import java.time.Clock;
 import java.time.LocalDate;
+import com.carsharing.booking.application.dto.HostCarResponse;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +42,17 @@ public class HostCalendarServiceImpl implements IHostCalendarService {
     private final BookingDtoMapper mapper;
     private final Clock clock;
     private final BookingProperties properties;
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HostCarResponse> carsOf(UUID actor) {
+        return calendars.findByHostId(mapper.toHostId(actor)).stream()
+                .sorted(Comparator.comparing((CarCalendar calendar) -> !calendar.isBookable())
+                        .thenComparing(calendar -> String.valueOf(calendar.getCarSummary() == null
+                                ? null : calendar.getCarSummary().carName())))
+                .map(mapper::toHostCar)
+                .toList();
+    }
 
     @Override
     @Transactional(readOnly = true)
