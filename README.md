@@ -76,10 +76,13 @@ You can run it more than once.
 
 ## Photos
 
-A listing has a list of photo links (`photoUrls`, up to 20, http/https). They are set when the listing is created
-or revised, returned with the listing and in search results, and at least one is needed to publish.
-There is no upload, storage or image processing yet: the links are stored as given. The demo data uses
-placeholder images from `picsum.photos`, for example `https://picsum.photos/seed/rav4-front/1200/800`.
+Hosts add photos in the wizard: they upload images to the Media module and arrange them on the listing
+(`PUT /listings/{id}/photos` with image ids); only processed images can go live.
+
+Listings created in one go (`POST /listings`, for API clients and the demo data) may instead carry plain photo links
+(`photoUrls`, up to 20, http/https), stored as given. They are set only on creation; there is no endpoint to revise
+a listing in one go any more (`PUT /listings/{id}` was removed in favour of the wizard's step endpoints). The demo data
+uses placeholder images from `picsum.photos`, for example `https://picsum.photos/seed/rav4-front/1200/800`.
 
 ## Listing a car step by step
 
@@ -301,11 +304,12 @@ listing and booking it.
   (`keycloak`) in the same PostgreSQL container.
 - Nothing is ever hard-deleted: cars are delisted, bookings cancelled, accounts suspended or closed.
 - Every row records who created and last changed it (`renter:<sub>`, `host:<sub>`, `staff:<sub>` or `SYSTEM`), and when.
-- Every change to every row is kept in the `audit` schema (Hibernate Envers). For example, the full history of a booking:
+- Every change to every row is kept by Hibernate Envers in a `<table>_aud` table in the module's own schema, with the
+  revision (when and who) in `audit.revisions`. For example, the full history of a booking:
 
 ```sql
 SELECT r.id AS revision, to_timestamp(r.revision_timestamp / 1000) AS changed_at, r.changed_by, b.revtype, b.status
-FROM audit.bookings_aud b
+FROM booking.bookings_aud b
 JOIN audit.revisions r ON r.id = b.rev
 WHERE b.id = '<booking id>'
 ORDER BY r.id;
