@@ -1,6 +1,7 @@
 package com.carsharing.balances.api.advice;
 
 import com.carsharing.balances.application.port.InvalidWebhookException;
+import com.carsharing.balances.application.port.PayoutAccountRefusedException;
 import com.carsharing.balances.application.port.PayoutProviderUnavailableException;
 import com.carsharing.shared.api.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,7 +18,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Balances' own error responses, before the shared {@code GlobalExceptionHandler}: a payout provider that cannot be
- * reached (503, the client may retry) and a webhook that is not the provider's (400, logged without the body).
+ * reached (503, the client may retry), a payout account the provider refuses to set up (422, retrying won't help) and
+ * a webhook that is not the provider's (400, logged without the body).
  */
 @RestControllerAdvice(basePackages = "com.carsharing.balances")
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -31,6 +33,13 @@ public class BalancesErrorHandler {
         log.error("Payout provider call failed on {}: {}", request.getRequestURI(), ex.getMessage());
         return build(HttpStatus.SERVICE_UNAVAILABLE,
                 "Payouts are not available right now. Please try again in a moment.", request);
+    }
+
+    @ExceptionHandler(PayoutAccountRefusedException.class)
+    ResponseEntity<ErrorResponse> accountRefused(PayoutAccountRefusedException ex, HttpServletRequest request) {
+        log.error("Payout account refused on {}: {}", request.getRequestURI(), ex.getMessage());
+        return build(HttpStatus.UNPROCESSABLE_CONTENT,
+                "Payouts can't be set up for your account yet. Please contact support.", request);
     }
 
     @ExceptionHandler(InvalidWebhookException.class)
