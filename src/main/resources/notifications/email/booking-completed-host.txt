@@ -4,6 +4,6 @@ Hi {firstName},
 
 the renter returned your {carName} and ended the trip.
 
-See the trip: {appUrl}/host/trips/{bookingId}
+How was the renter? Review them within 14 days: {appUrl}/host/trips/{bookingId}
 
 The Car Sharing team
