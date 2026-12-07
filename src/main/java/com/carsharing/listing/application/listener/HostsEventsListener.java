@@ -2,6 +2,7 @@ package com.carsharing.listing.application.listener;
 
 import com.carsharing.hosts.events.HostActivated;
 import com.carsharing.hosts.events.HostClosed;
+import com.carsharing.hosts.events.HostPublicProfileChanged;
 import com.carsharing.hosts.events.HostSuspended;
 import com.carsharing.listing.application.service.IHostService;
 import com.carsharing.listing.domain.model.HostId;
@@ -10,7 +11,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Reacts to Hosts events: who may list cars. Renters are of no interest to Listing.
+ * Reacts to Hosts events: who may list cars, and what renters see of a host on the car page. Renters are of no interest to Listing.
  * Runs asynchronously after the Hosts transaction commits; failed deliveries are retried.
  */
 @Component
@@ -33,5 +34,11 @@ public class HostsEventsListener {
     @ApplicationModuleListener
     void on(HostClosed event) {
         hostService.deactivate(new HostId(event.hostId()));
+    }
+
+    @ApplicationModuleListener
+    void on(HostPublicProfileChanged event) {
+        hostService.publicProfileChanged(new HostId(event.hostId()), event.firstName(), event.photoThumbnailUrl(),
+                event.occurredAt());
     }
 }

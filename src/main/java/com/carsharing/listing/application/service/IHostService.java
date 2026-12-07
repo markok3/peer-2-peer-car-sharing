@@ -3,6 +3,7 @@ package com.carsharing.listing.application.service;
 import com.carsharing.listing.domain.model.HostId;
 import com.carsharing.listing.domain.model.ImageId;
 import com.carsharing.listing.domain.model.ImageUrls;
+import java.time.Instant;
 
 /**
  * Keeps Listing's view of hosts (and of their ready images) in step with the Hosts and Media modules.
@@ -23,6 +24,12 @@ public interface IHostService {
      * host's listings showing it are filled in.
      */
     void imageProcessed(ImageId imageId, HostId uploadedBy, int specVersion, ImageUrls urls);
+
+    /**
+     * Hosts published what renters may see of a host (first name, photo thumbnail): Listing keeps a copy for the car
+     * page. Later values replace earlier ones; an older event changes nothing.
+     */
+    void publicProfileChanged(HostId hostId, String firstName, String photoThumbnailUrl, Instant changedAt);
 
     /** Media rejected an image a host uploaded: it is taken off that host's listings in progress. */
     void imageRejected(ImageId imageId, HostId uploadedBy);
