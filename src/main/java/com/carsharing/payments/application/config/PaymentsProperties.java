@@ -1,5 +1,6 @@
 package com.carsharing.payments.application.config;
 
+import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
@@ -11,6 +12,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param liveMode           must be {@code true} to start with a live provider key; never in development
  * @param settlementCurrency the only currency trips can be paid in for now (transfers to hosts come out of the
  *                           platform's balance in this currency)
+ * @param zone               the time zone trip days are counted in (the same as Booking's, {@code BOOKING_ZONE}); the
+ *                           refund policy counts from the start of the pick-up day in it
  * @param stripe             Stripe's keys (only for {@code gateway = stripe})
  */
 @ConfigurationProperties("app.payments")
@@ -18,6 +21,7 @@ public record PaymentsProperties(
         @DefaultValue("fake") String gateway,
         @DefaultValue("false") boolean liveMode,
         @DefaultValue("EUR") String settlementCurrency,
+        @DefaultValue("Europe/Skopje") ZoneId zone,
         @DefaultValue Stripe stripe
 ) {
 

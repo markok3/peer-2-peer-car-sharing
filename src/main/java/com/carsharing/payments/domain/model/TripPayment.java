@@ -1,25 +1,36 @@
 package com.carsharing.payments.domain.model;
 
+import com.carsharing.payments.domain.enums.CancellingSide;
 import com.carsharing.payments.domain.enums.TripPaymentStatus;
 import com.carsharing.payments.events.TripPaymentAuthorized;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentFailed;
+import com.carsharing.payments.events.TripPaymentRefundFailed;
+import com.carsharing.payments.events.TripPaymentRefunded;
 import com.carsharing.payments.events.TripPaymentVoided;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Guard;
 import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -28,6 +39,7 @@ import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
+import org.hibernate.envers.NotAudited;
 
 /**
  * Aggregate root: a renter's payment for one trip, which starts as a hold on their card (plan v3, section 3.1). Booking
@@ -42,8 +54,9 @@ import org.hibernate.envers.Audited;
  *       retries) change nothing.</li>
  *   <li>One payment pays for one booking: once linked, another booking is refused. A booking must be placed within
  *       {@code BOOKING_WINDOW} of the hold.</li>
- *   <li>Only an authorized, unexpired hold can be charged; a charged payment is never voided (it is refunded,
- *       slice 3).</li>
+ *   <li>Only an authorized, unexpired hold can be charged; a charged payment is never voided, it is refunded.</li>
+ *   <li>Never more is paid back than was charged. A cancelled booking is refunded once, by the {@link RefundPolicy}
+ *       the payment was made under.</li>
  * </ul>
  */
 @Entity
@@ -128,6 +141,18 @@ public class TripPayment extends BaseAggregateRoot {
     /** Why the bank refused, in words for the renter. */
     private String failureReason;
 
+    /** The {@link RefundPolicy} version this payment was made under. */
+    private int refundPolicyVersion;
+
+    /** Paid back so far (succeeded refunds), in minor units. */
+    private long refundedMinor;
+
+    @OneToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.EAGER)
+    @JoinColumn(name = "trip_payment_id", insertable = false, updatable = false)
+    @OrderBy("requestedAt")
+    @NotAudited
+    private List<Refund> refunds;
+
     private TripPayment(TripPaymentId id, RenterId renterId, ListingId listingId, HostId hostId, DateRange period,
                         String carName, Amount amount, SavedCard card, Instant startedAt) {
         this.id = Guard.notNull(id, "id");
@@ -143,6 +168,8 @@ public class TripPayment extends BaseAggregateRoot {
         this.cardLast4 = card.getDetails().last4();
         this.status = TripPaymentStatus.AUTHORIZING;
         this.startedAt = Guard.notNull(startedAt, "startedAt");
+        this.refundPolicyVersion = RefundPolicy.CURRENT.version();
+        this.refunds = new ArrayList<>();
     }
 
     /**
@@ -256,7 +283,7 @@ public class TripPayment extends BaseAggregateRoot {
 
     /** The held amount was charged. Repeated news changes nothing. */
     public void captured(Instant now) {
-        if (status == TripPaymentStatus.CAPTURED) {
+        if (status.wasCharged()) {
             return;
         }
         if (status != TripPaymentStatus.AUTHORIZED) {
@@ -280,7 +307,7 @@ public class TripPayment extends BaseAggregateRoot {
      * @param reason see {@link TripPaymentVoided#reason()}
      */
     public void voided(String reason, Instant now) {
-        if (status == TripPaymentStatus.CAPTURED) {
+        if (status.wasCharged()) {
             throw new BusinessRuleViolationException("A charged payment is refunded, not released");
         }
         if (!status.isOpen()) {
@@ -290,6 +317,91 @@ public class TripPayment extends BaseAggregateRoot {
         this.voidedAt = Guard.notNull(now, "now");
         this.voidReason = Guard.notBlank(reason, "reason");
         registerEvent(TripPaymentVoided.of(id.value(), bookingIdValue(), renterId.value(), voidReason));
+    }
+
+    /**
+     * How much a cancellation now would pay back, by this payment's refund policy (nothing before it is charged: then
+     * the hold is released instead).
+     *
+     * @param pickUpStarts the start of the pick-up day in the platform's time zone
+     */
+    public long cancellationRefund(CancellingSide side, Instant pickUpStarts, Instant cancelledAt) {
+        if (!status.isCharged()) {
+            return 0;
+        }
+        long due = RefundPolicy.version(refundPolicyVersion).refundFor(side, amount.minor(), period.days(),
+                pickUpStarts, capturedAt, cancelledAt);
+        return Math.min(due, refundableMinor());
+    }
+
+    /**
+     * The booking this payment charged was cancelled: asks for the refund the policy gives. Once per payment: a
+     * repeated cancellation returns the refund already asked for.
+     *
+     * @return the refund, or empty when nothing is paid back (a late cancellation of a one-day trip)
+     */
+    public Optional<Refund> refundCancellation(RefundId refundId, CancellingSide side, Instant pickUpStarts,
+                                               Instant cancelledAt) {
+        Optional<Refund> earlier = refunds.stream()
+                .filter(refund -> Refund.BOOKING_CANCELLED.equals(refund.getReason())).findFirst();
+        if (earlier.isPresent()) {
+            return earlier;
+        }
+        if (!status.isCharged()) {
+            throw new BusinessRuleViolationException("Only a charged payment can be refunded (" + status + ")");
+        }
+        long due = cancellationRefund(side, pickUpStarts, cancelledAt);
+        if (due <= 0) {
+            return Optional.empty();
+        }
+        Refund refund = Refund.request(refundId, id, due, Refund.BOOKING_CANCELLED, cancelledAt);
+        refunds.add(refund);
+        return Optional.of(refund);
+    }
+
+    /** Charged minus paid back minus refunds still on their way. */
+    public long refundableMinor() {
+        long pending = refunds.stream().filter(Refund::isPending).mapToLong(Refund::getAmountMinor).sum();
+        return amount.minor() - refundedMinor - pending;
+    }
+
+    public Refund refund(RefundId refundId) {
+        return refunds.stream().filter(refund -> refund.getId().equals(refundId)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Trip payment " + id + " has no refund " + refundId));
+    }
+
+    /** The provider took the refund and is still paying it back. */
+    public void refundPending(RefundId refundId, GatewayReference refundAtProvider) {
+        refund(refundId).recordAtProvider(refundAtProvider);
+    }
+
+    /** The money is back on the renter's card. Repeated news changes nothing. */
+    public void refundSucceeded(RefundId refundId, GatewayReference refundAtProvider, Instant now) {
+        Refund refund = refund(refundId);
+        refund.recordAtProvider(refundAtProvider);
+        if (!refund.isPending()) {
+            return;
+        }
+        refund.succeeded(now);
+        this.refundedMinor += refund.getAmountMinor();
+        this.status = refundedMinor >= amount.minor() ? TripPaymentStatus.REFUNDED : TripPaymentStatus.PARTLY_REFUNDED;
+        registerEvent(TripPaymentRefunded.of(id.value(), refundId.value(), bookingIdValue(), renterId.value(),
+                hostId.value(), refund.getAmountMinor(), refundedMinor, amount.minor(), amount.currency(),
+                refund.getReason(), now));
+    }
+
+    /** The bank refused the refund: the renter is still owed it (staff follow up). */
+    public void refundFailed(RefundId refundId, GatewayReference refundAtProvider, String reason, Instant now) {
+        Refund refund = refund(refundId);
+        if (Objects.nonNull(refundAtProvider)) {
+            refund.recordAtProvider(refundAtProvider);
+        }
+        if (!refund.isPending()) {
+            return;
+        }
+        refund.failed(reason, now);
+        registerEvent(TripPaymentRefundFailed.of(id.value(), refundId.value(), bookingIdValue(), renterId.value(),
+                refund.getAmountMinor(), amount.currency(), refund.getFailureReason()));
     }
 
     private UUID bookingIdValue() {

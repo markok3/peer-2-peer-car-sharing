@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Booking's events move the renter's payment (plan v3, section 3.3): a request keeps the hold, a confirmed booking is
- * charged, a declined, expired or cancelled one is released (a charged one is refunded in slice 3). Bookings from
+ * charged, a declined, expired or cancelled one is released, and a cancelled one that was charged is refunded by the
+ * payment's refund policy. Bookings from
  * before payments have no payment and are skipped. A provider error is rethrown, so the event publication registry
  * retries; every step is idempotent.
  */
@@ -55,7 +56,7 @@ public class BookingPaymentsListener {
     @ApplicationModuleListener
     void on(BookingCancelled event) {
         if (hasPayment(event.paymentAuthorizationId())) {
-            tripPayments.release(event.paymentAuthorizationId(), "BOOKING_CANCELLED");
+            tripPayments.bookingCancelled(event.paymentAuthorizationId(), event.party(), event.occurredAt());
         }
     }
 

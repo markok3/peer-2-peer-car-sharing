@@ -3,6 +3,7 @@ package com.carsharing.payments.infrastructure.gateway.stripe;
 import com.carsharing.payments.application.config.PaymentsProperties;
 import com.carsharing.payments.application.enums.GatewayEventKind;
 import com.carsharing.payments.application.enums.HoldStatus;
+import com.carsharing.payments.application.enums.RefundOutcome;
 import com.carsharing.payments.application.port.CardSetup;
 import com.carsharing.payments.application.port.CardSetupNotConfirmedException;
 import com.carsharing.payments.application.port.ConfirmedCard;
@@ -11,9 +12,11 @@ import com.carsharing.payments.application.port.HoldResult;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.port.InvalidWebhookException;
 import com.carsharing.payments.application.port.PaymentProviderUnavailableException;
+import com.carsharing.payments.application.port.RefundResult;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.CardDetails;
 import com.carsharing.payments.domain.model.GatewayReference;
+import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
 import com.carsharing.payments.domain.model.TripPaymentId;
 import com.stripe.StripeClient;
@@ -26,6 +29,7 @@ import com.stripe.model.Customer;
 import com.stripe.model.Event;
 import com.stripe.model.PaymentIntent;
 import com.stripe.model.PaymentMethod;
+import com.stripe.model.Refund;
 import com.stripe.model.SetupIntent;
 import com.stripe.model.StripeError;
 import com.stripe.net.RequestOptions;
@@ -34,6 +38,7 @@ import com.stripe.param.PaymentIntentCancelParams;
 import com.stripe.param.PaymentIntentCaptureParams;
 import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.PaymentIntentRetrieveParams;
+import com.stripe.param.RefundCreateParams;
 import com.stripe.param.SetupIntentCreateParams;
 import com.stripe.param.SetupIntentRetrieveParams;
 import java.time.Duration;
@@ -62,6 +67,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       ({@code use_stripe_sdk}, so 3-D Secure runs with {@code stripe.handleNextAction} in the browser); captured
  *       when the booking is confirmed, cancelled otherwise. Amount and currency come from our quote and are checked
  *       on the way back.</li>
+ *   <li>Refund = Refund on the PaymentIntent, for the amount our refund policy gives (never more than charged:
+ *       Stripe refuses that too).</li>
  *   <li>Every POST carries an idempotency key made from our ids.</li>
  *   <li>Webhooks: signature checked on the raw body with the endpoint's secret and Stripe's 5-minute tolerance;
  *       live events are refused unless live mode is on.</li>
@@ -217,6 +224,39 @@ public class StripePaymentGateway implements IPaymentGateway {
         } catch (StripeException ex) {
             throw unavailable("release", ex);
         }
+    }
+
+    @Override
+    public RefundResult refund(RefundId refund, TripPaymentId payment, GatewayReference hold, Amount amount) {
+        RefundCreateParams params = RefundCreateParams.builder()
+                .setPaymentIntent(hold.value())
+                .setAmount(amount.minor())
+                .setReason(RefundCreateParams.Reason.REQUESTED_BY_CUSTOMER)
+                .putMetadata("refund_id", refund.toString())
+                .putMetadata("trip_payment_id", payment.toString())
+                .build();
+        Refund created = call("refund", () -> stripe.v1().refunds().create(params, idempotent("refund:" + refund)));
+        if (created.getAmount() != amount.minor()) {
+            log.error("Refund {} for refund {} has another amount than asked", created.getId(), refund);
+            throw new PaymentProviderUnavailableException("Stripe returned a refund with another amount", null);
+        }
+        return toResult(created);
+    }
+
+    @Override
+    public RefundResult readRefund(GatewayReference refund) {
+        return toResult(call("read refund", () -> stripe.v1().refunds().retrieve(refund.value(),
+                RequestOptions.getDefault())));
+    }
+
+    private static RefundResult toResult(Refund refund) {
+        GatewayReference reference = new GatewayReference(refund.getId());
+        return switch (Objects.requireNonNullElse(refund.getStatus(), "")) {
+            case "succeeded" -> new RefundResult(reference, RefundOutcome.SUCCEEDED, null);
+            case "failed", "canceled" -> new RefundResult(reference, RefundOutcome.FAILED,
+                    Objects.requireNonNullElse(refund.getFailureReason(), refund.getStatus()));
+            default -> new RefundResult(reference, RefundOutcome.PENDING, null);
+        };
     }
 
     private PaymentIntent retrieve(GatewayReference hold) {
