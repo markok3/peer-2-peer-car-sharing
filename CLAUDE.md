@@ -26,7 +26,7 @@ This file is the source of truth for how code in this project is structured. Fol
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
@@ -55,6 +55,7 @@ This file is the source of truth for how code in this project is structured. Fol
   - Favourites (`favourites`) depends on Listing's root (`listing.ListedCars`), `listing :: events` and `shared`; nothing depends on it. It keeps its own copy of listed cars from Listing's events and asks `listing.ListedCars` only the first time a renter saves a car it has no copy of (section 18).
   - Messaging (`messaging`) listens to Booking's events (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `BookingCancelled`, `TripStarted`, `BookingCompleted`, `EarlyReturnRequested`, `EarlyReturnAccepted`, `EarlyReturnDeclined`, `EarlyReturnWithdrawn`, `TripEndedEarly`, `EarlyReturnMissed`) and asks `renters.RenterContacts` / `hosts.HostContacts` for display names through its own port `IParticipantDirectory` (section 19); hosts' photos come from `HostPublicProfileChanged` (section 20). It also listens to `media :: events` (`ImageProcessed`, `ImageRejected`) for photos in messages. Nothing depends on it.
   - Reviews (`reviews`) listens to Booking's `BookingCompleted` (opens the review period) and asks Booking's open host service `booking.Trips` (through its own port `ITripDirectory`) and `renters.RenterContacts` / `hosts.HostContacts` (port `IReviewerDirectory`, names only). Notifications listens to `reviews :: events` (`CarReviewSubmitted`, `RenterReviewSubmitted`, `TripReviewsPublished`). Nothing else depends on it (section 21).
+  - Support (`support`) asks Booking's open host service `booking.Trips` (port `ITripDirectory`) and `renters.RenterContacts` / `hosts.HostContacts` (port `IRequesterDirectory`, names only), and listens to `payments :: events` (`TripPaymentRefundFailed`, `TripPaymentDisputed`) and `balances :: events` (`PayoutFailed`) to open internal cases. Notifications listens to `support :: events` (`SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`). Nothing else depends on it (section 25).
   - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageProcessed`, `ImageRejected`).
   - Hosts and Listing listen to `media :: events` (`ImageProcessed`, `ImageRejected`) and keep local copies of their hosts' processed public images (`hosts.uploaded_images`, `listing.host_images`).
   - Hosts confirms phone numbers through its own port `hosts.HostPhoneVerifier`, implemented in Notifications (`notifications.infrastructure.verification.HostPhoneVerifierAdapter`, on top of `IPhoneVerification`), so Hosts never depends on Notifications (that would be a cycle).
@@ -124,7 +125,7 @@ peer-2-peer-car-sharing/
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
     │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
-    │   ├── renters | hosts | listing | booking | inspections | payments | balances | favourites | messaging | reviews | notifications | media | vehiclecatalog
+    │   ├── renters | hosts | listing | booking | inspections | payments | balances | favourites | messaging | reviews | support | notifications | media | vehiclecatalog
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -133,7 +134,7 @@ peer-2-peer-car-sharing/
     │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
-        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,balances,favourites,messaging,reviews,media}
+        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,balances,favourites,messaging,reviews,support,media}
 ```
 
 ## 6. Records
@@ -185,6 +186,7 @@ Mappers sit at the boundary between the API records and the domain. All mappers 
 
   - Favourites' `FavouriteServiceImpl.save`, only for a car listed before Favourites existed: it asks `listing.ListedCars` once and stores the `Car` copy with the new `Favourite`. The copy only repeats Listing's facts; Listing's events keep it up to date after that.
   - `ConversationServiceImpl.send` and `BookingNewsServiceImpl.record` (Messaging): the `Conversation` numbers the new `Message` (its sequence) and both are saved together; the conversation row is locked (`findForPosting...`, `PESSIMISTIC_WRITE`) so concurrent messages get consecutive numbers.
+  - Support's `SupportCase` and its `CaseEntry`s (`SupportCaseServiceImpl`, `StaffCaseServiceImpl`, `InternalCaseServiceImpl`): the case numbers each new entry (its sequence) and both are saved together, the case row locked (`findForPosting...`, `PESSIMISTIC_WRITE`), like Messaging's `Conversation` and `Message`.
   - Messaging's `ParticipantImageServiceImpl.imageKnown` (after its own `ParticipantImageChanged`): saves every `Message` of that uploader still waiting for the image, only to refresh the `awaitingPhotos` hint and push it again (same kind of local image copy as Listing's and Inspections'); it decides no rule and is idempotent.
 
   Everything else that touches a second aggregate does it from an event, in its own transaction: cancelling changes only the `Booking`, and Booking's own listener `BookingEventsListener` releases the reservation on the `CarCalendar` when it hears `BookingCancelled` (until then the dates stay blocked, the safe side). Accepting a request or blocking days declines the overlapping open requests one by one, each in its own transaction (`BookingRequestsListener` → `IBookingRequestService`, `REQUIRES_NEW`); the expiry job does the same per request.
@@ -246,7 +248,7 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 12. Database and Docker
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
 - S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
@@ -306,12 +308,12 @@ Plans: `docs/payments/payments-v1-plan.md`, `payments-v2-plan-host-balances.md`,
 - **Refunds (slice 3):** `TripPayment` owns its `Refund` entities (`payments.refunds`) and `refundedMinor`; status `CAPTURED → PARTLY_REFUNDED → REFUNDED`. `RefundPolicy` (versioned value object; each payment keeps `refundPolicyVersion`): the host cancels → everything back; the renter cancels at least 24 hours before the pick-up day starts (`app.payments.zone`, same as Booking's) or within 1 hour of being charged → everything back; later → all but the first day's price. `refundCancellation` asks for it once per payment (unique index too) and never more than charged minus refunded; the refund is stored `PENDING`, sent to the provider outside a transaction with its id as idempotency key, and its answer stored (`refundSucceeded` publishes `TripPaymentRefunded` for Balances, `refundFailed` publishes `TripPaymentRefundFailed` for staff). Refund webhooks re-read the refund; `PendingRefundsJob` (every 10 minutes) resends interrupted refunds and re-reads pending ones. `GET /payments/me/bookings/{bookingId}/cancellation-refund` tells the renter what cancelling now would pay back.
 - **Disputes (slice 6):** `TripPayment` owns its `Dispute` entities (`payments.disputes`, audited): a renter's bank disputing a charge (a chargeback, or an inquiry before one). Created and changed only from the provider: the payment webhook's `charge.dispute.*` events (kind `DISPUTE_CHANGED`) make `refreshDisputeFromProvider` re-read the dispute (`IPaymentGateway.readDispute`), find the payment by its charge (`findByCharge`) and call `disputeChanged`. Only a charged payment can be disputed, for at most what was charged and in its currency; `OPEN → WON | LOST`, never reopened (Stripe: `won` and `warning_closed` are won, `lost` is lost, everything else, inquiries included, is open). Events: `TripPaymentDisputed`, `TripPaymentDisputeClosed` (both for Balances). Evidence is sent in the Stripe Dashboard for now (no staff app yet). The fake gateway has no disputes.
 - **Security:** no card data beyond brand, last 4, expiry, fingerprint and the typed name; secrets only from the environment (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`; locally `.env.local`, read through `spring.config.import` and ignored by Git); the Stripe adapter refuses to start without them and refuses live keys unless `app.payments.live-mode=true`; every Stripe POST has an idempotency key made from our ids; logs carry ids only. Webhooks: `POST /api/v1/webhooks/payments` (public, signature checked on the raw body with Stripe's 5-minute tolerance, at most 256 KB, live events refused in test mode), every event id stored in `payments.processed_gateway_events` in the same transaction as its effect. Payments' own `api.advice.PaymentsErrorHandler` answers 503 (provider unreachable, nothing charged), 400 (bad webhook) and 429 with `Retry-After` (too many card setups or trip payments) before the shared handler.
-- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Parallel branches add migrations (`spring.flyway.out-of-order: true`): check main's highest version before adding one (slice 2 uses V43 in booking and V44 in payments, slice 3 V45, slice 4 V46 in balances, slice 5 V47 in payments and V48 in balances, slice 6 V49 in payments and V80–V81 in balances; payments and balances have V45–V49 and V80–V81, messaging took V50–V59 (V51 photos, V52 photos worked out when read), SMS uses V60 in hosts and V61 in booking, host profile photos use V70–V79, the host dashboard V90–V94 (V90 in booking), reviews V95–V99, ending a trip early V100–V104 (V100 and V102 in booking, V101 in payments)).
+- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Parallel branches add migrations (`spring.flyway.out-of-order: true`): check main's highest version before adding one (slice 2 uses V43 in booking and V44 in payments, slice 3 V45, slice 4 V46 in balances, slice 5 V47 in payments and V48 in balances, slice 6 V49 in payments and V80–V81 in balances; payments and balances have V45–V49 and V80–V81, messaging took V50–V59 (V51 photos, V52 photos worked out when read), SMS uses V60 in hosts and V61 in booking, host profile photos use V70–V79, the host dashboard V90–V94 (V90 in booking), reviews V95–V99, ending a trip early V100–V104 (V100 and V102 in booking, V101 in payments), support V120–V129 (V120 in support)).
 - Stripe does not onboard businesses registered in North Macedonia; see v1 plan section 3 before going live. Test mode only for now.
 
 ## 16a. Balances (host earnings and the ledger)
 
-Plan: `docs/payments/payments-v3-plan-stripe-checked.md`, section 4 (slice 4). Own bounded context `balances`, the host's side of money. Depends only on `shared`, `payments :: events` and `booking :: events`; nothing depends on it. Payments never asks it anything.
+Plan: `docs/payments/payments-v3-plan-stripe-checked.md`, section 4 (slice 4). Own bounded context `balances`, the host's side of money. Depends only on `shared`, `payments :: events` and `booking :: events`; only Support listens to it (`PayoutFailed`, section 25). Payments never asks it anything.
 
 - **Ledger:** `JournalEntry` (`balances.journal_entries` + `balances.postings`) is the source of truth: double entry (debit +, credit −), at least two postings, none zero, one currency, summing to zero (checked by the aggregate and by a deferred database trigger), one entry per fact (`idempotencyKey`, unique: `trip-charged:<tripPayment>`, `trip-refunded:<refund>`, `earning-released:<earning>`, `payout-sent:<payout>`, `dispute-opened|dispute-won|dispute-lost:<dispute>`, `provider-fee:<provider record>`). Accounts (`LedgerAccount`): `PROVIDER_CLEARING`, `PLATFORM_FEES`, `PROVIDER_FEES`, `PLATFORM_LOSSES`, `HOST_PENDING:<host>`, `HOST_AVAILABLE:<host>`, `HOST_DISPUTED:<host>`. Since slice 6 each entry about a provider object keeps it in `providerReference` (`provider_ref`: the charge, refund, transfer, dispute or provider record; older entries have none, nothing is back-filled). **Append-only:** the documented exception to soft delete; triggers refuse UPDATE, DELETE and TRUNCATE on both tables, a mistake is fixed by a new `ADJUSTMENT` entry, and it is not Envers-audited (it is its own history). Only `LedgerServiceImpl.record` adds entries.
 - **`HostBalance`** (`balances.host_balances`, id = host + currency, audited): pending, available (negative = the host owes us after a refund of money already sent; the API shows it as `owed`), paid out, disputed, frozen. `isFrozen()` = frozen by staff or `disputedMinor > 0`: no payouts while a renter's bank disputes one of the host's trips. `rebuild(LedgerTotals)` lets the reconciliation replace the running total with the ledger's sums. Changed only by `apply(JournalEntry)`, in the same transaction as the entry (documented exception to one aggregate per transaction), with the row locked (`findForUpdateById`); the first balance is opened in its own transaction.
@@ -425,3 +427,45 @@ Plans: `docs/booking/delivery-v1-research-and-plan.md` (address within a radius)
   A late renter cancellation deducts the first day of the trip price only; cancellations always return the fee.
 - **Inspections:** the check-out of a delivered trip asks where the car was left (`ParkingSpot` + `PARKING` photo,
   required at airports; `PUT .../check-out/parking-spot`).
+
+## 25. Support (in-app support cases and the staff console)
+
+Research and plans: `docs/support/support-system-v1-research.md`, `support-system-v2-plan-in-app-messaging.md`, then
+`support-system-v3-separate-staff-app.md` (keep later iterations as new `-v4-...` files).
+
+- **Own bounded context `support`**, schema `support`, built to become its own service: everything it needs from
+  others is a port or an event, and it never changes another module (money and account actions stay with their
+  owners' admin endpoints).
+- **`SupportCase`** (`support.cases`, audited): requester (`Requester`: `RENTER`/`HOST`, account id, name), topic
+  (`CaseTopic`), subject (3–120), optional trip (`CaseTrip`, Booking's answer when opened; the trip must be the
+  requester's own), origin (`REQUESTER`, `STAFF`, `SYSTEM`), `internal`, priority (`PriorityRules`: safety and trip
+  problems around the trip's days are urgent; staff may change it), status `NEW → OPEN | PENDING | ON_HOLD → SOLVED →
+  CLOSED`, assignee, SLA due times (`SlaPolicy`, calendar time, `app.support.sla.*`), satisfaction (1–5, once, after
+  solved). Rules in the aggregate: at most 5 unsolved cases per requester; a closed case never changes; internal cases
+  take no public replies and are never shown to the requester; the requester's message reopens a solved case; a
+  public agent reply stops the SLA clock and assigns an unassigned case to that agent; read markers only move forward.
+- **`CaseEntry`** (`support.case_entries`, audited): sequence per case, author (`REQUESTER`, `AGENT`, `SYSTEM`),
+  visibility (`PUBLIC`, `INTERNAL` notes), text up to 5000. Saved with its locked case (section 8).
+  **`SupportAgent`** (`support.agents`, id = the staff `sub`, linked by `PUT /admin/support/agents/me` on the first
+  staff login). **`SupportMacro`** (`support.macros`): saved replies, retired, never deleted.
+- **Internal cases** from other modules' events (`MoneyEventsListener`, bean `supportMoneyEventsListener`, idempotent by
+  `source_event_id`): `TripPaymentRefundFailed` (about the renter), `TripPaymentDisputed`, `PayoutFailed` (about the
+  host). **Housekeeping** (`CaseHousekeepingJob`, `app.support.housekeeping`, 15 minutes): cases pending on the
+  requester for `solve-pending-after` (10 days) are solved, solved cases are closed after `close-solved-after` (7 days),
+  each in its own transaction.
+- **Events** (`support.events`): `SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`. Notifications emails
+  the requester (`SUPPORT_CASE_RECEIVED`, `SUPPORT_REPLY`, `SUPPORT_CASE_SOLVED`, all `ACCOUNT`; never for internal
+  cases) and alerts the support inbox about urgent cases (`SUPPORT_URGENT_ALERT` to `SUPPORT_ALERTS_EMAIL`, empty =
+  none, linking `STAFF_APP_URL` + `/cases/{id}`).
+- **API:** requesters (RENTER or HOST) `/api/v1/support/**`: `GET|POST /cases`, `GET /cases/{id}`,
+  `GET|POST /cases/{id}/messages` (cursor `before`), `PUT /cases/{id}/read-marker` `{upToSequence}`,
+  `POST /cases/{id}/resolution`, `PUT /cases/{id}/satisfaction`, `GET /unread`. Staff (STAFF)
+  `/api/v1/admin/support/**`: `GET /cases?queue=` (`MINE`, `UNASSIGNED`, `OPEN`, `WAITING`, `SOLVED`, `CLOSED`,
+  `INTERNAL`; or `requesterKind` + `requesterId`), `POST /cases`, `GET /cases/{id}`, `GET /cases/{id}/entries`,
+  `POST /cases/{id}/replies` `{text, then}`, `POST /cases/{id}/notes`, `PUT /cases/{id}/assignee|priority|status`,
+  `GET /stats`, `GET /agents`, `PUT /agents/me`, `GET|POST /macros`, `PUT /macros/{id}`, `POST /macros/{id}/retirement`.
+- **Frontends:** renters and hosts in the main app (`/support`, `/host/support`, polling, no WebSocket); staff in the
+  separate staff console `../peer-2-peer-car-sharing-staff` (port 3001, realm `staff`; the realm's `carsharing-web`
+  client redirects there, `scripts/keycloak-staff-app.sh` updates an existing Keycloak).
+- Not built: live push, attachments, claims, money actions from the console, staff roles beyond `STAFF`, a staff
+  access log, business-hours SLAs. Before production: OTP for staff logins, `SUPPORT_ALERTS_EMAIL`, `STAFF_APP_URL`.
