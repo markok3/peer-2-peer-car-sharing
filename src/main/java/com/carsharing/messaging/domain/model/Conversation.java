@@ -20,6 +20,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -40,8 +41,8 @@ import org.hibernate.type.SqlTypes;
  * booking between them adds its notices here.
  * <p>
  * Rules: only its two participants read it, write in it, react and move their read markers. It numbers its messages
- * 1, 2, 3... ({@link #lastSequence}), which is the history's cursor and what read markers point at. A text is 1 to
- * {@value #MAX_TEXT} characters. Writing a message means the writer has seen everything up to it. A read marker
+ * 1, 2, 3... ({@link #lastSequence}), which is the history's cursor and what read markers point at. A message has
+ * text (1 to {@value #MAX_TEXT} characters), photos or both. Writing a message means the writer has seen everything up to it. A read marker
  * only moves forward and never past the last message. A participant's unread count is the messages after their
  * read marker. Messages are their own aggregate ({@link Message}); the conversation creates them, so posting saves
  * both (documented exception, like {@code BookingServiceImpl.book}).
@@ -114,20 +115,30 @@ public class Conversation extends BaseAggregateRoot {
     }
 
     /**
-     * A participant writes a message. Returns the new message, numbered after the newest one; the writer's read
+     * A participant writes a message: text (1 to {@value #MAX_TEXT} characters), photos (see
+     * {@link Message#photosOf}) or both. Returns the new message, numbered after the newest one; the writer's read
      * marker moves to it.
+     *
+     * @param photoIds    the images to attach, in order; may be empty
+     * @param knownImages the participants' images Messaging already knows among {@code photoIds}
      */
-    public Message post(MessageId messageId, Actor sender, String text, Instant now) {
+    public Message post(MessageId messageId, Actor sender, String text, List<ImageId> photoIds,
+                        Collection<ParticipantImage> knownImages, Instant now) {
         ensureParticipant(sender);
-        String body = Guard.notBlank(text, "text");
-        if (body.length() > MAX_TEXT) {
+        List<ImageId> photos = Message.photosOf(sender, photoIds, knownImages);
+        String body = Objects.isNull(text) || text.isBlank() ? null : text.strip();
+        if (Objects.isNull(body) && photos.isEmpty()) {
+            throw new BusinessRuleViolationException("Write a message or attach a photo");
+        }
+        if (Objects.nonNull(body) && body.length() > MAX_TEXT) {
             throw new BusinessRuleViolationException("A message is at most %d characters".formatted(MAX_TEXT));
         }
-        long sequence = next(SenderRole.of(sender.role()), preview(body), now);
+        long sequence = next(SenderRole.of(sender.role()), preview(body, photos.size()), now);
         markReadBy(sender.role(), sequence, now);
         registerEvent(MessageSent.of(id.value(), messageId.value(), sequence, sender.role().name(),
                 sender.accountId(), renter.accountId(), host.accountId(), now));
-        return Message.text(messageId, id, sequence, SenderRole.of(sender.role()), sender.accountId(), body, now);
+        return Message.written(messageId, id, sequence, sender, body, photos, Message.anyUnknown(photos, knownImages),
+                now);
     }
 
     /**
@@ -231,6 +242,14 @@ public class Conversation extends BaseAggregateRoot {
         registerEvent(ConversationRead.of(id.value(), role.name(), after.lastReadSequence(), renter.accountId(),
                 host.accountId(), now));
         return true;
+    }
+
+    /** The inbox line of a participant's message: its text, or what it shows when it has photos only. */
+    private static String preview(String text, int photoCount) {
+        if (Objects.isNull(text)) {
+            return photoCount == 1 ? "📷 Photo" : "📷 %d photos".formatted(photoCount);
+        }
+        return preview(text);
     }
 
     private static String preview(String text) {
