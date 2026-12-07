@@ -9,15 +9,17 @@ import java.util.UUID;
  * The renter was charged for a confirmed booking. Balances (slice 4) turns it into the host's earning.
  *
  * @param amountMinor the charged amount in the currency's smallest unit (cents)
+ * @param carName     the car's name when the renter paid; may be {@code null}
  */
 public record TripPaymentCaptured(UUID eventId, Instant occurredAt, UUID tripPaymentId, UUID bookingId,
                                   UUID renterId, UUID hostId, UUID listingId, LocalDate startDate, LocalDate endDate,
-                                  long amountMinor, String currency, Instant capturedAt) implements DomainEvent {
+                                  long amountMinor, String currency, Instant capturedAt, String carName)
+        implements DomainEvent {
 
     public static TripPaymentCaptured of(UUID tripPaymentId, UUID bookingId, UUID renterId, UUID hostId,
                                          UUID listingId, LocalDate startDate, LocalDate endDate, long amountMinor,
-                                         String currency, Instant capturedAt) {
+                                         String currency, Instant capturedAt, String carName) {
         return new TripPaymentCaptured(UUID.randomUUID(), Instant.now(), tripPaymentId, bookingId, renterId, hostId,
-                listingId, startDate, endDate, amountMinor, currency, capturedAt);
+                listingId, startDate, endDate, amountMinor, currency, capturedAt, carName);
     }
 }

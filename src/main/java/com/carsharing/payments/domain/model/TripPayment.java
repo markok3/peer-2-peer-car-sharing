@@ -293,7 +293,7 @@ public class TripPayment extends BaseAggregateRoot {
         this.capturedAt = Guard.notNull(now, "now");
         registerEvent(TripPaymentCaptured.of(id.value(), bookingIdValue(), renterId.value(), hostId.value(),
                 listingId.value(), period.startDate(), period.endDate(), amount.minor(), amount.currency(),
-                capturedAt));
+                capturedAt, carName));
     }
 
     /** Whether there is (or may be) a hold to release. */
