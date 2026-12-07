@@ -12,6 +12,8 @@ import com.carsharing.hosts.domain.model.ProfilePhoto;
 import com.carsharing.shared.domain.Email;
 import com.carsharing.shared.domain.PersonName;
 import com.carsharing.shared.domain.PhoneNumber;
+import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.hosts.domain.model.EmailPreferences;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import com.carsharing.shared.security.AuthenticatedUser;
 import java.util.UUID;
@@ -49,6 +51,8 @@ public interface HostAccountDtoMapper {
     default PhoneNumber toPhoneNumber(String phoneNumber) {
         return new PhoneNumber(phoneNumber);
     }
+
+    EmailPreferences toEmailPreferences(ChangeEmailPreferencesRequest request);
 
     default UUID toUuid(HostId id) {
         return id.value();

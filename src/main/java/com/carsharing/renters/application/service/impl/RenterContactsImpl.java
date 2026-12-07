@@ -24,6 +24,7 @@ public class RenterContactsImpl implements RenterContacts {
     public Optional<RenterContact> contactOf(UUID renterId) {
         return renters.findById(new RenterId(renterId))
                 .map(renter -> new RenterContact(renterId, renter.getEmail().value(),
-                        renter.getName().firstName(), renter.getName().lastName()));
+                        renter.getName().firstName(), renter.getName().lastName(),
+                        renter.getEmailPreferences().tripUpdates(), renter.getEmailPreferences().tipsAndOffers()));
     }
 }

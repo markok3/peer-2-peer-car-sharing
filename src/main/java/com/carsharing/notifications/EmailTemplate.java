@@ -48,6 +48,15 @@ public enum EmailTemplate {
         return "notifications/email/" + file + ".txt";
     }
 
+    /** What the email is about: decides whether the recipient's email preferences may hold it back. */
+    public EmailCategory category() {
+        return switch (this) {
+            case WELCOME_RENTER, WELCOME_HOST, HOST_ACTIVATED, DRIVER_LICENSE_VERIFIED, LICENSE_CHECK_RETRY,
+                 ACCOUNT_SUSPENDED -> EmailCategory.ACCOUNT;
+            default -> EmailCategory.TRIP_UPDATES;
+        };
+    }
+
     /** The values the model must contain (besides {@code appUrl}). */
     public Set<String> placeholders() {
         return placeholders;

@@ -27,9 +27,11 @@ public class AccountModulesRecipientDirectory implements IRecipientDirectory {
     public Optional<Recipient> find(RecipientKind kind, UUID accountId) {
         return switch (kind) {
             case RENTER -> renterContacts.contactOf(accountId)
-                    .map(contact -> new Recipient(new Email(contact.email()), contact.firstName()));
+                    .map(contact -> new Recipient(new Email(contact.email()), contact.firstName(),
+                            Recipient.declinedFrom(contact.tripUpdateEmails(), contact.tipsAndOfferEmails())));
             case HOST -> hostContacts.contactOf(accountId)
-                    .map(contact -> new Recipient(new Email(contact.email()), contact.firstName()));
+                    .map(contact -> new Recipient(new Email(contact.email()), contact.firstName(),
+                            Recipient.declinedFrom(contact.tripUpdateEmails(), contact.tipsAndOfferEmails())));
         };
     }
 }
