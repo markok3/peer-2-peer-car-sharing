@@ -26,6 +26,7 @@
         <thumbnailator.version>0.4.21</thumbnailator.version>
         <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <webp-imageio.version>0.11.0</webp-imageio.version>
+        <stripe-java.version>34.2.0</stripe-java.version>
     </properties>
 
     <dependencies>
@@ -100,6 +101,14 @@
             <groupId>com.github.usefulness</groupId>
             <artifactId>webp-imageio</artifactId>
             <version>${webp-imageio.version}</version>
+        </dependency>
+
+        <!-- Payments (and later Balances): Stripe, test mode first. Imported only in <module>.infrastructure.gateway.stripe;
+             the rest of the code knows only the in-house gateway ports -->
+        <dependency>
+            <groupId>com.stripe</groupId>
+            <artifactId>stripe-java</artifactId>
+            <version>${stripe-java.version}</version>
         </dependency>
 
         <!-- Spring Modulith: module structure and the event publication registry (outbox) -->

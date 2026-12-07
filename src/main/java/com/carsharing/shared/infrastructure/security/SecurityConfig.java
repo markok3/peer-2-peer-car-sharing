@@ -68,6 +68,11 @@ public class SecurityConfig {
                         // fake provider's page for local development (only served when app.renters.license-verification.provider=fake).
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/license-checks").permitAll()
                         .requestMatchers("/api/v1/dev/fake-license-checks/**").permitAll()
+                        // The payment provider's events (signed; checked in the payments module) and which card
+                        // fields to show (no keys in it).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/payments").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/config").permitAll()
+                        .requestMatchers("/api/v1/payments/me/**").hasRole(RENTER)
                         .requestMatchers("/api/v1/admin/**").hasRole(STAFF)
                         .requestMatchers("/api/v1/renters/**").hasRole(RENTER)
                         .requestMatchers("/api/v1/hosts/**").hasRole(HOST)
