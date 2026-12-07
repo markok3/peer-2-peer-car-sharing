@@ -254,8 +254,8 @@ host's bank on its own schedule. If a host owes money after a refund, their next
 
 **Disputes**: when a renter's bank disputes a charge (Stripe's `charge.dispute.*` events), the dispute is recorded on
 the trip payment, the disputed money is held against the host and their payouts stop until the bank decides. Won:
-nothing changes and payouts go on. Lost: the money is taken back from the platform fee and the host's share, like a
-refund. Evidence is sent in the Stripe Dashboard for now.
+nothing changes and payouts go on. Lost: the platform bears the loss; the host keeps what the trip earned them and
+their payouts go on. Evidence is sent in the Stripe Dashboard for now.
 
 **Reconciliation**: every night at 03:30 (`BALANCES_RECONCILIATION_CRON`) each host balance is checked against the
 ledger (and rebuilt from it if they ever differ), Stripe's balance transactions are copied and their fees booked in

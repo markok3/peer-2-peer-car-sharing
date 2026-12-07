@@ -182,20 +182,15 @@ public class JournalEntry extends BaseAggregateRoot {
     }
 
     /**
-     * The bank gave {@code feePart + netPart + uncovered} back to the renter: taken from the platform fee and the
-     * host's share (pending, or available when {@code fromAvailable}; after a payout that is the host's debt), and
-     * what neither covers (the trip was refunded before) is the platform's loss.
+     * The bank gave {@code amount} back to the renter for good. The platform bears it: the host keeps their share, and
+     * the money is no longer held against them.
      */
     public static JournalEntry disputeLost(HostId host, BookingId booking, UUID tripPaymentId, UUID disputeId,
-                                           UUID earningId, long feePart, long netPart, long uncovered,
-                                           boolean fromAvailable, String currency, String dispute, Instant at) {
-        LedgerAccount hostAccount = fromAvailable ? LedgerAccount.hostAvailable(host) : LedgerAccount.hostPending(host);
+                                           UUID earningId, long amount, String currency, String dispute, Instant at) {
         return new JournalEntry(EntryType.DISPUTE_LOST, "dispute-lost:" + disputeId, at, currency, host, booking,
                 tripPaymentId, null, earningId, null, dispute, lines(
-                        line(LedgerAccount.PLATFORM_FEES, feePart),
-                        line(hostAccount, netPart),
-                        line(LedgerAccount.PLATFORM_LOSSES, uncovered),
-                        line(LedgerAccount.hostDisputed(host), -(feePart + netPart + uncovered))));
+                        line(LedgerAccount.PLATFORM_LOSSES, amount),
+                        line(LedgerAccount.hostDisputed(host), -amount)));
     }
 
     /**
