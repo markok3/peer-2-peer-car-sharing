@@ -2,6 +2,11 @@ spring:
   application:
     name: peer-2-peer-car-sharing
 
+  # Local secrets (STRIPE_SECRET_KEY, ...) as KEY=value lines in .env.local next to pom.xml. Git ignores the file;
+  # real environment variables win over it. Never put secrets in this file.
+  config:
+    import: optional:file:.env.local[.properties]
+
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing}
     username: ${DB_USER:carsharing_app}
@@ -26,6 +31,9 @@ spring:
 
   flyway:
     locations: classpath:db/migration
+    # Several feature branches add migrations at the same time (payments uses V40-V49), so a local database may
+    # already have a higher version than a migration merged later. Apply such migrations instead of failing.
+    out-of-order: true
 
   # Outgoing mail (Notifications provider "smtp"). Defaults: smtp4dev from docker-compose, no login, no TLS.
   mail:
@@ -118,6 +126,18 @@ app:
 
   hosts:
     phone-verification-required: ${PHONE_VERIFICATION_REQUIRED:false}
+
+  # Payments module (docs/payments/payments-v3-plan-stripe-checked.md): renters' cards and trip payments. "fake" needs
+  # no provider and moves no money; "stripe" uses Stripe in test mode and needs STRIPE_SECRET_KEY (sk_test_/rk_test_)
+  # and STRIPE_WEBHOOK_SECRET (whsec_..., printed by `stripe listen`). A live key is refused unless
+  # PAYMENTS_LIVE_MODE=true. The keys have no defaults on purpose.
+  payments:
+    gateway: ${PAYMENTS_GATEWAY:fake}             # fake | stripe
+    live-mode: ${PAYMENTS_LIVE_MODE:false}
+    settlement-currency: ${PAYMENTS_SETTLEMENT_CURRENCY:EUR}
+    stripe:
+      secret-key: ${STRIPE_SECRET_KEY:}
+      webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
 
   media:
     bucket: ${MEDIA_BUCKET:carsharing-media}
