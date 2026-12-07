@@ -7,10 +7,11 @@ import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
 import com.carsharing.listing.ListingAvailability;
 import com.carsharing.shared.domain.Money;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Keeps each car's calendar in step with Listing and with cancelled bookings, and answers Listing's availability questions.
+ * Keeps each car's calendar in step with Listing and with cancelled or shortened bookings, and answers Listing's availability questions.
  * All operations are idempotent, because events can be delivered more than once.
  */
 public interface ICarCalendarService extends ListingAvailability {
@@ -29,4 +30,9 @@ public interface ICarCalendarService extends ListingAvailability {
      * A booking was cancelled: its dates on the car's calendar are free again.
      */
     void bookingCancelled(ListingId listingId, BookingId bookingId);
+
+    /**
+     * A trip ends early: its reservation now ends on {@code returnDate}, the days after it are free again.
+     */
+    void tripShortened(ListingId listingId, BookingId bookingId, LocalDate returnDate);
 }

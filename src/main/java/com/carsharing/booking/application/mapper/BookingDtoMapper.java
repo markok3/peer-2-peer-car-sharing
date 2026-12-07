@@ -7,6 +7,8 @@ import com.carsharing.booking.application.dto.HostCarResponse;
 import com.carsharing.booking.domain.model.BlockId;
 import com.carsharing.booking.domain.model.CalendarBlock;
 import com.carsharing.booking.domain.model.CarCalendar;
+import com.carsharing.booking.application.dto.EarlyReturnResponse;
+import com.carsharing.booking.domain.model.EarlyReturn;
 import com.carsharing.booking.application.dto.UnavailablePeriodResponse;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.domain.model.Booking;
@@ -16,7 +18,9 @@ import com.carsharing.booking.domain.model.ListingId;
 import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -54,7 +58,30 @@ public interface BookingDtoMapper {
     @Mapping(target = "overlapsPendingRequest", source = "overlapsPendingRequest")
     @Mapping(target = "hostFirstName", ignore = true)
     @Mapping(target = "hostPhotoUrl", ignore = true)
+    @Mapping(target = "earlyReturn", expression = "java(toEarlyReturn(booking))")
     BookingResponse toResponse(Booking booking, boolean overlapsPendingRequest);
+
+    @Mapping(target = "status", source = "earlyReturn.status")
+    @Mapping(target = "returnDate", source = "earlyReturn.returnDate")
+    @Mapping(target = "bookedReturnDate", source = "earlyReturn.bookedReturnDate")
+    @Mapping(target = "daysGivenBack", expression = "java(earlyReturn.daysGivenBack())")
+    @Mapping(target = "requestedAt", source = "earlyReturn.requestedAt")
+    @Mapping(target = "renterMessage", source = "earlyReturn.renterMessage")
+    @Mapping(target = "answeredAt", source = "earlyReturn.answeredAt")
+    @Mapping(target = "hostMessage", source = "earlyReturn.hostMessage")
+    @Mapping(target = "refundAmount", source = "earlyReturn.refundAmount")
+    @Mapping(target = "maxRefundAmount", source = "maxRefund")
+    EarlyReturnResponse toEarlyReturnResponse(EarlyReturn earlyReturn, BigDecimal maxRefund);
+
+    /** The booking's early return, with the most the host may give back while it is open. */
+    default EarlyReturnResponse toEarlyReturn(Booking booking) {
+        EarlyReturn earlyReturn = booking.getEarlyReturn();
+        if (Objects.isNull(earlyReturn)) {
+            return null;
+        }
+        return toEarlyReturnResponse(earlyReturn,
+                earlyReturn.isOpen() ? booking.refundableForEarlyReturn().amount() : null);
+    }
 
     default BookingResponse toResponse(Booking booking) {
         return toResponse(booking, false);

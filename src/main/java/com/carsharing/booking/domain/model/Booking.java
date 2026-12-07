@@ -5,6 +5,10 @@ import com.carsharing.booking.domain.enums.BookingStatus;
 import com.carsharing.booking.domain.enums.DeclineReason;
 import com.carsharing.booking.domain.enums.CancellingParty;
 import com.carsharing.booking.domain.enums.CancellationReason;
+import com.carsharing.booking.events.EarlyReturnAccepted;
+import com.carsharing.booking.events.EarlyReturnDeclined;
+import com.carsharing.booking.events.EarlyReturnRequested;
+import com.carsharing.booking.events.EarlyReturnWithdrawn;
 import com.carsharing.booking.events.BookingDeclined;
 import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
@@ -28,6 +32,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -50,7 +56,9 @@ import org.hibernate.envers.Audited;
  * Rules: only the renter or the host can see it. Instant bookings are confirmed at once; requests wait for the host
  * ({@link #accept}, {@link #decline}) or expire. The renter starts the trip at pick-up and ends it at return, each
  * after inspecting the car (check-in, check-out).
- * A confirmed booking can be cancelled before it starts (cancellation policies come later).
+ * A confirmed booking can be cancelled before it starts (cancellation policies come later). During the trip the
+ * renter may ask to return the car early ({@link #requestEarlyReturn}); if the host accepts, the trip's return day
+ * moves forward and the host may give back part of the unused days' price.
  * <p>
  * Also the persisted model (table {@code booking.bookings}). Listing, renter and
  * host are other aggregates, referenced by id only.
@@ -154,6 +162,10 @@ public class Booking extends BaseAggregateRoot {
 
     /** When the renter and host were reminded that the return day is tomorrow; {@code null} until then. */
     private Instant returnRemindedAt;
+
+    /** The renter's latest request to return the car early, and the host's answer; {@code null} if never asked. */
+    @Embedded
+    private EarlyReturn earlyReturn;
 
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
@@ -457,12 +469,12 @@ public class Booking extends BaseAggregateRoot {
 
     /**
      * The renter returns the car and ends the trip, on or after the return day, once they have finished the
-     * check-out inspection of the car.
+     * check-out inspection of the car. A request to return early that nobody answered is closed as lapsed.
      *
      * @param checkOutCompleted whether the renter completed the check-out inspection (asked through
      *                          {@link com.carsharing.booking.TripInspections})
      */
-    public void complete(UUID actor, LocalDate today, boolean checkOutCompleted) {
+    public void complete(UUID actor, LocalDate today, boolean checkOutCompleted, Instant now) {
         ensureRenter(actor, "end");
         if (status != BookingStatus.IN_PROGRESS) {
             throw new BusinessRuleViolationException("Only a trip under way can be ended");
@@ -476,8 +488,122 @@ public class Booking extends BaseAggregateRoot {
                     + "the trip");
         }
         this.status = BookingStatus.COMPLETED;
+        if (hasOpenEarlyReturn()) {
+            this.earlyReturn = earlyReturn.lapsed(Guard.notNull(now, "now"));
+        }
         registerEvent(BookingCompleted.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
                 carName()));
+    }
+
+    /**
+     * The renter asks to bring the car back on {@code returnDate}, before the booked return day (Turo's "change
+     * trip"). Only during the trip, one open request at a time, and only for a day that keeps at least one trip day,
+     * is not in the past and comes before the booked return day. The host accepts or declines; until then nothing
+     * changes.
+     */
+    public void requestEarlyReturn(UUID actor, LocalDate returnDate, String message, LocalDate today, Instant now) {
+        ensureRenter(actor, "shorten");
+        Guard.notNull(returnDate, "returnDate");
+        if (status != BookingStatus.IN_PROGRESS) {
+            throw new BusinessRuleViolationException(
+                    "Only a trip under way can end early. Before pick-up, cancel the trip instead");
+        }
+        if (hasOpenEarlyReturn()) {
+            throw new BusinessRuleViolationException(
+                    "You already asked to return on %s. Withdraw that request to ask for another day"
+                            .formatted(earlyReturn.returnDate()));
+        }
+        if (!returnDate.isAfter(period.startDate())) {
+            throw new BusinessRuleViolationException("A trip lasts at least one day: return on %s or later"
+                    .formatted(period.startDate().plusDays(1)));
+        }
+        if (returnDate.isBefore(today)) {
+            throw new BusinessRuleViolationException("The return day can't be in the past");
+        }
+        if (!returnDate.isBefore(period.endDate())) {
+            throw new BusinessRuleViolationException("Pick a day before your return day, %s"
+                    .formatted(period.endDate()));
+        }
+        this.earlyReturn = EarlyReturn.requested(returnDate, period.endDate(), message, Guard.notNull(now, "now"));
+        registerEvent(EarlyReturnRequested.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                period.startDate(), returnDate, period.endDate(), renterFirstName, earlyReturn.renterMessage(),
+                carName()));
+    }
+
+    /** The renter takes back their open request to return early, before the host answered. */
+    public void withdrawEarlyReturn(UUID actor, Instant now) {
+        ensureRenter(actor, "withdraw the early return of");
+        ensureOpenEarlyReturn();
+        this.earlyReturn = earlyReturn.withdrawn(now);
+        registerEvent(EarlyReturnWithdrawn.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                period.startDate(), earlyReturn.returnDate(), earlyReturn.bookedReturnDate(), carName()));
+    }
+
+    /**
+     * The host agrees that the car comes back early: the trip's return day becomes the requested day, so the renter
+     * can check out and end the trip from then, and the days after it are freed on the car's calendar
+     * ({@link EarlyReturnAccepted}). Unused days are not refunded unless the host chooses to give some money back,
+     * at most {@link #refundableForEarlyReturn()}.
+     *
+     * @param refund what to give back to the renter; {@code null} or zero for nothing
+     */
+    public void acceptEarlyReturn(UUID actor, Money refund, String message, Instant now) {
+        ensureHost(actor, "accept the early return of");
+        ensureOpenEarlyReturn();
+        if (status != BookingStatus.IN_PROGRESS) {
+            throw new BusinessRuleViolationException("This trip is no longer under way");
+        }
+        Money given = Objects.requireNonNullElse(refund, Money.of(BigDecimal.ZERO, totalPrice.currency()));
+        if (!given.currency().equals(totalPrice.currency())) {
+            throw new BusinessRuleViolationException("Refund in %s, the trip's currency"
+                    .formatted(totalPrice.currency()));
+        }
+        Money most = refundableForEarlyReturn();
+        if (given.amount().compareTo(most.amount()) > 0) {
+            throw new BusinessRuleViolationException("You can give back at most %s %s, the price of the days returned"
+                    .formatted(most.amount().toPlainString(), most.currency()));
+        }
+        LocalDate bookedReturn = period.endDate();
+        this.earlyReturn = earlyReturn.accepted(given, message, Guard.notNull(now, "now"));
+        this.period = DateRange.of(period.startDate(), earlyReturn.returnDate());
+        registerEvent(EarlyReturnAccepted.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                period.startDate(), period.endDate(), bookedReturn, given, earlyReturn.hostMessage(), carName(),
+                paymentAuthorizationId));
+    }
+
+    /** The host keeps the booked return day; the renter may ask again. */
+    public void declineEarlyReturn(UUID actor, String message, Instant now) {
+        ensureHost(actor, "decline the early return of");
+        ensureOpenEarlyReturn();
+        this.earlyReturn = earlyReturn.declined(message, Guard.notNull(now, "now"));
+        registerEvent(EarlyReturnDeclined.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                period.startDate(), earlyReturn.returnDate(), earlyReturn.bookedReturnDate(),
+                earlyReturn.hostMessage(), carName()));
+    }
+
+    /**
+     * The most the host may give back for an open early return: the price of one trip day (the booked daily price,
+     * or the total divided by the days for bookings from before it was kept) times the days given back, never more
+     * than the total. Zero when nothing is open.
+     */
+    public Money refundableForEarlyReturn() {
+        if (!hasOpenEarlyReturn()) {
+            return Money.of(BigDecimal.ZERO, totalPrice.currency());
+        }
+        BigDecimal perDay = Objects.nonNull(dailyPrice) ? dailyPrice.amount()
+                : totalPrice.amount().divide(BigDecimal.valueOf(period.days()), 2, RoundingMode.DOWN);
+        BigDecimal unused = perDay.multiply(BigDecimal.valueOf(earlyReturn.daysGivenBack()));
+        return Money.of(unused.min(totalPrice.amount()), totalPrice.currency());
+    }
+
+    public boolean hasOpenEarlyReturn() {
+        return Objects.nonNull(earlyReturn) && earlyReturn.isOpen();
+    }
+
+    private void ensureOpenEarlyReturn() {
+        if (!hasOpenEarlyReturn()) {
+            throw new BusinessRuleViolationException("There is no open request to return this car early");
+        }
     }
 
     private void ensureRenter(UUID actor, String action) {

@@ -9,6 +9,7 @@ import jakarta.persistence.Embedded;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -64,6 +65,16 @@ public class Reservation extends BaseEntity {
 
     void release() {
         this.active = false;
+    }
+
+    /**
+     * The trip ends earlier: the reservation now runs to {@code returnDate}. Never made longer, never empty; the same
+     * day again changes nothing.
+     */
+    void shortenTo(LocalDate returnDate) {
+        if (returnDate.isAfter(period.startDate()) && returnDate.isBefore(period.endDate())) {
+            this.period = DateRange.of(period.startDate(), returnDate);
+        }
     }
 
     public boolean blocks(DateRange other) {

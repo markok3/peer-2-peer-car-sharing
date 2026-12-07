@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps each car's calendar in step with Listing and with cancelled bookings, and answers Listing's availability questions.
+ * Keeps each car's calendar in step with Listing and with cancelled or shortened bookings, and answers Listing's availability questions.
  * All operations are idempotent, because events can be delivered more than once.
  */
 @Service
@@ -80,6 +80,14 @@ public class CarCalendarServiceImpl implements ICarCalendarService {
     public void bookingCancelled(ListingId listingId, BookingId bookingId) {
         calendars.findById(listingId).ifPresent(calendar -> {
             calendar.release(bookingId);
+            calendars.save(calendar);
+        });
+    }
+
+    @Override
+    public void tripShortened(ListingId listingId, BookingId bookingId, LocalDate returnDate) {
+        calendars.findById(listingId).ifPresent(calendar -> {
+            calendar.shortenReservation(bookingId, returnDate);
             calendars.save(calendar);
         });
     }
