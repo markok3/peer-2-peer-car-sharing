@@ -10,6 +10,9 @@ import java.util.UUID;
  * A booking is confirmed: booked instantly ({@code confirmation = "INSTANT"}) or a request the host accepted
  * ({@code "HOST_ACCEPTED"}). {@code confirmation}, {@code carName} and {@code city} are {@code null} in events
  * published before booking plan v5.
+ * <p>
+ * {@code paymentAuthorizationId}: the renter's payment hold (Payments) the booking was placed with; {@code null} on
+ * bookings placed before payments plan v3, slice 2.
  */
 public record BookingConfirmed(
         UUID eventId,
@@ -23,13 +26,14 @@ public record BookingConfirmed(
         Money totalPrice,
         String confirmation,
         String carName,
-        String city
+        String city,
+        UUID paymentAuthorizationId
 ) implements DomainEvent {
 
-    public static BookingConfirmed of(UUID bookingId, UUID listingId, UUID renterId, UUID hostId,
-                                      LocalDate startDate, LocalDate endDate, Money totalPrice, String confirmation,
-                                      String carName, String city) {
+    public static BookingConfirmed of(UUID bookingId, UUID listingId, UUID renterId, UUID hostId, LocalDate startDate,
+                                      LocalDate endDate, Money totalPrice, String confirmation, String carName,
+                                      String city, UUID paymentAuthorizationId) {
         return new BookingConfirmed(UUID.randomUUID(), Instant.now(), bookingId, listingId, renterId, hostId,
-                startDate, endDate, totalPrice, confirmation, carName, city);
+                startDate, endDate, totalPrice, confirmation, carName, city, paymentAuthorizationId);
     }
 }
