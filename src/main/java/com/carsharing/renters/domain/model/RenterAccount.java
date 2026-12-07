@@ -5,11 +5,15 @@ import com.carsharing.renters.domain.enums.LicenseCheckStatus;
 import com.carsharing.renters.events.DriverLicenseVerified;
 import com.carsharing.renters.events.LicenseCheckNeedsRetry;
 import com.carsharing.renters.events.RenterClosed;
+import com.carsharing.renters.events.RenterEmailChangeRequested;
+import com.carsharing.renters.events.RenterEmailChanged;
+import com.carsharing.renters.events.RenterPasswordChanged;
 import com.carsharing.renters.events.RenterRegistered;
 import com.carsharing.renters.events.RenterSuspended;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.Email;
+import com.carsharing.shared.domain.FieldRuleViolationException;
 import com.carsharing.shared.domain.Guard;
 import com.carsharing.shared.domain.PersonName;
 import jakarta.persistence.AttributeOverride;
@@ -36,7 +40,9 @@ import org.hibernate.envers.Audited;
  * which only the ID verification provider does ({@link #licenseCheckDecided}).
  * <p>
  * Opened on the first login of a user of the Keycloak realm {@code renters}; the id is that user's {@code sub}.
- * Keycloak owns the credentials, the name and the email: they are copied here on every login.
+ * Keycloak owns the credentials, the name and the email: they are copied here on every login. The renter changes
+ * them in the app ({@link #changeName}, {@link #requestEmailChange}, {@link #passwordChanged}); the application
+ * service changes Keycloak in the same step.
  * A renter account never lists cars; hosts have their own, unrelated accounts and logins.
  * <p>
  * Also the persisted model (table {@code renters.renter_accounts}). The protected no-arg constructor is for JPA only;
@@ -90,6 +96,13 @@ public class RenterAccount extends BaseAggregateRoot {
     @AttributeOverride(name = "tripUpdates", column = @Column(name = "email_trip_updates"))
     @AttributeOverride(name = "tipsAndOffers", column = @Column(name = "email_tips_and_offers"))
     private EmailPreferences emailPreferences;
+
+    /** A new email waiting for the renter to confirm it; {@code null} when none is (all {@code pending_email*} NULL). */
+    @Embedded
+    @AttributeOverride(name = "newEmail", column = @Column(name = "pending_email"))
+    @AttributeOverride(name = "tokenHash", column = @Column(name = "pending_email_token_hash"))
+    @AttributeOverride(name = "expiresAt", column = @Column(name = "pending_email_expires_at"))
+    private PendingEmailChange pendingEmailChange;
 
     @Enumerated(EnumType.STRING)
     private RenterStatus status;
@@ -199,6 +212,80 @@ public class RenterAccount extends BaseAggregateRoot {
     public void changeEmailPreferences(EmailPreferences preferences) {
         ensureActive();
         this.emailPreferences = Guard.notNull(preferences, "emailPreferences");
+    }
+
+    /**
+     * The renter changes their name in the app. The application service changes it in Keycloak too, which stays the
+     * source of truth (later logins copy it back with {@link #syncProfile}).
+     */
+    public void changeName(PersonName name) {
+        ensureActive();
+        this.name = Guard.notNull(name, "name");
+    }
+
+    /**
+     * The renter asks to change their email. Nothing changes until they confirm with the token sent to the new address
+     * ({@link #confirmEmailChange}); a new request replaces an earlier one. The caller checked the current password
+     * and that no other login uses the address.
+     *
+     * @param token a fresh random token; only its hash is kept
+     */
+    public void requestEmailChange(Email newEmail, String token, Instant now) {
+        ensureActive();
+        Guard.notNull(newEmail, "newEmail");
+        if (newEmail.equals(email)) {
+            throw new FieldRuleViolationException("newEmail", "This is already your email");
+        }
+        this.pendingEmailChange = PendingEmailChange.issue(newEmail, token, now);
+        registerEvent(RenterEmailChangeRequested.of(id.value(), newEmail.value(), token, email.value(),
+                pendingEmailChange.expiresAt()));
+    }
+
+    /**
+     * The new email the token confirms; checks the token without changing anything (single use: once confirmed the
+     * pending change is gone).
+     */
+    public Email emailConfirmedBy(String token, Instant now) {
+        ensureActive();
+        if (Objects.isNull(pendingEmailChange)) {
+            throw new BusinessRuleViolationException(
+                    "There is no email change waiting to be confirmed. It may be confirmed already or cancelled.");
+        }
+        if (Objects.isNull(token) || !pendingEmailChange.isConfirmedBy(token)) {
+            throw new BusinessRuleViolationException(
+                    "This confirmation link is not valid. Use the link from the latest email or ask for a new one.");
+        }
+        if (pendingEmailChange.isExpiredAt(now)) {
+            throw new BusinessRuleViolationException("This confirmation link has expired. Ask for a new one.");
+        }
+        return pendingEmailChange.email();
+    }
+
+    /**
+     * The renter proved they own the new address: it becomes the account's email (the application service changes the
+     * login in Keycloak in the same step).
+     */
+    public void confirmEmailChange(String token, Instant now) {
+        Email newEmail = emailConfirmedBy(token, now);
+        Email oldEmail = this.email;
+        this.email = newEmail;
+        this.pendingEmailChange = null;
+        registerEvent(RenterEmailChanged.of(id.value(), oldEmail.value(), newEmail.value()));
+    }
+
+    /** The renter drops the pending email change; the link stops working. Nothing to do when none is pending. */
+    public void cancelEmailChange() {
+        ensureActive();
+        this.pendingEmailChange = null;
+    }
+
+    /**
+     * The renter changed their password (Keycloak keeps it; the account only records that it happened, so the renter is
+     * told).
+     */
+    public void passwordChanged() {
+        ensureActive();
+        registerEvent(RenterPasswordChanged.of(id.value()));
     }
 
     private void ensureActive() {
