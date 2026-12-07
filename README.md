@@ -79,10 +79,16 @@ You can run it more than once.
 Hosts add photos in the wizard: they upload images to the Media module and arrange them on the listing
 (`PUT /listings/{id}/photos` with image ids); only processed images can go live.
 
-Listings created in one go (`POST /listings`, for API clients and the demo data) may instead carry plain photo links
-(`photoUrls`, up to 20, http/https), stored as given. They are set only on creation; there is no endpoint to revise
-a listing in one go any more (`PUT /listings/{id}` was removed in favour of the wizard's step endpoints). The demo data
-uses placeholder images from `picsum.photos`, for example `https://picsum.photos/seed/rav4-front/1200/800`.
+Every listing photo is a Media image; there is no other kind of photo. Listings created in one go (`POST /listings`,
+for API clients and the demo data) take `photoIds` (up to 20, the uploader's own images, cover first), with the same
+rules as the wizard's photo step: upload each file through Media first (`POST /media/images`, PUT the bytes to the
+presigned URL, `POST /media/images/{id}/completion`) and wait until it is `READY` and Listing has heard
+`ImageProcessed`, because only processed photos can go live. There is no endpoint to revise a listing in one go
+(`PUT /listings/{id}` was removed in favour of the wizard's step endpoints). `scripts/seed-demo.sh` does all of this
+with placeholder images downloaded from `picsum.photos`.
+
+Listings created before this (with plain links, the column `listing.listings.photo_urls`, kept but no longer read)
+show no photos any more; re-run the seed for demo cars with photos.
 
 ## Listing a car step by step
 
@@ -211,7 +217,8 @@ curl -s -X PUT $API/renters/me/driver-license -H "Authorization: Bearer $RENTER_
   -d '{"number":"DL-123456","issuedOn":"2015-01-01","expiresOn":"2031-01-01"}'
 curl -s -X POST $API/admin/renters/$RENTER/driver-license/verification -H "Authorization: Bearer $STAFF_TOKEN"
 
-# Ana lists a car in one request (the older way; the web app goes step by step, see above) and publishes it (ACTIVE)
+# Ana lists a car in one request (the older way; the web app goes step by step, see above) and publishes it (ACTIVE).
+# $PHOTO is the id of an image Ana uploaded through Media and that finished processing (see Photos, seed-demo.sh).
 LISTING=$(curl -s -X POST $API/listings -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' -d '{
   "car": {"make":"Toyota","model":"RAV4","year":2022,"plate":"SK-1234-AB","bodyType":"SUV",
           "transmission":"AUTOMATIC","fuelType":"HYBRID","seats":5,"doors":5},
@@ -219,8 +226,7 @@ LISTING=$(curl -s -X POST $API/listings -H "Authorization: Bearer $HOST_TOKEN" -
   "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":300,"smokingAllowed":false,"petsAllowed":true},
   "location": {"latitude":41.9981,"longitude":21.4254,"address":"Makedonija 1","city":"Skopje"},
   "dailyPrice": {"amount":45,"currency":"EUR"},
-  "photoUrls": ["https://picsum.photos/seed/rav4-front/1200/800",
-                "https://picsum.photos/seed/rav4-interior/1200/800"]}' | jq -r .id)
+  "photoIds": ["'$PHOTO'"]}' | jq -r .id)
 curl -s -X POST $API/listings/$LISTING/publication -H "Authorization: Bearer $HOST_TOKEN"
 
 # Bo searches nearby for automatic cars free on those dates (no token needed), then books
