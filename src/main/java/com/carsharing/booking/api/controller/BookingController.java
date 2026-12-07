@@ -1,6 +1,9 @@
 package com.carsharing.booking.api.controller;
 
+import com.carsharing.booking.application.dto.AcceptEarlyReturnRequest;
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.DeclineEarlyReturnRequest;
+import com.carsharing.booking.application.dto.RequestEarlyReturnRequest;
 import com.carsharing.booking.application.dto.CancelBookingRequest;
 import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
@@ -25,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * HTTP only: validates request records, passes them to the service, returns response records.
  * The acting account comes from the access token ({@code @CurrentAccount}). Spring Security lets only renters
- * book, start and end trips, hosts accept and decline requests; {@code Booking} decides whether this account may.
+ * book, start and end trips and ask to return early, hosts accept and decline requests and early returns; {@code Booking} decides whether this account may.
  */
 @RestController
 @RequestMapping("/api/v1/bookings")
@@ -78,6 +81,35 @@ public class BookingController {
     @PostMapping("/{bookingId}/trip-start")
     public BookingResponse startTrip(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
         return bookingService.startTrip(actor, bookingId);
+    }
+
+    /** The renter of a trip under way asks to return the car on an earlier day. */
+    @PostMapping("/{bookingId}/early-return")
+    public BookingResponse requestEarlyReturn(@CurrentAccount UUID actor, @PathVariable UUID bookingId,
+                                              @Valid @RequestBody RequestEarlyReturnRequest request) {
+        return bookingService.requestEarlyReturn(actor, bookingId, request);
+    }
+
+    /** The renter withdraws their open request to return early. */
+    @PostMapping("/{bookingId}/early-return/withdrawal")
+    public BookingResponse withdrawEarlyReturn(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
+        return bookingService.withdrawEarlyReturn(actor, bookingId);
+    }
+
+    /** The host accepts the early return, optionally giving back part of the unused days' price. */
+    @PostMapping("/{bookingId}/early-return/acceptance")
+    public BookingResponse acceptEarlyReturn(@CurrentAccount UUID actor, @PathVariable UUID bookingId,
+                                             @Valid @RequestBody(required = false) AcceptEarlyReturnRequest request) {
+        return bookingService.acceptEarlyReturn(actor, bookingId,
+                request == null ? new AcceptEarlyReturnRequest(null, null) : request);
+    }
+
+    /** The host keeps the booked return day. */
+    @PostMapping("/{bookingId}/early-return/decline")
+    public BookingResponse declineEarlyReturn(@CurrentAccount UUID actor, @PathVariable UUID bookingId,
+                                              @Valid @RequestBody(required = false) DeclineEarlyReturnRequest request) {
+        return bookingService.declineEarlyReturn(actor, bookingId,
+                request == null ? new DeclineEarlyReturnRequest(null) : request);
     }
 
     /** The renter ends the trip at return. */

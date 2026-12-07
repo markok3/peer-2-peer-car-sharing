@@ -348,6 +348,17 @@ public class CarCalendar extends BaseAggregateRoot {
                 .forEach(Reservation::release);
     }
 
+    /**
+     * A trip ends early (the host accepted the renter's early return): its reservation now ends on
+     * {@code returnDate}, so the days after it can be booked again. Idempotent.
+     */
+    public void shortenReservation(BookingId bookingId, LocalDate returnDate) {
+        Guard.notNull(returnDate, "returnDate");
+        reservations.stream()
+                .filter(reservation -> reservation.getBookingId().equals(bookingId) && reservation.isActive())
+                .forEach(reservation -> reservation.shortenTo(returnDate));
+    }
+
     @Override
     public ListingId getId() {
         return listingId;
