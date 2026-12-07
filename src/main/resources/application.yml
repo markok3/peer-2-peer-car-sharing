@@ -68,6 +68,11 @@ app:
   # http://localhost:5080). "smtp" uses spring.mail.* (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD), for example
   # SendGrid's relay smtp.sendgrid.net:587 with user "apikey"; "sendgrid" uses SendGrid's HTTP API; "log" only writes
   # the emails to the log (no mail server needed).
+  # Trip inspections module: check-in and check-out photos of the car. Pick-up and return days are counted in the same
+  # zone as Booking's.
+  inspections:
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+
   notifications:
     app-url: ${APP_URL:http://localhost:3000}
     zone: ${BOOKING_ZONE:Europe/Skopje}     # times in emails (a request's deadline) are written in this zone
