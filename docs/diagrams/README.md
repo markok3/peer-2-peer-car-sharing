@@ -80,6 +80,42 @@ changes. They are what the code does today.
 
 07 and 08 did not change in v3, so v2 is still current for them.
 
+## v4 all modules: DDD overview of the system as built
+
+Question asked: "Give me new diagrams with the bounded contexts, so I can see a
+high-level overview of the system as DDD."
+
+Drawn from the code after Notifications, Media, the listing wizard and the vehicle
+catalog were added. Nothing older changed; 01–04 (iteration 0) and 08 (v2) are the
+earlier context maps.
+
+- Seven bounded contexts, one Spring Modulith module each: Renters, Hosts, Listing,
+  Booking, Notifications, Media, Vehicle catalog. The shared kernel is technical only.
+- Subdomains:
+  - Core: Listing, Booking.
+  - Supporting: Renters, Hosts.
+  - Generic: Media, Notifications, Vehicle catalog, and Keycloak (external).
+- Relationships:
+  - Customer/supplier through events: Renters → Booking, Hosts → Listing, Listing → Booking.
+  - Open host service / published language: Media → Hosts and Listing.
+  - Conformist: Renters and Hosts take the Keycloak JWT `sub` as their id.
+  - Anticorruption layers: Notifications over `RenterContacts` / `HostContacts`, and over
+    the email providers; Media over S3; Vehicle catalog over NHTSA vPIC.
+- Ports with an inverted dependency:
+  - Listing owns `ListingAvailability`, which Booking implements.
+  - Hosts owns `HostPhoneVerifier`, which Notifications implements.
+  - These are the synchronous seams to replace when splitting into services.
+
+| File | What it shows |
+|------|---------------|
+| 11-context-map-v4-all-modules | All contexts, their subdomain type, the relationships and every domain event between them, the shared kernel and the schemas |
+| 12-core-domain-listing-booking-v4-all-modules | Listing and Booking: aggregates, local copies, rules, events published and consumed |
+| 13-supporting-renters-hosts-v4-all-modules | Renters and Hosts as built now, with host onboarding (photo, phone, license) and `UploadedImage` |
+| 14-generic-media-notifications-catalog-v4-all-modules | Media, Notifications and Vehicle catalog: model, ports, rules, events |
+
+These files were generated from the code and rendered with the Excalidraw library,
+so they open and edit in Excalidraw like the others.
+
 ## Frontend counterpart
 
 In the frontend repository, `docs/screenshots/login-v1-double-slider/` holds the
