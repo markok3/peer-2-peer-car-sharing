@@ -16,6 +16,13 @@ public enum EmailTemplate {
     DRIVER_LICENSE_VERIFIED("driver-license-verified", "licenseExpiresOn"),
     LICENSE_CHECK_RETRY("license-check-retry", "hint"),
     ACCOUNT_SUSPENDED("account-suspended"),
+    /** To the new address: the link that confirms an email change ({@code confirmPath} holds the token). */
+    EMAIL_CHANGE_VERIFY("email-change-verify", "newEmail", "confirmPath", "expiresAt"),
+    /** To the current address: someone asked to move the account to another email. */
+    EMAIL_CHANGE_REQUESTED_NOTICE("email-change-requested-notice", "newEmail", "settingsPath"),
+    /** To the old address: the account's email was changed. */
+    EMAIL_CHANGED_NOTICE("email-changed-notice", "newEmail"),
+    PASSWORD_CHANGED("password-changed", "settingsPath"),
     BOOKING_CONFIRMED_RENTER("booking-confirmed-renter", "bookingId", "startDate", "endDate", "totalPrice"),
     BOOKING_CONFIRMED_HOST("booking-confirmed-host", "bookingId", "startDate", "endDate", "totalPrice"),
     BOOKING_REQUESTED_HOST("booking-requested-host", "bookingId", "renterFirstName", "carName", "city", "startDate",
@@ -52,7 +59,8 @@ public enum EmailTemplate {
     public EmailCategory category() {
         return switch (this) {
             case WELCOME_RENTER, WELCOME_HOST, HOST_ACTIVATED, DRIVER_LICENSE_VERIFIED, LICENSE_CHECK_RETRY,
-                 ACCOUNT_SUSPENDED -> EmailCategory.ACCOUNT;
+                 ACCOUNT_SUSPENDED, EMAIL_CHANGE_VERIFY, EMAIL_CHANGE_REQUESTED_NOTICE, EMAIL_CHANGED_NOTICE,
+                 PASSWORD_CHANGED -> EmailCategory.ACCOUNT;
             default -> EmailCategory.TRIP_UPDATES;
         };
     }

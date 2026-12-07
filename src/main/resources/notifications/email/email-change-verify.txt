@@ -1,0 +1,13 @@
+Subject: Confirm your new email address
+
+Hi {firstName},
+
+you asked to use {newEmail} for your Car Sharing account. Confirm it with this link:
+
+{appUrl}{confirmPath}
+
+The link works until {expiresAt}. Until you confirm, you keep logging in with your current email.
+
+If you didn't ask for this, ignore this email: nothing changes.
+
+The Car Sharing team
