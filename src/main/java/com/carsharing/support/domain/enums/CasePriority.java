@@ -5,5 +5,10 @@ public enum CasePriority {
     URGENT,
     HIGH,
     NORMAL,
-    LOW
+    LOW;
+
+    /** Needs a faster answer than {@code other}. */
+    public boolean isMoreUrgentThan(CasePriority other) {
+        return ordinal() < other.ordinal();
+    }
 }
