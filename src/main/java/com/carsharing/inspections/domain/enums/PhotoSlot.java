@@ -1,0 +1,29 @@
+package com.carsharing.inspections.domain.enums;
+
+/** What a photo of an inspection shows. Every slot holds one photo, except {@code DAMAGE}, which holds several. */
+public enum PhotoSlot {
+    FRONT("front"),
+    LEFT("left side"),
+    BACK("back"),
+    RIGHT("right side"),
+    INTERIOR_FRONT("front seats"),
+    INTERIOR_BACK("back seats"),
+    DASHBOARD("dashboard"),
+    DAMAGE("damage");
+
+    private final String label;
+
+    PhotoSlot(String label) {
+        this.label = label;
+    }
+
+    /** How the renter is told about a missing photo ("the back"). */
+    public String label() {
+        return label;
+    }
+
+    /** One photo per slot; damage photos are attached with the damage report. */
+    public boolean isSinglePhoto() {
+        return this != DAMAGE;
+    }
+}

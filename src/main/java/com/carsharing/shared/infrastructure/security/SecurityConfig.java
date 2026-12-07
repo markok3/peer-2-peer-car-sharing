@@ -82,6 +82,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/trip-start", "/api/v1/bookings/*/completion")
                         .hasRole(RENTER)
                         .requestMatchers("/api/v1/bookings/**").hasAnyRole(RENTER, HOST)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/trip-inspections/**").hasAnyRole(RENTER, HOST)
+                        .requestMatchers("/api/v1/trip-inspections/**").hasRole(RENTER)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.authenticationManagerResolver(issuerResolver()));
         return http.build();

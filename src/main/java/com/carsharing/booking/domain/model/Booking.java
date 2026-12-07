@@ -44,7 +44,8 @@ import org.hibernate.envers.Audited;
  * Aggregate root: a renter's booking of a car for a period, with the price agreed at booking time.
  * <p>
  * Rules: only the renter or the host can see it. Instant bookings are confirmed at once; requests wait for the host
- * ({@link #accept}, {@link #decline}) or expire. The renter starts the trip at pick-up and ends it at return.
+ * ({@link #accept}, {@link #decline}) or expire. The renter starts the trip at pick-up and ends it at return, each
+ * after inspecting the car (check-in, check-out).
  * A confirmed booking can be cancelled before it starts (cancellation policies come later).
  * <p>
  * Also the persisted model (table {@code booking.bookings}). Listing, renter and
@@ -321,9 +322,13 @@ public class Booking extends BaseAggregateRoot {
     }
 
     /**
-     * The renter picks up the car and starts the trip, on or after the pick-up day.
+     * The renter picks up the car and starts the trip, on or after the pick-up day, once they have finished the
+     * check-in inspection of the car (photos, dashboard, damage).
+     *
+     * @param checkInCompleted whether the renter completed the check-in inspection (asked through
+     *                         {@link com.carsharing.booking.TripInspections})
      */
-    public void startTrip(UUID actor, LocalDate today) {
+    public void startTrip(UUID actor, LocalDate today, boolean checkInCompleted) {
         ensureRenter(actor, "start");
         if (status != BookingStatus.CONFIRMED) {
             throw new BusinessRuleViolationException("Only a confirmed trip can be started");
@@ -332,15 +337,23 @@ public class Booking extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("The trip can be started from %s, the pick-up day"
                     .formatted(period.startDate()));
         }
+        if (!checkInCompleted) {
+            throw new BusinessRuleViolationException("Finish the check-in inspection of the car before you start "
+                    + "the trip");
+        }
         this.status = BookingStatus.IN_PROGRESS;
         registerEvent(TripStarted.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
                 period.startDate(), period.endDate(), carName()));
     }
 
     /**
-     * The renter returns the car and ends the trip, on or after the return day.
+     * The renter returns the car and ends the trip, on or after the return day, once they have finished the
+     * check-out inspection of the car.
+     *
+     * @param checkOutCompleted whether the renter completed the check-out inspection (asked through
+     *                          {@link com.carsharing.booking.TripInspections})
      */
-    public void complete(UUID actor, LocalDate today) {
+    public void complete(UUID actor, LocalDate today, boolean checkOutCompleted) {
         ensureRenter(actor, "end");
         if (status != BookingStatus.IN_PROGRESS) {
             throw new BusinessRuleViolationException("Only a trip under way can be ended");
@@ -348,6 +361,10 @@ public class Booking extends BaseAggregateRoot {
         if (today.isBefore(period.endDate())) {
             throw new BusinessRuleViolationException("The trip can be ended from %s, the return day"
                     .formatted(period.endDate()));
+        }
+        if (!checkOutCompleted) {
+            throw new BusinessRuleViolationException("Finish the check-out inspection of the car before you end "
+                    + "the trip");
         }
         this.status = BookingStatus.COMPLETED;
         registerEvent(BookingCompleted.of(id.value(), listingId.value(), renterId.value(), hostId.value(),

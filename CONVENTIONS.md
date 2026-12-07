@@ -26,7 +26,7 @@ This file is the source of truth for how code in this project is structured. Fol
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `renters`, `hosts`, `listing`, `booking`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
@@ -51,6 +51,7 @@ This file is the source of truth for how code in this project is structured. Fol
   - Booking listens to Renters' events (`DriverLicenseVerified`, `RenterSuspended`, `RenterClosed`) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingBookingTermsChanged`, `ListingSummaryChanged`, `ListingPaused`, `ListingDelisted`), and ignores hosts.
   - Booking listens to its own events: `BookingEventsListener` releases a cancelled booking's dates (`BookingCancelled`), `BookingRequestsListener` declines overlapping open requests (`BookingConfirmed`, `DatesBlocked`), and `BookingRequestExpiryJob` (`@Scheduled`, `shared.infrastructure.config.SchedulingConfig`) expires unanswered ones.
   - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `LicenseCheckNeedsRetry`, `RenterSuspended`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`) and Booking (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `TripStarted`, `BookingCancelled`, `BookingCompleted`), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (a synchronous query, section 2). Nothing depends on Notifications.
+  - Trip inspections (`inspections`) depends on Booking's root (`booking.Trips`, `booking.TripInspections`), `media :: events` and `shared`; Booking never depends on it. Booking asks its own port `booking.TripInspections` (implemented in `inspections`) before a trip starts or ends; Inspections asks Booking's open host service `booking.Trips` when the renter opens an inspection (section 17).
   - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageProcessed`, `ImageRejected`).
   - Hosts and Listing listen to `media :: events` (`ImageProcessed`, `ImageRejected`) and keep local copies of their hosts' processed public images (`hosts.uploaded_images`, `listing.host_images`).
   - Hosts confirms phone numbers through its own port `hosts.HostPhoneVerifier`, implemented in Notifications (`notifications.infrastructure.verification.HostPhoneVerifierAdapter`, on top of `IPhoneVerification`), so Hosts never depends on Notifications (that would be a cycle).
@@ -115,7 +116,7 @@ peer-2-peer-car-sharing/
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
     │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
-    │   ├── renters | hosts | listing | booking | notifications | media | vehiclecatalog
+    │   ├── renters | hosts | listing | booking | inspections | notifications | media | vehiclecatalog
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -124,7 +125,7 @@ peer-2-peer-car-sharing/
     │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
-        └── db/migration/{shared,renters,hosts,listing,booking}
+        └── db/migration/{shared,renters,hosts,listing,booking,inspections,media}
 ```
 
 ## 6. Records
@@ -233,7 +234,7 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 12. Database and Docker
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
 - S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
@@ -278,3 +279,14 @@ Design and reasons: `docs/listing/listing-wizard-v1-step-by-step.md` (keep later
 ## 16. Payments (planned)
 
 Not built yet. Plan: `docs/payments/payments-v1-plan.md` (keep later iterations as new `-v2-...` files): a `payments` module behind the in-house port `IPaymentGateway` (a fake adapter for local development, a Stripe test-mode adapter); no provider types, ids or names outside `payments.infrastructure.gateway.<provider>`. Stripe does not onboard businesses registered in North Macedonia; see the plan's section 3 before going live.
+
+## 17. Trip inspections (check-in and check-out)
+
+Scenarios and reasons: `docs/inspections/trip-inspection-v1-scenarios.md` (keep later iterations as new `-v2-...` files).
+
+- **Own bounded context `inspections`.** Before the renter starts a trip (check-in, from the pick-up day) and before they end it (check-out, from the return day) they inspect the car: four exterior sides, two interior photos (front and back seats), the dashboard photo with the odometer (km) and fuel level (eighths, 0 to 8), and damage found (1 to 8 photos, optional note up to 500 characters) or none. Aggregate `TripInspection` (one per booking and stage, `inspections.trip_inspections`), steps in any order, redo allowed until `complete`; afterwards it never changes and publishes `TripInspectionCompleted`. At check-out the odometer cannot be lower than at check-in (`odometerAtPickUpKm`).
+- **Who decides what.** `Trip` (a value object built from Booking's answer, not persisted) decides when the car may be inspected and that only the renter does it; `TripInspection` decides the steps; `Booking.startTrip`/`complete` refuse to start or end the trip until `booking.TripInspections` says the check-in (check-out) is completed. Trips started before inspections existed can still check out.
+- **Talking to Booking (one hop each way, no module cycle).** Inspections reaches Booking only through `infrastructure.booking.BookingTripDirectory` (anticorruption layer over `booking.Trips`, behind its own port `application.port.ITripDirectory`); Booking reaches Inspections only through its own port `booking.TripInspections`, implemented by `inspections.application.service.impl.TripInspectionsImpl`.
+- **Photos** are Media images the renter uploads as `PUBLIC` (unguessable permanent URLs, so the host can see them too); the API shows them only to the trip's renter and host. `inspections.renter_images` is the local copy of renters' processed public images from `ImageProcessed`, used to check that a renter attaches only their own images and to fill in URLs (`RenterImageServiceImpl`: same documented exception to one aggregate per transaction as Listing's host images).
+- **API** (`TripInspectionController`): `GET /api/v1/trip-inspections/{bookingId}` (renter or host), `GET|PUT /{bookingId}/{stage}` (`check-in`/`check-out`; `PUT` opens or resumes), `PUT /{stage}/photos/{slot}` (`front`, `left`, `back`, `right`, `interior-front`, `interior-back`), `PUT /{stage}/dashboard`, `PUT /{stage}/damage`, `POST /{stage}/completion`. Writes are RENTER only (`SecurityConfig`).
+- Not in v1: an interior video (Media handles images only), damage claims, notifying the host.
