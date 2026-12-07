@@ -14,11 +14,24 @@ public enum EmailTemplate {
     WELCOME_HOST("welcome-host"),
     HOST_ACTIVATED("host-activated"),
     DRIVER_LICENSE_VERIFIED("driver-license-verified", "licenseExpiresOn"),
+    LICENSE_CHECK_RETRY("license-check-retry", "hint"),
     ACCOUNT_SUSPENDED("account-suspended"),
     BOOKING_CONFIRMED_RENTER("booking-confirmed-renter", "bookingId", "startDate", "endDate", "totalPrice"),
     BOOKING_CONFIRMED_HOST("booking-confirmed-host", "bookingId", "startDate", "endDate", "totalPrice"),
+    BOOKING_REQUESTED_HOST("booking-requested-host", "bookingId", "renterFirstName", "carName", "city", "startDate",
+            "endDate", "totalPrice", "responseDeadline"),
+    BOOKING_REQUESTED_RENTER("booking-requested-renter", "bookingId", "carName", "city", "startDate", "endDate",
+            "totalPrice", "responseDeadline"),
+    BOOKING_ACCEPTED_RENTER("booking-accepted-renter", "bookingId", "carName", "city", "startDate", "endDate",
+            "totalPrice"),
+    BOOKING_DECLINED_RENTER("booking-declined-renter", "carName", "startDate", "endDate", "hostMessage"),
+    BOOKING_DATES_TAKEN_RENTER("booking-dates-taken-renter", "carName", "startDate", "endDate"),
+    BOOKING_REQUEST_EXPIRED_RENTER("booking-request-expired-renter", "carName", "startDate", "endDate"),
+    BOOKING_REQUEST_EXPIRED_HOST("booking-request-expired-host", "carName", "startDate", "endDate"),
     BOOKING_CANCELLED("booking-cancelled", "bookingId", "startDate", "endDate", "cancelledBy"),
-    BOOKING_COMPLETED("booking-completed", "bookingId");
+    BOOKING_COMPLETED("booking-completed", "bookingId"),
+    TRIP_STARTED_HOST("trip-started-host", "bookingId", "carName", "endDate"),
+    BOOKING_COMPLETED_HOST("booking-completed-host", "bookingId", "carName");
 
     private final String file;
     private final Set<String> placeholders;

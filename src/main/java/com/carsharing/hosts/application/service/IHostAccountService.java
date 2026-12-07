@@ -4,7 +4,6 @@ import com.carsharing.hosts.application.dto.AcceptAgreementRequest;
 import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
-import com.carsharing.hosts.application.dto.SubmitDriverLicenseRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
 import com.carsharing.hosts.domain.model.HostId;
@@ -35,9 +34,6 @@ public interface IHostAccountService {
 
     /** Step "Mobile number": keeps the number when the code is right. */
     HostAccountResponse verifyPhoneNumber(UUID me, VerifyPhoneNumberRequest request);
-
-    /** Step "Driver's license". */
-    HostAccountResponse submitDriverLicense(UUID me, SubmitDriverLicenseRequest request);
 
     /** Step "Payout" (placeholder: the account is only saved, no payment provider yet). */
     HostAccountResponse changePayoutAccount(UUID me, ChangePayoutAccountRequest request);

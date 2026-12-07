@@ -63,14 +63,24 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/actuator/health", "/actuator/info").permitAll()
+                        // The ID verification provider's decisions (signed, checked in the renters module) and the
+                        // fake provider's page for local development (only served when app.renters.license-verification.provider=fake).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/license-checks").permitAll()
+                        .requestMatchers("/api/v1/dev/fake-license-checks/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole(STAFF)
                         .requestMatchers("/api/v1/renters/**").hasRole(RENTER)
                         .requestMatchers("/api/v1/hosts/**").hasRole(HOST)
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/mine", "/api/v1/listings/mine/**").hasRole(HOST)
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/media/images", "/api/v1/media/images/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/car-calendars/**").permitAll()
+                        .requestMatchers("/api/v1/host-calendars/**").hasRole(HOST)
                         .requestMatchers("/api/v1/listings/**").hasRole(HOST)
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole(RENTER)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/acceptance", "/api/v1/bookings/*/decline")
+                        .hasRole(HOST)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/trip-start", "/api/v1/bookings/*/completion")
+                        .hasRole(RENTER)
                         .requestMatchers("/api/v1/bookings/**").hasAnyRole(RENTER, HOST)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.authenticationManagerResolver(issuerResolver()));

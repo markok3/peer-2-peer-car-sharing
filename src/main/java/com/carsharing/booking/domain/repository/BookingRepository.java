@@ -4,6 +4,9 @@ import com.carsharing.booking.domain.model.Booking;
 import com.carsharing.booking.domain.model.BookingId;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.RenterId;
+import com.carsharing.booking.domain.enums.BookingStatus;
+import com.carsharing.booking.domain.model.ListingId;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.Repository;
@@ -22,6 +25,15 @@ public interface BookingRepository extends Repository<Booking, BookingId> {
     List<Booking> findByRenterIdOrderByPeriodStartDateDesc(RenterId renterId);
 
     List<Booking> findByHostIdOrderByPeriodStartDateDesc(HostId hostId);
+
+    /** All bookings of a car, for its host's calendar. */
+    List<Booking> findByListingId(ListingId listingId);
+
+    /** Requests whose host did not answer in time (index {@code bookings_request_deadline_idx}). */
+    List<Booking> findByStatusAndResponseDeadlineLessThanEqual(BookingStatus status, Instant deadline);
+
+    /** A car's bookings in a status, for finding overlapping requests (index {@code bookings_listing_status_idx}). */
+    List<Booking> findByListingIdAndStatus(ListingId listingId, BookingStatus status);
 
     default List<Booking> findByRenterId(RenterId renterId) {
         return findByRenterIdOrderByPeriodStartDateDesc(renterId);

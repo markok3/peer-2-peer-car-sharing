@@ -25,11 +25,6 @@ public class RenterAdminController {
         return renterAccountService.getRenter(renterId);
     }
 
-    @PostMapping("/{renterId}/driver-license/verification")
-    public RenterAccountResponse verifyDriverLicense(@PathVariable UUID renterId) {
-        return renterAccountService.verifyDriverLicense(renterId);
-    }
-
     @PostMapping("/{renterId}/suspension")
     public RenterAccountResponse suspend(@PathVariable UUID renterId) {
         return renterAccountService.suspend(renterId);

@@ -2,11 +2,8 @@ package com.carsharing.hosts.application.mapper;
 
 import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
-import com.carsharing.hosts.application.dto.HostDriverLicenseResponse;
 import com.carsharing.hosts.application.dto.ProfilePhotoResponse;
-import com.carsharing.hosts.application.dto.SubmitDriverLicenseRequest;
 import com.carsharing.hosts.domain.model.ContractorAgreement;
-import com.carsharing.hosts.domain.model.DriverLicense;
 import com.carsharing.hosts.domain.model.HostAccount;
 import com.carsharing.hosts.domain.model.HostId;
 import com.carsharing.hosts.domain.model.ImageId;
@@ -33,8 +30,6 @@ public interface HostAccountDtoMapper {
 
     PayoutAccount toPayoutAccount(ChangePayoutAccountRequest request);
 
-    DriverLicense toDriverLicense(SubmitDriverLicenseRequest request);
-
     @Mapping(target = "firstName", source = "name.firstName")
     @Mapping(target = "lastName", source = "name.lastName")
     @Mapping(target = "email", source = "email.value")
@@ -50,9 +45,6 @@ public interface HostAccountDtoMapper {
     @Mapping(target = "mediumUrl", source = "urls.mediumUrl")
     @Mapping(target = "largeUrl", source = "urls.largeUrl")
     ProfilePhotoResponse toResponse(ProfilePhoto photo);
-
-    @Mapping(target = "numberLastDigits", expression = "java(license.lastDigits())")
-    HostDriverLicenseResponse toResponse(DriverLicense license);
 
     default PhoneNumber toPhoneNumber(String phoneNumber) {
         return new PhoneNumber(phoneNumber);

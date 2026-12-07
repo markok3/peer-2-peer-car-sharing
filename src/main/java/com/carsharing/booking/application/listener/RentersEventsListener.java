@@ -2,7 +2,6 @@ package com.carsharing.booking.application.listener;
 
 import com.carsharing.booking.application.service.IRenterService;
 import com.carsharing.booking.domain.model.RenterId;
-import com.carsharing.renters.events.DriverLicenseSubmitted;
 import com.carsharing.renters.events.DriverLicenseVerified;
 import com.carsharing.renters.events.RenterClosed;
 import com.carsharing.renters.events.RenterSuspended;
@@ -23,11 +22,6 @@ public class RentersEventsListener {
     @ApplicationModuleListener
     void on(DriverLicenseVerified event) {
         renterService.licenseVerified(new RenterId(event.renterId()), event.licenseExpiresOn());
-    }
-
-    @ApplicationModuleListener
-    void on(DriverLicenseSubmitted event) {
-        renterService.licenseSubmitted(new RenterId(event.renterId()));
     }
 
     @ApplicationModuleListener

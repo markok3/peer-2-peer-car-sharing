@@ -4,11 +4,11 @@ Hosts list their cars, renters book them. A Spring Modulith modular monolith wit
 
 | Module | What it does |
 |---|---|
-| **Renters** | Renter accounts: opened on the first login, driver's license submitted by the renter and verified by staff, suspended by staff or closed by the renter. |
-| **Hosts** | Host accounts. Hosts are independent contractors: they add a profile photo, confirm a mobile number, submit a driver's license, add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
+| **Renters** | Renter accounts: opened on the first login, driver's license checked automatically by an ID verification provider (no staff involved), suspended by staff or closed by the renter. |
+| **Hosts** | Host accounts. Hosts are independent contractors: they add a profile photo, confirm a mobile number, add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
 | **Listing** | Hosts list a car step by step (Turo style, resumable), publish, pause, resume and delist it. Renters search by location, dates and car type. |
 | **Vehicle catalog** | Makes, models and model years (at most 20 years old) for the "Your car" step, and VIN decoding. Stateless: NHTSA vPIC plus a curated list of EU models. |
-| **Booking** | Renters book and cancel; hosts complete bookings. Each car's calendar prevents overlapping bookings. |
+| **Booking** | Renters book instantly or send a request the host accepts or declines; renters start and end their trips; hosts block days. Each car's calendar prevents overlapping bookings. |
 | **Notifications** | Emails renters and hosts when something happens to their account or booking. Stateless: reacts to events and looks up the recipient by id. |
 | **Media** | Image uploads straight to S3 (one or many files at once), checked, cleaned of EXIF/GPS and resized to WebP variants in the background. Other modules refer to images by id. |
 
@@ -66,7 +66,7 @@ Each realm comes with a demo user:
 | staff | admin@example.com | admin | STAFF |
 
 With the app running, this links both accounts, activates the host with six published cars in Skopje, Ohrid and Bitola (each with photos)
-and has staff verify the renter's license:
+and verifies the renter's license through the fake ID verification provider:
 
 ```bash
 ./scripts/seed-demo.sh
@@ -94,7 +94,7 @@ show no photos any more; re-run the seed for demo cars with photos.
 
 Design and reasons: [v1, step by step](docs/listing/listing-wizard-v1-step-by-step.md). The host portal's wizard
 (`/host/vehicles/new`) saves each step to the module that owns it: car steps to Listing, host steps (profile photo,
-mobile number, driver's license, payout) to Hosts. A listing is `IN_PROGRESS` until submitted, then `ACTIVE` (or
+mobile number, payout) to Hosts. A listing is `IN_PROGRESS` until submitted, then `ACTIVE` (or
 `SUBMITTED` until the host account is activated); an active listing can be paused and resumed. `GET /listings/mine/{id}`
 returns `completedSteps` and `nextStep`, so the wizard resumes where the host stopped.
 
@@ -136,9 +136,14 @@ is swapped for a REST client.
 | `HostActivated` | the host (may list cars now) |
 | `DriverLicenseVerified` | the renter (may book now) |
 | `RenterSuspended`, `HostSuspended` | that account |
-| `BookingConfirmed` | the renter and the host |
+| `LicenseCheckNeedsRetry` | the renter (why, and a link to check again) |
+| `BookingRequested` | the host (accept or decline before the deadline) and the renter (request sent) |
+| `BookingConfirmed` | instant: the renter and the host; request accepted: the renter |
+| `BookingDeclined` | the renter (declined by the host, with their message, or dates taken) |
+| `BookingRequestExpired` | the renter and the host |
+| `TripStarted` | the host |
 | `BookingCancelled` | the renter and the host, with who cancelled |
-| `BookingCompleted` | the renter |
+| `BookingCompleted` | the renter and the host |
 
 The texts are plain-text templates in `src/main/resources/notifications/email/` (first line `Subject: ...`,
 `{placeholders}` filled from the event, plus `{firstName}` and `{appUrl}`).
@@ -166,6 +171,19 @@ SendGrid's SMTP relay is `smtp.sendgrid.net:587`, user `apikey`, password an API
 SMS is not sent yet. For verifying phone numbers later, Notifications offers `IPhoneVerification` (send a code,
 check a code). Its only implementation writes the code to the log (`PHONE_VERIFICATION_PROVIDER=log`); a real one
 (for example Twilio Verify) is a new class behind the same interface. Keycloak is not involved.
+
+## Driver's license check (Renters module)
+
+Renters verify their driver's license themselves with an ID verification provider; nobody at the company checks
+licenses by hand. `POST /renters/me/license-checks` opens a check and returns the provider's `url`; the renter takes
+photos of the license and a selfie there and comes back to `/account/verification`. The provider's decision arrives
+at `POST /webhooks/license-checks` and either verifies the license (approved, a driver's license, not expired) or
+asks the renter to check again (with an email saying why).
+
+| `LICENSE_VERIFICATION_PROVIDER` | What happens |
+|---|---|
+| `fake` (default) | Local development: a page of this API with "Approve" and "Ask to retry" stands in for the provider |
+| `veriff` | Veriff (set `VERIFF_API_KEY`, `VERIFF_SHARED_SECRET`, and in the Veriff portal the decision webhook URL `<API_URL>/api/v1/webhooks/license-checks`) |
 
 ## Who is calling?
 
@@ -198,24 +216,23 @@ STAFF_TOKEN=$(token staff admin@example.com admin)
 curl -s -X PUT $API/hosts/me -H "Authorization: Bearer $HOST_TOKEN"
 RENTER=$(curl -s -X PUT $API/renters/me -H "Authorization: Bearer $RENTER_TOKEN" | jq -r .id)
 
-# Ana onboards as a host: profile photo (an image she uploaded through Media, see "Images"), mobile number, driver's
-# license, payout account, host agreement, activation. scripts/seed-demo.sh shows the profile photo upload.
+# Ana onboards as a host: profile photo (an image she uploaded through Media, see "Images"), mobile number, payout
+# account, host agreement, activation. scripts/seed-demo.sh shows the profile photo upload.
 curl -s -X POST $API/hosts/me/phone-verification -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"phoneNumber":"+38970123456"}'
 curl -s -X PUT $API/hosts/me/phone-number -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"phoneNumber":"+38970123456","code":"000000"}'   # the code from the log, or PHONE_VERIFICATION_FIXED_CODE
-curl -s -X PUT $API/hosts/me/driver-license -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"country":"MK","number":"MK1234567","firstName":"Ana","lastName":"Host","dateOfBirth":"1990-04-12","expiresOn":"2032-04-12"}'
 curl -s -X PUT $API/hosts/me/payout-account -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}'
 curl -s -X POST $API/hosts/me/agreement-acceptance -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"version":"2026-12"}'
 curl -s -X POST $API/hosts/me/activation -H "Authorization: Bearer $HOST_TOKEN"
 
-# Bo submits a driver's license; staff verifies it
-curl -s -X PUT $API/renters/me/driver-license -H "Authorization: Bearer $RENTER_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"number":"DL-123456","issuedOn":"2015-01-01","expiresOn":"2031-01-01"}'
-curl -s -X POST $API/admin/renters/$RENTER/driver-license/verification -H "Authorization: Bearer $STAFF_TOKEN"
+# Bo checks his driver's license; locally the fake provider stands in (open "url" in a browser, or press Approve with curl)
+CHECK=$(curl -s -X POST $API/renters/me/license-checks -H "Authorization: Bearer $RENTER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{}' | grep -o '"checkId":"[^"]*"' | cut -d'"' -f4)
+curl -s -X POST $API/dev/fake-license-checks/$CHECK/decision -d "renterId=$RENTER" -d outcome=APPROVED \
+  -d returnUrl=http://localhost:3000/account/verification
 
 # Ana lists a car in one request (the older way; the web app goes step by step, see above) and publishes it (ACTIVE).
 # $PHOTO is the id of an image Ana uploaded through Media and that finished processing (see Photos, seed-demo.sh).
@@ -248,7 +265,9 @@ listing and booking it.
 |---|---|---|
 | `PUT /renters/me` | RENTER | Open or update (name, email from the token) the caller's renter account |
 | `GET /renters/me` | RENTER | The caller's renter account |
-| `PUT /renters/me/driver-license` | RENTER | Submit a driver's license |
+| `POST /renters/me/license-checks` | RENTER | Start an automatic driver's license check; returns the provider's `url` to send the renter to |
+| `POST /webhooks/license-checks` | public, signed | The ID verification provider's decision (Veriff: `X-HMAC-SIGNATURE`) |
+| `GET /dev/fake-license-checks/{checkId}` | public, `provider=fake` only | Local stand-in for the provider's page (Approve / Ask to retry) |
 | `POST /renters/me/closure` | RENTER | Close the account; the renter can no longer book |
 | `PUT /hosts/me` | HOST | Open or update the caller's host account (starts ONBOARDING) |
 | `GET /hosts/me` | HOST | The caller's host account, with the agreement version to accept |
@@ -257,11 +276,9 @@ listing and booking it.
 | `PUT /hosts/me/profile-photo` | HOST | Set the profile photo (`imageId` of a public image the host uploaded) |
 | `POST /hosts/me/phone-verification` | HOST | Send a code to a mobile number (202) |
 | `PUT /hosts/me/phone-number` | HOST | Confirm the mobile number with the code |
-| `PUT /hosts/me/driver-license` | HOST | Submit the host's driver's license (host at least 21, license valid) |
-| `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, driver's license, payout account and current agreement); the host can then list |
+| `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, payout account and current agreement); the host can then list |
 | `POST /hosts/me/closure` | HOST | Close the account; the host's cars are delisted |
 | `GET /admin/renters/{id}` | STAFF | Get a renter account |
-| `POST /admin/renters/{id}/driver-license/verification` | STAFF | Verify the renter's license |
 | `POST /admin/renters/{id}/suspension` | STAFF | Suspend a renter |
 | `GET /admin/hosts/{id}` | STAFF | Get a host account |
 | `POST /admin/hosts/{id}/suspension` | STAFF | Suspend a host; their cars are delisted |
@@ -286,11 +303,19 @@ listing and booking it.
 | `PUT /listings/{id}/daily-price` | HOST | Change the daily price (owner) |
 | `POST /listings/{id}/publication` | HOST | Submit (every required step done), publish or relist (owner) |
 | `POST /listings/{id}/delisting` | HOST | Delist (owner) |
-| `POST /bookings` | RENTER | Book a car (verified license only) |
+| `POST /bookings` | RENTER | Book a car (verified license only): `CONFIRMED` for instant cars, `REQUESTED` for request cars |
 | `GET /bookings/{id}` | RENTER, HOST | Get a booking (its renter or host) |
-| `GET /bookings/mine?role=RENTER\|HOST` | RENTER, HOST | The caller's bookings |
+| `GET /bookings/mine?role=RENTER\|HOST&status=` | RENTER, HOST | The caller's bookings, optionally in one status; hosts see `overlapsPendingRequest` |
+| `POST /bookings/{id}/acceptance` | HOST | Accept a request (overlapping requests are declined) |
+| `POST /bookings/{id}/decline` | HOST | Decline a request, body `{ "message": "..." }` (optional) |
+| `POST /bookings/{id}/trip-start` | RENTER | Start the trip, from the pick-up day |
+| `POST /bookings/{id}/completion` | RENTER | End the trip, from the return day |
 | `POST /bookings/{id}/cancellation` | RENTER, HOST | Cancel before the start date (renter or host) |
-| `POST /bookings/{id}/completion` | HOST | Complete on or after the end date (host) |
+| `GET /car-calendars/{listingId}/unavailable-periods?from&to` | public | Days the car can't be picked up (booked or blocked), merged |
+| `GET /host-calendars` | HOST | The host's cars that have a calendar, to pick one |
+| `GET /host-calendars/{listingId}?from&to` | HOST, own car | Month view: trips, open requests, blocks |
+| `POST /host-calendars/{listingId}/blocks` | HOST, own car | Block days, body `{ startDate, endDate, note? }` (`endDate` is free again) |
+| `POST /host-calendars/{listingId}/blocks/{blockId}/removal` | HOST, own car | Unblock (kept as history) |
 | `GET /vehicle-catalog/model-years` | any login | Model years offered (at most 20 years old) |
 | `GET /vehicle-catalog/makes?year=` | any login | Makes, optionally for a model year |
 | `GET /vehicle-catalog/models?make=&year=&query=` | any login | Models of a make and year |

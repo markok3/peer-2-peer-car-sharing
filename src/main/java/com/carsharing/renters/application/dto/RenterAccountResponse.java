@@ -8,6 +8,7 @@ public record RenterAccountResponse(
         String lastName,
         String email,
         DriverLicenseResponse driverLicense,
+        LicenseCheckResponse licenseCheck,
         String status
 ) {
 }
