@@ -13,8 +13,11 @@ import java.util.UUID;
  * @param email     the {@code email} claim
  * @param firstName the {@code given_name} claim
  * @param lastName  the {@code family_name} claim
+ * @param sessionId the {@code sid} claim: the Keycloak login session this token belongs to ({@code null} when the
+ *                  token has none). Used to keep this session when the other ones are signed out
  */
-public record AuthenticatedUser(UUID id, AccountKind kind, String email, String firstName, String lastName) {
+public record AuthenticatedUser(UUID id, AccountKind kind, String email, String firstName, String lastName,
+                                String sessionId) {
 
     /**
      * How this user is recorded in {@code created_by}, {@code updated_by} and the change history,

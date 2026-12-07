@@ -1,6 +1,10 @@
 package com.carsharing.renters.api.controller;
 
 import com.carsharing.renters.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.renters.application.dto.ChangeNameRequest;
+import com.carsharing.renters.application.dto.ChangePasswordRequest;
+import com.carsharing.renters.application.dto.ConfirmEmailChangeRequest;
+import com.carsharing.renters.application.dto.RequestEmailChangeRequest;
 import com.carsharing.renters.application.dto.RenterAccountResponse;
 import com.carsharing.renters.application.dto.LicenseCheckStartResponse;
 import com.carsharing.renters.application.dto.StartLicenseCheckRequest;
@@ -11,6 +15,7 @@ import com.carsharing.shared.security.CurrentAccount;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -56,6 +61,42 @@ public class RenterAccountController {
     public RenterAccountResponse changeEmailPreferences(@CurrentAccount UUID me,
                                                 @Valid @RequestBody ChangeEmailPreferencesRequest request) {
         return renterAccountService.changeEmailPreferences(me, request);
+    }
+
+    /** Changes the name of the login and the account. */
+    @PutMapping("/name")
+    public RenterAccountResponse changeName(@CurrentAccount UUID me, @Valid @RequestBody ChangeNameRequest request) {
+        return renterAccountService.changeName(me, request);
+    }
+
+    /**
+     * Asks to change the email (needs the current password): the new address gets a confirmation link, the current
+     * one a notice. 422 with {@code fieldErrors.currentPassword} for a wrong password, 429 after too many.
+     */
+    @PostMapping("/email-change")
+    public RenterAccountResponse requestEmailChange(@CurrentAccount UUID me,
+                                                  @Valid @RequestBody RequestEmailChangeRequest request) {
+        return renterAccountService.requestEmailChange(me, request);
+    }
+
+    /** Confirms the pending email change with the token from the link. */
+    @PostMapping("/email-change/confirmation")
+    public RenterAccountResponse confirmEmailChange(@CurrentAccount UUID me,
+                                                  @Valid @RequestBody ConfirmEmailChangeRequest request) {
+        return renterAccountService.confirmEmailChange(me, request);
+    }
+
+    @PostMapping("/email-change/cancellation")
+    public RenterAccountResponse cancelEmailChange(@CurrentAccount UUID me) {
+        return renterAccountService.cancelEmailChange(me);
+    }
+
+    /** Changes the password (needs the current one) and signs out the other sessions. 204. */
+    @PutMapping("/password")
+    public ResponseEntity<Void> changePassword(AuthenticatedUser user,
+                                               @Valid @RequestBody ChangePasswordRequest request) {
+        renterAccountService.changePassword(user, request);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/closure")

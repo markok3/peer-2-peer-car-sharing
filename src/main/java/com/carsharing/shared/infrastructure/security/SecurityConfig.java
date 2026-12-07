@@ -1,5 +1,6 @@
 package com.carsharing.shared.infrastructure.security;
 
+import com.carsharing.shared.infrastructure.security.keycloak.KeycloakAdminProperties;
 import com.carsharing.shared.security.enums.AccountKind;
 import java.util.Arrays;
 import java.util.List;
@@ -44,7 +45,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  */
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableConfigurationProperties({SecurityProperties.class, KeycloakAdminProperties.class})
 @RequiredArgsConstructor
 public class SecurityConfig {
 
