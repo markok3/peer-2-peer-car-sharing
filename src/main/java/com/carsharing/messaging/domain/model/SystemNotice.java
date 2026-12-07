@@ -36,8 +36,8 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
         String dates = datesOf(trip);
         return switch (kind) {
             case BOOKING_REQUESTED -> new SystemNotice(kind,
-                    "Your request to book the %s for %s was sent to %s. You can message %s here while you wait."
-                            .formatted(car, dates, host, host),
+                    "%s has your request to book the %s for %s. You can message them here while you wait."
+                            .formatted(host, car, dates),
                     "%s wants to book your %s for %s. Answer the request before it expires, and message %s here if you have questions."
                             .formatted(renter, car, dates, renter),
                     "Booking request · %s, %s".formatted(car, dates));
