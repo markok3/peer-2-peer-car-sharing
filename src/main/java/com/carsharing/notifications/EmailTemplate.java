@@ -40,7 +40,11 @@ public enum EmailTemplate {
             "hostMessage"),
     BOOKING_COMPLETED("booking-completed", "bookingId"),
     TRIP_STARTED_HOST("trip-started-host", "bookingId", "carName", "endDate"),
-    BOOKING_COMPLETED_HOST("booking-completed-host", "bookingId", "carName");
+    BOOKING_COMPLETED_HOST("booking-completed-host", "bookingId", "carName"),
+    /** The day before the pick-up ({@code cityLine} is " in <city>" or empty). */
+    PICK_UP_REMINDER_RENTER("pick-up-reminder-renter", "bookingId", "carName", "startDate", "cityLine"),
+    /** The day before the return. */
+    RETURN_REMINDER_RENTER("return-reminder-renter", "bookingId", "carName", "endDate");
 
     private final String file;
     private final Set<String> placeholders;

@@ -1,0 +1,1 @@
+Car Sharing: your {carName} comes back tomorrow. {appUrl}/host/trips/{bookingId}

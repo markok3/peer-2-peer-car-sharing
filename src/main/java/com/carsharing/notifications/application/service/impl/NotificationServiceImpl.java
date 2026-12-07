@@ -3,7 +3,10 @@ package com.carsharing.notifications.application.service.impl;
 import com.carsharing.notifications.EmailTemplate;
 import com.carsharing.notifications.IEmailSender;
 import com.carsharing.notifications.NotificationDeliveryException;
+import com.carsharing.notifications.application.enums.SmsTemplate;
 import com.carsharing.notifications.application.port.IRecipientDirectory;
+import com.carsharing.notifications.application.provider.ISmsProvider;
+import com.carsharing.notifications.application.service.ISmsTemplateRenderer;
 import com.carsharing.notifications.application.service.INotificationService;
 import com.carsharing.notifications.domain.enums.RecipientKind;
 import com.carsharing.notifications.domain.model.Recipient;
@@ -22,6 +25,8 @@ public class NotificationServiceImpl implements INotificationService {
 
     private final IRecipientDirectory directory;
     private final IEmailSender emailSender;
+    private final ISmsTemplateRenderer smsRenderer;
+    private final ISmsProvider smsProvider;
 
     @Override
     public void notify(RecipientKind kind, UUID accountId, EmailTemplate template, Map<String, String> model) {
@@ -36,6 +41,32 @@ public class NotificationServiceImpl implements INotificationService {
         directory.find(kind, accountId).ifPresentOrElse(
                 recipient -> send(kind, accountId, recipient, address, template, model),
                 () -> log.warn("{} {} does not exist: {} not sent", kind, accountId, template));
+    }
+
+    @Override
+    public void text(RecipientKind kind, UUID accountId, SmsTemplate template, Map<String, String> model) {
+        directory.find(kind, accountId).ifPresentOrElse(
+                recipient -> recipient.numberForTripTexts().ifPresentOrElse(
+                        number -> sendText(kind, accountId, recipient, number.value(), template, model),
+                        () -> log.debug("{} to {} {} not sent: no verified mobile number or trip texts turned off",
+                                template, kind, accountId)),
+                () -> log.warn("{} {} does not exist: {} not sent", kind, accountId, template));
+    }
+
+    private void sendText(RecipientKind kind, UUID accountId, Recipient recipient, String to, SmsTemplate template,
+                          Map<String, String> model) {
+        Map<String, String> values = new HashMap<>(model);
+        values.put("firstName", recipient.firstName());
+        try {
+            smsProvider.send(smsRenderer.render(to, template, values))
+                    .ifPresent(id -> log.debug("{} to {} {} accepted as {}", template, kind, accountId, id));
+        } catch (NotificationDeliveryException ex) {
+            if (!ex.isPermanent()) {
+                throw ex;
+            }
+            log.error("{} to {} {} was rejected and is not retried: {}", template, kind, accountId,
+                    ex.getMessage());
+        }
     }
 
     private void send(RecipientKind kind, UUID accountId, Recipient recipient, Email to, EmailTemplate template,
