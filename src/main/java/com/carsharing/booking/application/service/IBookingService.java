@@ -17,7 +17,10 @@ import java.util.UUID;
  */
 public interface IBookingService {
 
-    BookingResponse book(UUID actor, CreateBookingRequest request);
+    /**
+     * @param firstName the renter's first name from the login, shown to the host
+     */
+    BookingResponse book(UUID actor, String firstName, CreateBookingRequest request);
 
     BookingResponse cancel(UUID actor, UUID id);
 

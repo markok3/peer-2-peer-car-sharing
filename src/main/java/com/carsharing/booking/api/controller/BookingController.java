@@ -4,6 +4,7 @@ import com.carsharing.booking.application.dto.BookingResponse;
 import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.application.service.IBookingService;
+import com.carsharing.shared.security.AuthenticatedUser;
 import com.carsharing.shared.security.CurrentAccount;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -32,9 +33,9 @@ public class BookingController {
     private final IBookingService bookingService;
 
     @PostMapping
-    public ResponseEntity<BookingResponse> book(@CurrentAccount UUID actor,
+    public ResponseEntity<BookingResponse> book(AuthenticatedUser renter,
                                                 @Valid @RequestBody CreateBookingRequest request) {
-        BookingResponse booking = bookingService.book(actor, request);
+        BookingResponse booking = bookingService.book(renter.id(), renter.firstName(), request);
         return ResponseEntity.created(URI.create("/api/v1/bookings/" + booking.id())).body(booking);
     }
 

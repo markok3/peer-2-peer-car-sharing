@@ -19,9 +19,11 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.Objects;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -196,6 +198,36 @@ public class CarCalendar extends BaseAggregateRoot {
 
     private static String daysLabel(int days) {
         return days == 1 ? "1 day" : days + " days";
+    }
+
+    /**
+     * The periods between {@code from} and {@code to} the car cannot be picked up in, merged where they touch or
+     * overlap, for greying out days on the car page. Each period's end is a return day: the car is free again from
+     * that day. Says nothing about who holds the dates.
+     */
+    public List<DateRange> unavailablePeriods(LocalDate from, LocalDate to) {
+        DateRange window = DateRange.of(from, to);
+        List<DateRange> taken = heldPeriods()
+                .filter(period -> period.overlaps(window))
+                .sorted(Comparator.comparing(DateRange::startDate))
+                .toList();
+        List<DateRange> merged = new ArrayList<>();
+        for (DateRange period : taken) {
+            int last = merged.size() - 1;
+            if (last >= 0 && !period.startDate().isAfter(merged.get(last).endDate())) {
+                DateRange previous = merged.get(last);
+                LocalDate end = period.endDate().isAfter(previous.endDate()) ? period.endDate() : previous.endDate();
+                merged.set(last, DateRange.of(previous.startDate(), end));
+            } else {
+                merged.add(period);
+            }
+        }
+        return merged;
+    }
+
+    /** The periods held by active reservations. */
+    private Stream<DateRange> heldPeriods() {
+        return reservations.stream().filter(Reservation::isActive).map(Reservation::getPeriod);
     }
 
     /**

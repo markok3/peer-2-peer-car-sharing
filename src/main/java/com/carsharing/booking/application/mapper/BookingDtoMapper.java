@@ -1,6 +1,7 @@
 package com.carsharing.booking.application.mapper;
 
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.UnavailablePeriodResponse;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.domain.model.Booking;
 import com.carsharing.booking.domain.model.BookingId;
@@ -24,7 +25,20 @@ public interface BookingDtoMapper {
     @Mapping(target = "days", expression = "java(booking.getPeriod().days())")
     @Mapping(target = "totalPriceAmount", source = "totalPrice.amount")
     @Mapping(target = "totalPriceCurrency", source = "totalPrice.currency")
+    @Mapping(target = "dailyPriceAmount", source = "dailyPrice.amount")
+    @Mapping(target = "carName", source = "carSummary.carName")
+    @Mapping(target = "thumbnailUrl", source = "carSummary.thumbnailUrl")
+    @Mapping(target = "city", source = "carSummary.city")
+    @Mapping(target = "pickupAddress", expression = "java(booking.visiblePickupAddress())")
+    @Mapping(target = "responseDeadline", ignore = true)
+    @Mapping(target = "declineReason", ignore = true)
+    @Mapping(target = "declineMessage", ignore = true)
+    @Mapping(target = "overlapsPendingRequest", ignore = true)
     BookingResponse toResponse(Booking booking);
+
+    UnavailablePeriodResponse toUnavailablePeriod(DateRange period);
+
+    List<UnavailablePeriodResponse> toUnavailablePeriods(List<DateRange> periods);
 
     List<BookingResponse> toResponses(List<Booking> bookings);
 
