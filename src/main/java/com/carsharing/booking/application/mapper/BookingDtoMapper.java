@@ -64,14 +64,15 @@ public interface BookingDtoMapper {
     @Mapping(target = "status", source = "earlyReturn.status")
     @Mapping(target = "returnDate", source = "earlyReturn.returnDate")
     @Mapping(target = "bookedReturnDate", source = "earlyReturn.bookedReturnDate")
-    @Mapping(target = "daysGivenBack", expression = "java(earlyReturn.daysGivenBack())")
+    @Mapping(target = "unusedDays", expression = "java(earlyReturn.unusedDays())")
+    @Mapping(target = "refundPerDay", source = "refundPerDay")
     @Mapping(target = "requestedAt", source = "earlyReturn.requestedAt")
     @Mapping(target = "renterMessage", source = "earlyReturn.renterMessage")
     @Mapping(target = "answeredAt", source = "earlyReturn.answeredAt")
     @Mapping(target = "hostMessage", source = "earlyReturn.hostMessage")
     @Mapping(target = "refundAmount", source = "earlyReturn.refundAmount")
     @Mapping(target = "maxRefundAmount", source = "maxRefund")
-    EarlyReturnResponse toEarlyReturnResponse(EarlyReturn earlyReturn, BigDecimal maxRefund);
+    EarlyReturnResponse toEarlyReturnResponse(EarlyReturn earlyReturn, BigDecimal refundPerDay, BigDecimal maxRefund);
 
     /** The booking's early return, with the most the host may give back while it is open. */
     default EarlyReturnResponse toEarlyReturn(Booking booking) {
@@ -79,7 +80,7 @@ public interface BookingDtoMapper {
         if (Objects.isNull(earlyReturn)) {
             return null;
         }
-        return toEarlyReturnResponse(earlyReturn,
+        return toEarlyReturnResponse(earlyReturn, booking.pricePerChargedDay().amount(),
                 earlyReturn.isOpen() ? booking.refundableForEarlyReturn().amount() : null);
     }
 

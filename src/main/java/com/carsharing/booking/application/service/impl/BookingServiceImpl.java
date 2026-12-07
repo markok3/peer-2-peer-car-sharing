@@ -163,7 +163,7 @@ public class BookingServiceImpl implements IBookingService {
         Booking booking = load(mapper.toBookingId(id));
         Money refund = Objects.isNull(request.refundAmount()) ? null
                 : Money.of(request.refundAmount(), booking.getTotalPrice().currency());
-        booking.acceptEarlyReturn(actor, refund, request.message(), clock.instant());
+        booking.acceptEarlyReturn(actor, refund, request.message(), today(), clock.instant());
         return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
