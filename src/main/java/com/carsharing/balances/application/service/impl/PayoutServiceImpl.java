@@ -165,7 +165,8 @@ public class PayoutServiceImpl implements IPayoutService {
                     payoutId);
         }
         ledger.record(JournalEntry.payoutSent(payout.getHostId(), payout.getBookingId(), payoutId.value(),
-                earning.getId().value(), payout.getAmountMinor(), payout.getCurrency(), now));
+                earning.getId().value(), payout.getAmountMinor(), payout.getCurrency(), result.transfer().value(),
+                now));
         return payouts.save(payout);
     }
 

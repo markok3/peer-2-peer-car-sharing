@@ -113,8 +113,18 @@ public class HostEarning extends BaseAggregateRoot {
     @AttributeOverride(name = "value", column = @Column(name = "source_charge_ref", updatable = false))
     private GatewayReference sourceCharge;
 
+    /** A renter's bank is disputing the trip's payment right now (counted by its open disputes). */
+    private int openDisputes;
+
     /** The host's and the platform's share of one refund. */
     public record RefundShare(long feePart, long netPart, boolean fromAvailable) {
+    }
+
+    /**
+     * Who bears a lost dispute: the platform fee and the host's share as for a refund, and {@code uncovered} what
+     * neither covers any more (the trip was refunded before), which the platform loses.
+     */
+    public record DisputeLoss(long feePart, long netPart, long uncovered, boolean fromAvailable) {
     }
 
     /** The renter paid {@code grossMinor} for the trip: the host earns it minus the platform fee. */
@@ -200,6 +210,35 @@ public class HostEarning extends BaseAggregateRoot {
             this.status = EarningStatus.REVERSED;
         }
         return new RefundShare(feePart, netPart, fromAvailable);
+    }
+
+    /** A renter's bank disputes the trip's payment: the host's payouts stop until it decides (see HostBalance). */
+    public void disputeOpened() {
+        this.openDisputes++;
+    }
+
+    /** The bank decided for us: nothing changes for the host. */
+    public void disputeWon() {
+        this.openDisputes = Math.max(0, openDisputes - 1);
+    }
+
+    /**
+     * The bank gave {@code disputedGross} back to the renter: like a refund, it is taken from the platform fee and the
+     * host's share; once the whole trip was refunded or taken back, the rest is the platform's loss.
+     */
+    public DisputeLoss disputeLost(long disputedGross) {
+        Guard.isTrue(disputedGross > 0, "a lost dispute takes some money back");
+        this.openDisputes = Math.max(0, openDisputes - 1);
+        long covered = Math.min(disputedGross, grossMinor - refundedGrossMinor);
+        if (covered == 0) {
+            return new DisputeLoss(0, 0, disputedGross, status.isReleased());
+        }
+        RefundShare share = refund(covered);
+        return new DisputeLoss(share.feePart(), share.netPart(), disputedGross - covered, share.fromAvailable());
+    }
+
+    public boolean isUnderDispute() {
+        return openDisputes > 0;
     }
 
     /** Released and not paid out yet: the payout job may send it. */

@@ -7,6 +7,7 @@ import com.carsharing.payments.application.dto.TripAuthorizationResponse;
 import com.carsharing.payments.application.dto.TripPaymentResponse;
 import com.carsharing.payments.application.enums.RefundOutcome;
 import com.carsharing.payments.application.mapper.TripPaymentDtoMapper;
+import com.carsharing.payments.application.port.DisputeResult;
 import com.carsharing.payments.application.port.HoldResult;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.port.ITripQuotes;
@@ -19,6 +20,7 @@ import com.carsharing.payments.domain.enums.TripPaymentStatus;
 import com.carsharing.payments.domain.exception.TripPaymentNotFoundException;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.BookingId;
+import com.carsharing.payments.domain.model.DisputeId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.PaymentProfile;
 import com.carsharing.payments.domain.model.Refund;
@@ -242,6 +244,23 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
                 .filter(candidate -> reference.equals(candidate.getGatewayReference())).findFirst().orElseThrow();
         applyRefund(payment, refund.getId(), gateway.readRefund(reference));
         payments.save(payment);
+    }
+
+    @Override
+    public void refreshDisputeFromProvider(String disputeReference) {
+        DisputeResult dispute = gateway.readDispute(new GatewayReference(disputeReference));
+        Optional<TripPayment> found = Objects.isNull(dispute.charge()) ? Optional.empty()
+                : payments.findByCharge(dispute.charge());
+        if (found.isEmpty()) {
+            // Not one of our trip payments (or charged before charges were kept): staff look at it at the provider.
+            log.warn("Dispute {} is about charge {}, which no trip payment has", disputeReference, dispute.charge());
+            return;
+        }
+        TripPayment payment = found.get();
+        payment.disputeChanged(DisputeId.newId(), dispute.dispute(), dispute.amountMinor(), dispute.currency(),
+                dispute.status(), dispute.reason(), dispute.respondBy(), clock.instant());
+        payments.save(payment);
+        log.info("Trip payment {}: dispute {} is {}", payment.getId(), disputeReference, dispute.status());
     }
 
     @Transactional(readOnly = true)
