@@ -24,6 +24,7 @@ import com.carsharing.booking.domain.model.CarCalendar;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.TripHost;
 import com.carsharing.booking.domain.model.ListingId;
+import com.carsharing.booking.domain.model.DeliveryPoint;
 import com.carsharing.booking.domain.model.PaymentHold;
 import com.carsharing.booking.domain.model.Renter;
 import com.carsharing.booking.domain.model.RenterId;
@@ -78,18 +79,20 @@ public class BookingServiceImpl implements IBookingService {
                 .orElseThrow(() -> new CarNotBookableException(listingId));
 
         PaymentHold payment = paymentHold(request.paymentAuthorizationId());
+        DeliveryPoint delivery = mapper.toDeliveryPoint(request.delivery());
 
         BookingId bookingId = BookingId.newId();
         Instant now = clock.instant();
         if (calendar.getTerms().bookingMode() == BookingMode.REQUEST) {
             calendar.ensureBookable(period, now, properties.zone(), properties.sameDayBooking());
             Booking pending = Booking.placeRequest(bookingId, calendar, renterId, firstName, period, now,
-                    properties.requestResponseWindow(), properties.zone(), payment, properties.paymentRequired());
+                    properties.requestResponseWindow(), properties.zone(), payment, properties.paymentRequired(),
+                    delivery);
             return withHost(mapper.toResponse(bookings.save(pending)));
         }
         calendar.reserve(bookingId, period, now, properties.zone(), properties.sameDayBooking());
         Booking booking = Booking.placeInstant(bookingId, calendar, renterId, firstName, period, now, payment,
-                properties.paymentRequired());
+                properties.paymentRequired(), delivery);
         calendars.save(calendar);
         return withHost(mapper.toResponse(bookings.save(booking)));
     }
@@ -256,7 +259,8 @@ public class BookingServiceImpl implements IBookingService {
         return paymentAuthorizations.authorizationOf(authorizationId)
                 .map(hold -> new PaymentHold(hold.authorizationId(), mapper.toRenterId(hold.renterId()),
                         mapper.toListingId(hold.listingId()), new DateRange(hold.startDate(), hold.endDate()),
-                        hold.amount(), hold.authorized(), hold.linkedBookingId()))
+                        hold.amount(), hold.authorized(), hold.linkedBookingId(), hold.deliveryAirport(),
+                        hold.deliveryLatitude(), hold.deliveryLongitude()))
                 .orElseThrow(() -> new BusinessRuleViolationException(
                         "We couldn't find this payment. Please pay again."));
     }
