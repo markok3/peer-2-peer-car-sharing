@@ -1,6 +1,9 @@
 package com.carsharing.shared.api;
 
 import com.carsharing.shared.domain.BusinessRuleViolationException;
+import com.carsharing.shared.domain.FieldRuleViolationException;
+import com.carsharing.shared.domain.TooManyAttemptsException;
+import com.carsharing.shared.security.LoginAccountsUnavailableException;
 import com.carsharing.shared.domain.ForbiddenOperationException;
 import com.carsharing.shared.domain.NotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,6 +13,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -42,6 +46,31 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessRuleViolationException.class)
     ResponseEntity<ErrorResponse> handleBusinessRule(BusinessRuleViolationException ex, HttpServletRequest request) {
         return build(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), Map.of(), request);
+    }
+
+    /** A rule about one field (a wrong current password, a taken email): 422 with the message under that field. */
+    @ExceptionHandler(FieldRuleViolationException.class)
+    ResponseEntity<ErrorResponse> handleFieldRule(FieldRuleViolationException ex, HttpServletRequest request) {
+        return build(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), Map.of(ex.getField(), ex.getMessage()),
+                request);
+    }
+
+    @ExceptionHandler(TooManyAttemptsException.class)
+    ResponseEntity<ErrorResponse> handleTooManyAttempts(TooManyAttemptsException ex, HttpServletRequest request) {
+        ResponseEntity<ErrorResponse> response = build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), Map.of(),
+                request);
+        return ResponseEntity.status(response.getStatusCode())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, ex.getRetryAfter().toSeconds())))
+                .body(response.getBody());
+    }
+
+    /** Keycloak could not be reached or failed: nothing was changed, the client may try again. */
+    @ExceptionHandler(LoginAccountsUnavailableException.class)
+    ResponseEntity<ErrorResponse> handleLoginAccountsUnavailable(LoginAccountsUnavailableException ex,
+                                                                 HttpServletRequest request) {
+        log.error("Identity provider call failed on {}", request.getRequestURI(), ex);
+        return build(HttpStatus.SERVICE_UNAVAILABLE,
+                "We couldn't save this change right now. Please try again in a moment.", Map.of(), request);
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

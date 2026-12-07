@@ -19,6 +19,7 @@
     "fromDisplayName": "Car Sharing"
   },
   "bruteForceProtected": true,
+  "passwordPolicy": "length(10) and maxLength(128) and notUsername and notEmail",
   "accessTokenLifespan": 300,
   "revokeRefreshToken": true,
   "refreshTokenMaxReuse": 0,
@@ -129,6 +130,34 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "carsharing-api-admin",
+      "name": "Car sharing API (changes logins)",
+      "description": "Confidential client of the API: its service account changes names, emails and passwords from the app's own Settings forms (Admin REST API), and the password grant checks a current password. No browser login.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "hosts-api-admin-dev-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "frontchannelLogout": false,
+      "attributes": {
+        "client_credentials.use_refresh_token": "false"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "service_account",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email",
+        "kc-admin-api"
+      ]
     }
   ],
   "users": [
@@ -150,6 +179,18 @@
         "default-roles-hosts",
         "HOST"
       ]
+    },
+    {
+      "username": "service-account-carsharing-api-admin",
+      "enabled": true,
+      "serviceAccountClientId": "carsharing-api-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users"
+        ]
+      }
     }
   ]
 }
