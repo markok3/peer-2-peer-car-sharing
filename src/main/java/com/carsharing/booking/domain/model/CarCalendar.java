@@ -1,7 +1,10 @@
 package com.carsharing.booking.domain.model;
 
 import com.carsharing.shared.domain.BaseAggregateRoot;
+import com.carsharing.booking.events.DatesBlocked;
+import com.carsharing.booking.events.DatesUnblocked;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
+import com.carsharing.shared.domain.ForbiddenOperationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Guard;
 import com.carsharing.shared.domain.Money;
@@ -22,7 +25,9 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -40,7 +45,7 @@ import org.hibernate.envers.NotAudited;
  * kept up to date from Listing events. The host's terms (notice, trip lengths) are checked here, on the server.
  * <p>
  * Also the persisted model (table {@code booking.car_calendars}). Its id is the
- * listing's id. The {@link Reservation} entities inside it are saved and loaded with it.
+ * listing's id. The {@link Reservation} and {@link CalendarBlock} entities inside it are saved and loaded with it.
  */
 @Entity
 @Table(name = "car_calendars", schema = "booking")
@@ -85,6 +90,15 @@ public class CarCalendar extends BaseAggregateRoot {
     @NotAudited
     private List<Reservation> reservations;
 
+    /**
+     * Days the host blocked. Never removed: unblocked ones are kept with {@code active = false}. A set (not a list),
+     * because Hibernate loads only one eager list per entity; every block row has its own history.
+     */
+    @OneToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.EAGER)
+    @JoinColumn(name = "listing_id", insertable = false, updatable = false)
+    @NotAudited
+    private Set<CalendarBlock> blocks;
+
     private CarCalendar(ListingId listingId, HostId hostId, Money dailyPrice, BookingTerms terms,
                         CarSummary carSummary) {
         this.listingId = Guard.notNull(listingId, "listingId");
@@ -94,6 +108,7 @@ public class CarCalendar extends BaseAggregateRoot {
         this.carSummary = carSummary;
         this.bookable = true;
         this.reservations = new ArrayList<>();
+        this.blocks = new LinkedHashSet<>();
     }
 
     public static CarCalendar open(ListingId listingId, HostId hostId, Money dailyPrice, BookingTerms terms,
@@ -130,6 +145,53 @@ public class CarCalendar extends BaseAggregateRoot {
         return hostId.equals(actor);
     }
 
+    public void ensureHostedBy(HostId actor) {
+        if (!isHostedBy(actor)) {
+            throw new ForbiddenOperationException("Only the car's host can see and change its calendar");
+        }
+    }
+
+    /**
+     * The host blocks days (they use the car, it is at the garage): nobody can book or request them. Not in the
+     * past, and not over a confirmed trip (the host cancels that first). Open requests for these days are declined
+     * afterwards ({@link DatesBlocked}).
+     */
+    public void block(BlockId blockId, DateRange period, String note, LocalDate today) {
+        if (period.startDate().isBefore(today)) {
+            throw new BusinessRuleViolationException("Days in the past can't be blocked");
+        }
+        reservations.stream()
+                .filter(reservation -> reservation.blocks(period))
+                .findFirst()
+                .ifPresent(reservation -> {
+                    throw new BusinessRuleViolationException(
+                            "The car is booked from %s to %s; those days can't be blocked"
+                                    .formatted(reservation.getPeriod().startDate(), reservation.getPeriod().endDate()));
+                });
+        blocks.add(CalendarBlock.of(blockId, listingId, period, note));
+        registerEvent(DatesBlocked.of(listingId.value(), blockId.value(), period.startDate(), period.endDate()));
+    }
+
+    /** The host frees blocked days again. Does nothing for an unknown or already removed block. */
+    public void unblock(BlockId blockId) {
+        blocks.stream()
+                .filter(block -> block.getId().equals(blockId) && block.isActive())
+                .findFirst()
+                .ifPresent(block -> {
+                    block.remove();
+                    registerEvent(DatesUnblocked.of(listingId.value(), blockId.value(),
+                            block.getPeriod().startDate(), block.getPeriod().endDate()));
+                });
+    }
+
+    /** The host's active blocks that touch the window, by start day. */
+    public List<CalendarBlock> activeBlocks(DateRange window) {
+        return blocks.stream()
+                .filter(block -> block.blocks(window))
+                .sorted(Comparator.comparing(block -> block.getPeriod().startDate()))
+                .toList();
+    }
+
     /**
      * The car was delisted: no new reservations. Existing ones stay.
      */
@@ -142,7 +204,7 @@ public class CarCalendar extends BaseAggregateRoot {
     }
 
     public boolean isAvailable(DateRange period) {
-        return bookable && reservations.stream().noneMatch(reservation -> reservation.blocks(period));
+        return bookable && heldPeriods().noneMatch(held -> held.overlaps(period));
     }
 
     /**
@@ -198,6 +260,9 @@ public class CarCalendar extends BaseAggregateRoot {
         if (reservations.stream().anyMatch(reservation -> reservation.blocks(period))) {
             throw new BusinessRuleViolationException("The car is already booked for some of these dates");
         }
+        if (blocks.stream().anyMatch(block -> block.blocks(period))) {
+            throw new BusinessRuleViolationException("The host has blocked some of these dates");
+        }
     }
 
     /** Daily price × days, at today's price. */
@@ -241,9 +306,11 @@ public class CarCalendar extends BaseAggregateRoot {
         return merged;
     }
 
-    /** The periods held by active reservations. */
+    /** The periods held by active reservations and active blocks. */
     private Stream<DateRange> heldPeriods() {
-        return reservations.stream().filter(Reservation::isActive).map(Reservation::getPeriod);
+        return Stream.concat(
+                reservations.stream().filter(Reservation::isActive).map(Reservation::getPeriod),
+                blocks.stream().filter(CalendarBlock::isActive).map(CalendarBlock::getPeriod));
     }
 
     /**
