@@ -6,6 +6,7 @@ import com.carsharing.notifications.domain.model.Recipient;
 import com.carsharing.notifications.domain.enums.RecipientKind;
 import com.carsharing.renters.RenterContacts;
 import com.carsharing.shared.domain.Email;
+import com.carsharing.shared.domain.PhoneNumber;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -27,11 +28,13 @@ public class AccountModulesRecipientDirectory implements IRecipientDirectory {
     public Optional<Recipient> find(RecipientKind kind, UUID accountId) {
         return switch (kind) {
             case RENTER -> renterContacts.contactOf(accountId)
-                    .map(contact -> new Recipient(new Email(contact.email()), contact.firstName(),
+                    .map(contact -> Recipient.emailOnly(new Email(contact.email()), contact.firstName(),
                             Recipient.declinedFrom(contact.tripUpdateEmails(), contact.tipsAndOfferEmails())));
             case HOST -> hostContacts.contactOf(accountId)
                     .map(contact -> new Recipient(new Email(contact.email()), contact.firstName(),
-                            Recipient.declinedFrom(contact.tripUpdateEmails(), contact.tipsAndOfferEmails())));
+                            Recipient.declinedFrom(contact.tripUpdateEmails(), contact.tipsAndOfferEmails()),
+                            Optional.ofNullable(contact.mobileNumber()).map(PhoneNumber::new).orElse(null),
+                            contact.tripUpdateTexts()));
         };
     }
 }

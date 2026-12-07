@@ -12,8 +12,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -27,7 +25,6 @@ import org.springframework.stereotype.Service;
 public class EmailTemplateRendererImpl implements IEmailTemplateRenderer {
 
     private static final String SUBJECT_PREFIX = "Subject:";
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z][A-Za-z0-9]*)}");
 
     private final NotificationProperties properties;
     private final Map<EmailTemplate, String> sources = new EnumMap<>(EmailTemplate.class);
@@ -41,7 +38,7 @@ public class EmailTemplateRendererImpl implements IEmailTemplateRenderer {
         if (!missing.isEmpty()) {
             throw new IllegalArgumentException("Email template %s needs %s".formatted(template, missing));
         }
-        String filled = fill(source(template), values);
+        String filled = Placeholders.fill(source(template), values);
         int endOfSubject = filled.indexOf('\n');
         String subject = filled.substring(SUBJECT_PREFIX.length(), endOfSubject).strip();
         String text = filled.substring(endOfSubject + 1).strip();
@@ -66,17 +63,5 @@ public class EmailTemplateRendererImpl implements IEmailTemplateRenderer {
         } catch (IOException ex) {
             throw new UncheckedIOException("Email template %s is missing".formatted(template.resource()), ex);
         }
-    }
-
-    /** Replaces every {@code {name}} that has a value; unknown placeholders are left as they are. */
-    private static String fill(String source, Map<String, String> values) {
-        Matcher matcher = PLACEHOLDER.matcher(source);
-        StringBuilder result = new StringBuilder();
-        while (matcher.find()) {
-            String value = values.getOrDefault(matcher.group(1), matcher.group());
-            matcher.appendReplacement(result, Matcher.quoteReplacement(value));
-        }
-        matcher.appendTail(result);
-        return result.toString();
     }
 }
