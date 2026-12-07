@@ -6,6 +6,9 @@ import com.carsharing.listing.application.dto.ChangePriceRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
 import com.carsharing.listing.application.dto.DescribeVehicleRequest;
+import com.carsharing.listing.application.dto.ListingBrowseRequest;
+import com.carsharing.listing.application.dto.ListingCitiesRequest;
+import com.carsharing.listing.application.dto.ListingCityResponse;
 import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
@@ -159,5 +162,17 @@ public class ListingController {
     @GetMapping("/search")
     public List<ListingSearchResultResponse> search(@Valid @ModelAttribute ListingSearchRequest request) {
         return listingService.search(request);
+    }
+
+    /** Active listings without a location, for example the home page rows. */
+    @GetMapping("/browse")
+    public List<ListingResponse> browse(@Valid @ModelAttribute ListingBrowseRequest request) {
+        return listingService.browse(request);
+    }
+
+    /** Cities with active listings, most listings first. */
+    @GetMapping("/cities")
+    public List<ListingCityResponse> cities(@Valid @ModelAttribute ListingCitiesRequest request) {
+        return listingService.cities(request);
     }
 }

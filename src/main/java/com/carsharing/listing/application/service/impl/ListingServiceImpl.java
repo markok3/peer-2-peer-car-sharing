@@ -16,12 +16,16 @@ import java.time.Year;
 import java.util.Optional;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
+import com.carsharing.listing.application.dto.ListingBrowseRequest;
+import com.carsharing.listing.application.dto.ListingCitiesRequest;
+import com.carsharing.listing.application.dto.ListingCityResponse;
 import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
 import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.mapper.ListingDtoMapper;
 import com.carsharing.listing.application.service.IListingService;
+import com.carsharing.listing.application.service.ListingBrowse;
 import com.carsharing.listing.application.service.ListingDetails;
 import com.carsharing.listing.application.service.ListingMatch;
 import com.carsharing.listing.application.service.ListingSearch;
@@ -36,7 +40,10 @@ import com.carsharing.listing.domain.repository.ListingRepository;
 import com.carsharing.listing.domain.repository.ListingSearchCriteria;
 import com.carsharing.shared.domain.Guard;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -202,6 +209,39 @@ public class ListingServiceImpl implements IListingService {
     @Override
     public List<ListingSearchResultResponse> search(ListingSearchRequest request) {
         return mapper.toSearchResponses(search(mapper.toSearch(request)));
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public List<ListingResponse> browse(ListingBrowseRequest request) {
+        ListingBrowse browse = mapper.toBrowse(request);
+        return mapper.toResponses(listings.browseActive(browse.criteria(), browse.order(), browse.limit()));
+    }
+
+    /**
+     * Counts in memory: fine for now, and no JPA query in the domain. Host-typed city names are grouped without case
+     * and surrounding spaces; the first spelling seen is shown.
+     */
+    @Transactional(readOnly = true)
+    @Override
+    public List<ListingCityResponse> cities(ListingCitiesRequest request) {
+        Map<String, String> spelling = new LinkedHashMap<>();
+        Map<String, Long> counts = new LinkedHashMap<>();
+        listings.findActive(mapper.toCriteria(request)).stream()
+                .map(Listing::getLocation)
+                .filter(Objects::nonNull)
+                .map(location -> location.city().strip())
+                .forEach(city -> {
+                    String key = city.toLowerCase(Locale.ROOT);
+                    spelling.putIfAbsent(key, city);
+                    counts.merge(key, 1L, Long::sum);
+                });
+        return counts.entrySet().stream()
+                .map(entry -> new ListingCityResponse(spelling.get(entry.getKey()), entry.getValue()))
+                .sorted(Comparator.comparingLong(ListingCityResponse::listingCount).reversed()
+                        .thenComparing(ListingCityResponse::city))
+                .limit(request.limitOrDefault())
+                .toList();
     }
 
     /**

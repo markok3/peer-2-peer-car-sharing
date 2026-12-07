@@ -2,6 +2,8 @@ package com.carsharing.listing.application.mapper;
 
 import com.carsharing.listing.application.dto.CarDto;
 import com.carsharing.listing.application.dto.CarPhotoDto;
+import com.carsharing.listing.application.dto.ListingBrowseRequest;
+import com.carsharing.listing.application.dto.ListingCitiesRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
 import com.carsharing.listing.application.dto.DescribeVehicleRequest;
@@ -13,6 +15,7 @@ import com.carsharing.listing.application.dto.MoneyDto;
 import com.carsharing.listing.application.dto.RentalTermsDto;
 import com.carsharing.listing.application.dto.ReviseListingRequest;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
+import com.carsharing.listing.application.service.ListingBrowse;
 import com.carsharing.listing.application.service.ListingDetails;
 import com.carsharing.listing.application.service.ListingMatch;
 import com.carsharing.listing.application.service.ListingSearch;
@@ -28,6 +31,7 @@ import com.carsharing.listing.domain.model.ListingId;
 import com.carsharing.listing.domain.model.Location;
 import com.carsharing.listing.domain.model.RentalTerms;
 import com.carsharing.listing.domain.model.SafetyStandardsAcknowledgement;
+import com.carsharing.listing.domain.repository.ListingBrowseCriteria;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
@@ -79,6 +83,16 @@ public interface ListingDtoMapper {
     @Mapping(target = "radiusKm", expression = "java(request.radiusKmOrDefault())")
     @Mapping(target = "period", expression = "java(toPeriod(request))")
     ListingSearch toSearch(ListingSearchRequest request);
+
+    @Mapping(target = "criteria", source = "request")
+    @Mapping(target = "order", expression = "java(request.sortOrDefault())")
+    @Mapping(target = "limit", expression = "java(request.limitOrDefault())")
+    ListingBrowse toBrowse(ListingBrowseRequest request);
+
+    ListingBrowseCriteria toCriteria(ListingBrowseRequest request);
+
+    @Mapping(target = "city", ignore = true)
+    ListingBrowseCriteria toCriteria(ListingCitiesRequest request);
 
     // --- Aggregate to responses -----------------------------------------------------------------------------------
 
