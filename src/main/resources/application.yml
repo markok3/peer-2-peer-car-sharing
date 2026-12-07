@@ -63,6 +63,17 @@ app:
     keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
     audience: carsharing-api
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+    # Changing a login's name, email and password from the app's own Settings forms (shared.security.ILoginAccounts):
+    # the confidential client carsharing-api-admin of each realm (service account with realm-management manage-users,
+    # view-users, query-users; password grant only to check a current password). Locally the secrets below are the
+    # ones in docker-compose/keycloak/realms and scripts/keycloak-admin-clients.sh; set real ones in production.
+    keycloak:
+      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+      client-id: ${KEYCLOAK_API_ADMIN_CLIENT_ID:carsharing-api-admin}
+      client-secrets:
+        renters: ${KEYCLOAK_RENTERS_API_ADMIN_SECRET:renters-api-admin-dev-secret}
+        hosts: ${KEYCLOAK_HOSTS_API_ADMIN_SECRET:hosts-api-admin-dev-secret}
+      timeout: 10s
 
   # Notifications module: emails to renters and hosts. Locally they go over SMTP to smtp4dev (docker-compose, web UI
   # http://localhost:5080). "smtp" uses spring.mail.* (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD), for example
