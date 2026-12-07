@@ -73,6 +73,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/payments").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/config").permitAll()
                         .requestMatchers("/api/v1/payments/me/**").hasRole(RENTER)
+                        .requestMatchers("/api/v1/balances/me", "/api/v1/balances/me/**").hasRole(HOST)
                         .requestMatchers("/api/v1/admin/**").hasRole(STAFF)
                         .requestMatchers("/api/v1/renters/**").hasRole(RENTER)
                         .requestMatchers("/api/v1/hosts/**").hasRole(HOST)

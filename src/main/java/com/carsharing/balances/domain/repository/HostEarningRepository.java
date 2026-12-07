@@ -1,0 +1,34 @@
+package com.carsharing.balances.domain.repository;
+
+import com.carsharing.balances.domain.enums.EarningStatus;
+import com.carsharing.balances.domain.model.BookingId;
+import com.carsharing.balances.domain.model.HostEarning;
+import com.carsharing.balances.domain.model.HostEarningId;
+import com.carsharing.balances.domain.model.HostId;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+
+/** Host earnings are never deleted. Saving publishes the earning's events. */
+public interface HostEarningRepository extends Repository<HostEarning, HostEarningId> {
+
+    HostEarning save(HostEarning earning);
+
+    Optional<HostEarning> findById(HostEarningId id);
+
+    /** At most one per trip payment (unique). */
+    Optional<HostEarning> findByTripPaymentId(UUID tripPaymentId);
+
+    /** At most one per booking (unique). */
+    Optional<HostEarning> findByBookingId(BookingId bookingId);
+
+    /** The host's latest earnings, newest trip first. */
+    List<HostEarning> findTop100ByHostIdOrderByChargedAtDesc(HostId hostId);
+
+    /** Earnings in this state whose dispute window ended by {@code now}, oldest first. */
+    @Query("select e.id from HostEarning e where e.status = :status and e.releaseOn <= :now order by e.releaseOn")
+    List<HostEarningId> findDue(EarningStatus status, Instant now);
+}
