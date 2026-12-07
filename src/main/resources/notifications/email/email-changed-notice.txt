@@ -1,0 +1,9 @@
+Subject: Your account's email was changed
+
+Hi {firstName},
+
+your Car Sharing account now uses {newEmail}. From now on, log in with that address. We won't send account emails to this address anymore.
+
+If you didn't make this change, contact support right away.
+
+The Car Sharing team

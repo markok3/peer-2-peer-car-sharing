@@ -32,7 +32,7 @@ public final class CurrentUser {
         Jwt jwt = token.getToken();
         return kind.map(k -> new AuthenticatedUser(UUID.fromString(jwt.getSubject()), k,
                 jwt.getClaimAsString("email"), jwt.getClaimAsString("given_name"),
-                jwt.getClaimAsString("family_name")));
+                jwt.getClaimAsString("family_name"), jwt.getClaimAsString("sid")));
     }
 
     public static AuthenticatedUser require() {
