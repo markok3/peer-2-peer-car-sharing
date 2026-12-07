@@ -2,6 +2,7 @@ package com.carsharing.payments.application.port;
 
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.GatewayReference;
+import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
 import com.carsharing.payments.domain.model.TripPaymentId;
 import java.util.Map;
@@ -55,6 +56,15 @@ public interface IPaymentGateway {
 
     /** Releases the hold without charging. Idempotent: an already released hold returns {@code CANCELED}. */
     HoldResult release(TripPaymentId payment, GatewayReference hold);
+
+    /**
+     * Pays {@code amount} of a charged hold back to the renter's card. Idempotent per refund: asking again returns the
+     * same refund.
+     */
+    RefundResult refund(RefundId refund, TripPaymentId payment, GatewayReference hold, Amount amount);
+
+    /** The refund's current state at the provider. */
+    RefundResult readRefund(GatewayReference refund);
 
     /**
      * Checks a webhook's signature on the raw body and reads the event. Unsigned, wrongly signed or stale requests

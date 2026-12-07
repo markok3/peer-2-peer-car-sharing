@@ -213,8 +213,11 @@ How a trip is paid: at checkout the renter's card gets a **hold** for the trip's
 never sends an amount; 3-D Secure when the bank asks). The booking is placed with that hold. An instant booking is
 **charged** at once; a request is charged when the host accepts and **released** when the host declines, the request
 expires or the booking is cancelled before it is charged. Holds no booking used are released after 30 minutes.
-Every booking needs a hold (`BOOKING_PAYMENT_REQUIRED=false` turns that off for local development only). Refunds of
-charged bookings come in slice 3.
+Every booking needs a hold (`BOOKING_PAYMENT_REQUIRED=false` turns that off for local development only).
+
+A charged booking that is cancelled is **refunded** to the same card: everything when the host cancels, or when the
+renter cancels at least 24 hours before the pick-up day starts or within an hour of booking; otherwise everything
+except the first day's price. Refunds also follow Stripe's `refund.updated` / `charge.refund.updated` webhooks.
 
 To use **Stripe in test mode**:
 
@@ -224,7 +227,7 @@ To use **Stripe in test mode**:
 2. Forward Stripe's events to the API (prints the webhook signing secret `whsec_...`):
 
    ```bash
-   stripe listen --events payment_intent.amount_capturable_updated,payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled \
+   stripe listen --events payment_intent.amount_capturable_updated,payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled,refund.updated,charge.refund.updated \
      --forward-to localhost:8080/api/v1/webhooks/payments
    ```
 3. Create `.env.local` next to `pom.xml` (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
@@ -382,7 +385,8 @@ listing and booking it.
 | `POST /listings/{id}/delisting` | HOST | Delist (owner) |
 | `POST /payments/me/trip-authorizations` | RENTER | Hold the trip's price on a saved card, body `{listingId, startDate, endDate, paymentMethodId}`: `AUTHORIZED`, `ACTION_REQUIRED` (3-D Secure with `clientToken`), `PENDING` or `FAILED` |
 | `POST /payments/me/trip-authorizations/{id}/confirmation` | RENTER | After 3-D Secure: read the hold back from the provider |
-| `GET /payments/me/trip-payments` | RENTER | The renter's trip payments, newest first |
+| `GET /payments/me/trip-payments` | RENTER | The renter's trip payments, newest first, with what was refunded |
+| `GET /payments/me/bookings/{bookingId}/cancellation-refund` | RENTER | What cancelling the booking now would pay back |
 | `POST /bookings` | RENTER | Book a car (verified license only) with `paymentAuthorizationId` (an authorized hold for this car, these dates and at least the price, at most 20 minutes old): `CONFIRMED` for instant cars (charged), `REQUESTED` for request cars (held) |
 | `GET /bookings/{id}` | RENTER, HOST | Get a booking (its renter or host) |
 | `GET /bookings/mine?role=RENTER\|HOST&status=` | RENTER, HOST | The caller's bookings, optionally in one status; hosts see `overlapsPendingRequest` |

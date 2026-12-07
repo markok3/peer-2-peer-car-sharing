@@ -157,6 +157,8 @@ app:
     live-mode: ${PAYMENTS_LIVE_MODE:false}
     settlement-currency: ${PAYMENTS_SETTLEMENT_CURRENCY:EUR}
     unlinked-holds-check: PT5M                    # how often holds no booking used (after 30 minutes) are released
+    pending-refunds-check: PT10M                  # how often refunds still on their way are finished or re-read
+    zone: ${BOOKING_ZONE:Europe/Skopje}           # same as app.booking.zone: the refund policy counts trip days in it
     stripe:
       secret-key: ${STRIPE_SECRET_KEY:}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}

@@ -320,8 +320,8 @@ public class Booking extends BaseAggregateRoot {
 
     /**
      * The renter or the host cancels a confirmed booking before its pick-up day. The host must say why (the renter
-     * is told); the dates are freed on the car's calendar afterwards ({@link BookingCancelled}). Happy path only: no
-     * fees or refund rules yet.
+     * is told); the dates are freed on the car's calendar afterwards ({@link BookingCancelled}). What the renter gets
+     * back is Payments' refund policy, applied on that event.
      */
     public void cancel(UUID actor, CancellationReason reason, String message, Instant now, LocalDate today) {
         ensureVisibleTo(actor);
