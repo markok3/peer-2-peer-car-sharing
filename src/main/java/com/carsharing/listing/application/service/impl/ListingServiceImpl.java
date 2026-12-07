@@ -40,10 +40,7 @@ import com.carsharing.listing.domain.repository.HostRepository;
 import com.carsharing.listing.domain.repository.ListingRepository;
 import com.carsharing.listing.domain.repository.ListingSearchCriteria;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -199,29 +196,13 @@ public class ListingServiceImpl implements IListingService {
     }
 
     /**
-     * Counts in memory: fine for now, and no JPA query in the domain. Host-typed city names are grouped without case
-     * and surrounding spaces; the first spelling seen is shown.
+     * Cities with active listings, counted in the database: host-typed names are grouped without case and
+     * surrounding spaces, most listings first.
      */
     @Transactional(readOnly = true)
     @Override
     public List<ListingCityResponse> cities(ListingCitiesRequest request) {
-        Map<String, String> spelling = new LinkedHashMap<>();
-        Map<String, Long> counts = new LinkedHashMap<>();
-        listings.findActive(mapper.toCriteria(request)).stream()
-                .map(Listing::getLocation)
-                .filter(Objects::nonNull)
-                .map(location -> location.city().strip())
-                .forEach(city -> {
-                    String key = city.toLowerCase(Locale.ROOT);
-                    spelling.putIfAbsent(key, city);
-                    counts.merge(key, 1L, Long::sum);
-                });
-        return counts.entrySet().stream()
-                .map(entry -> new ListingCityResponse(spelling.get(entry.getKey()), entry.getValue()))
-                .sorted(Comparator.comparingLong(ListingCityResponse::listingCount).reversed()
-                        .thenComparing(ListingCityResponse::city))
-                .limit(request.limitOrDefault())
-                .toList();
+        return mapper.toCityResponses(listings.countActiveByCity(mapper.toCriteria(request), request.limitOrDefault()));
     }
 
     /**
