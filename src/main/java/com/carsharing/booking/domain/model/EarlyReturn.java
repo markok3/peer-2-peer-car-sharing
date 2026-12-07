@@ -20,12 +20,13 @@ import java.util.Objects;
  * Stored in the {@code early_return_*} columns of {@code booking.bookings}; all of them {@code null} when the renter
  * never asked.
  *
- * @param returnDate       the day the renter wants to return the car (the new return day once accepted)
+ * @param returnDate       the day the renter wants to return the car (the agreed day once accepted)
  * @param bookedReturnDate the return day the renter booked, which the request would replace
  * @param renterMessage    the renter's note to the host; may be {@code null}
  * @param hostMessage      the host's note when answering; may be {@code null}
- * @param refundAmount     accepted requests only: what the host chose to give back for the unused days (0 for
- *                         nothing); {@code null} otherwise
+ * @param refundAmount     accepted requests (and what became of them): what the host chose to give back for the unused
+ *                         days (0 for nothing), paid only once the car is back ({@code RETURNED}); {@code null}
+ *                         otherwise
  */
 @Embeddable
 public record EarlyReturn(
@@ -66,9 +67,12 @@ public record EarlyReturn(
         return status == EarlyReturnStatus.ACCEPTED;
     }
 
-    /** Days the renter gives back: from the new return day to the booked one. */
-    public long daysGivenBack() {
-        return bookedReturnDate.toEpochDay() - returnDate.toEpochDay();
+    /**
+     * Charged days the renter will not use: the full days after the new return day, up to the booked return day. The
+     * return day itself always counts as used, also when the car comes back the same day it is asked.
+     */
+    public long unusedDays() {
+        return Math.max(0, bookedReturnDate.toEpochDay() - returnDate.toEpochDay() - 1);
     }
 
     /** What the host gave back; {@code null} unless accepted. */
@@ -80,6 +84,21 @@ public record EarlyReturn(
         Guard.notNull(refund, "refund");
         return new EarlyReturn(returnDate, bookedReturnDate, EarlyReturnStatus.ACCEPTED, requestedAt, renterMessage,
                 Guard.notNull(now, "now"), message, refund.amount(), refund.currency());
+    }
+
+    /** The trip ended on the agreed day: the refund is due. */
+    EarlyReturn returned() {
+        return withStatus(EarlyReturnStatus.RETURNED);
+    }
+
+    /** The agreed day passed with the trip still under way: nothing is refunded. */
+    EarlyReturn missed() {
+        return withStatus(EarlyReturnStatus.MISSED);
+    }
+
+    private EarlyReturn withStatus(EarlyReturnStatus next) {
+        return new EarlyReturn(returnDate, bookedReturnDate, next, requestedAt, renterMessage, answeredAt, hostMessage,
+                refundAmount, refundCurrency);
     }
 
     EarlyReturn declined(String message, Instant now) {

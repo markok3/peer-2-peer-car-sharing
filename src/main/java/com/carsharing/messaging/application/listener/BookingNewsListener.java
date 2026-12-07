@@ -8,8 +8,10 @@ import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
 import com.carsharing.booking.events.EarlyReturnAccepted;
 import com.carsharing.booking.events.EarlyReturnDeclined;
+import com.carsharing.booking.events.EarlyReturnMissed;
 import com.carsharing.booking.events.EarlyReturnRequested;
 import com.carsharing.booking.events.EarlyReturnWithdrawn;
+import com.carsharing.booking.events.TripEndedEarly;
 import com.carsharing.booking.events.TripStarted;
 import com.carsharing.messaging.application.dto.BookingNews;
 import com.carsharing.messaging.application.service.IBookingNewsService;
@@ -89,12 +91,30 @@ public class BookingNewsListener {
                 event.returnDate().toString()));
     }
 
-    /** The trip's copy takes the new return day. */
+    /** The trip keeps its dates until the car is back on the agreed day. */
     @ApplicationModuleListener
     void on(EarlyReturnAccepted event) {
         bookingNews.record(new BookingNews(event.eventId(), event.bookingId(), event.renterId(), event.hostId(),
-                NoticeKind.EARLY_RETURN_ACCEPTED, TripStatus.IN_PROGRESS, event.carName(), event.startDate(),
-                event.returnDate(), null, null));
+                NoticeKind.EARLY_RETURN_ACCEPTED, TripStatus.IN_PROGRESS, event.carName(), null, null, null,
+                event.returnDate().toString()));
+    }
+
+    /** The trip's copy takes the new return day; the detail is the refund ("45.00 EUR"), if any. */
+    @ApplicationModuleListener
+    void on(TripEndedEarly event) {
+        String refund = event.refund().isPositive()
+                ? "%s %s".formatted(event.refund().amount().toPlainString(), event.refund().currency())
+                : null;
+        bookingNews.record(new BookingNews(event.eventId(), event.bookingId(), event.renterId(), event.hostId(),
+                NoticeKind.EARLY_RETURN_COMPLETED, TripStatus.COMPLETED, event.carName(), event.startDate(),
+                event.returnDate(), null, refund));
+    }
+
+    @ApplicationModuleListener
+    void on(EarlyReturnMissed event) {
+        bookingNews.record(new BookingNews(event.eventId(), event.bookingId(), event.renterId(), event.hostId(),
+                NoticeKind.EARLY_RETURN_MISSED, TripStatus.IN_PROGRESS, event.carName(), null, null, null,
+                event.returnDate().toString()));
     }
 
     @ApplicationModuleListener

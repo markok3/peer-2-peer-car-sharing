@@ -2,12 +2,14 @@ package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.application.service.ITripReminderService;
 import com.carsharing.booking.domain.enums.BookingStatus;
+import com.carsharing.booking.domain.enums.EarlyReturnStatus;
 import com.carsharing.booking.domain.model.Booking;
 import com.carsharing.booking.domain.model.BookingId;
 import com.carsharing.booking.domain.repository.BookingRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,9 +33,14 @@ public class TripReminderServiceImpl implements ITripReminderService {
     @Override
     @Transactional(readOnly = true)
     public List<BookingId> returnsDue(LocalDate today) {
-        return bookings.findByStatusAndPeriodEndDateAndReturnRemindedAtIsNull(BookingStatus.IN_PROGRESS,
-                        today.plusDays(1)).stream()
+        LocalDate tomorrow = today.plusDays(1);
+        return Stream.concat(
+                        bookings.findByStatusAndPeriodEndDateAndReturnRemindedAtIsNull(BookingStatus.IN_PROGRESS,
+                                tomorrow).stream(),
+                        bookings.findByStatusAndEarlyReturn_StatusAndEarlyReturn_ReturnDateAndReturnRemindedAtIsNull(
+                                BookingStatus.IN_PROGRESS, EarlyReturnStatus.ACCEPTED, tomorrow).stream())
                 .map(Booking::getId)
+                .distinct()
                 .toList();
     }
 
