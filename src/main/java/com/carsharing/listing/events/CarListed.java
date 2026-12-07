@@ -9,13 +9,17 @@ import java.util.UUID;
  * A listing became active and can be booked (first publication, relisting or resuming).
  * <p>
  * Carries the booking terms and the car summary too (added in booking plan v5), so Booking can open the car's
- * calendar without asking Listing.
+ * calendar without asking Listing. The pick-up pin and instructions were added in map location v1; events stored
+ * before that read them as {@code null}.
  *
  * @param bookingMode        INSTANT or REQUEST
  * @param advanceNoticeHours how much notice the host needs before a trip starts
  * @param carName            make, model and year, for trip pages and emails
  * @param thumbnailUrl       the cover photo's thumbnail, {@code null} when it has none
  * @param pickupAddress      the street address, shown to the renter once booked
+ * @param pickupLatitude     the host's pin at the pick-up spot, shown to the renter once booked
+ * @param pickupLongitude    the host's pin at the pick-up spot, shown to the renter once booked
+ * @param pickupInstructions how to find the car there, {@code null} when the host gave none
  */
 public record CarListed(
         UUID eventId,
@@ -30,13 +34,18 @@ public record CarListed(
         String carName,
         String thumbnailUrl,
         String city,
-        String pickupAddress
+        String pickupAddress,
+        Double pickupLatitude,
+        Double pickupLongitude,
+        String pickupInstructions
 ) implements DomainEvent {
 
     public static CarListed of(UUID listingId, UUID hostId, Money dailyPrice, String bookingMode,
                                long advanceNoticeHours, int minTripDays, int maxTripDays, String carName,
-                               String thumbnailUrl, String city, String pickupAddress) {
+                               String thumbnailUrl, String city, String pickupAddress, Double pickupLatitude,
+                               Double pickupLongitude, String pickupInstructions) {
         return new CarListed(UUID.randomUUID(), Instant.now(), listingId, hostId, dailyPrice, bookingMode,
-                advanceNoticeHours, minTripDays, maxTripDays, carName, thumbnailUrl, city, pickupAddress);
+                advanceNoticeHours, minTripDays, maxTripDays, carName, thumbnailUrl, city, pickupAddress,
+                pickupLatitude, pickupLongitude, pickupInstructions);
     }
 }

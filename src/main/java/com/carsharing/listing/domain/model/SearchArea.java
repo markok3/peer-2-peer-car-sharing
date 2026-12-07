@@ -45,6 +45,14 @@ public record SearchArea(double latitude, double longitude, double radiusKm) {
         return location.distanceKmTo(latitude, longitude);
     }
 
+    /**
+     * Great-circle distance from the centre of the area to the car's public area (what search results show, so
+     * repeated searches cannot narrow down the real spot).
+     */
+    public double distanceKmTo(ApproximateLocation location) {
+        return location.distanceKmTo(latitude, longitude);
+    }
+
     public boolean covers(double distanceKm) {
         return distanceKm <= radiusKm;
     }

@@ -5,9 +5,11 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * What trip pages and emails show about an active car changed: its name, cover photo, city or pick-up address.
+ * What trip pages and emails show about an active car changed: its name, cover photo, city or pick-up spot (address,
+ * the host's pin, instructions; the pin and instructions since map location v1, {@code null} in older events).
  *
- * @param thumbnailUrl {@code null} when the car has no processed photo
+ * @param thumbnailUrl       {@code null} when the car has no processed photo
+ * @param pickupInstructions {@code null} when the host gave none
  */
 public record ListingSummaryChanged(
         UUID eventId,
@@ -16,12 +18,16 @@ public record ListingSummaryChanged(
         String carName,
         String thumbnailUrl,
         String city,
-        String pickupAddress
+        String pickupAddress,
+        Double pickupLatitude,
+        Double pickupLongitude,
+        String pickupInstructions
 ) implements DomainEvent {
 
     public static ListingSummaryChanged of(UUID listingId, String carName, String thumbnailUrl, String city,
-                                           String pickupAddress) {
+                                           String pickupAddress, Double pickupLatitude, Double pickupLongitude,
+                                           String pickupInstructions) {
         return new ListingSummaryChanged(UUID.randomUUID(), Instant.now(), listingId, carName, thumbnailUrl, city,
-                pickupAddress);
+                pickupAddress, pickupLatitude, pickupLongitude, pickupInstructions);
     }
 }
