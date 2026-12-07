@@ -28,6 +28,11 @@ public interface HostEarningRepository extends Repository<HostEarning, HostEarni
     /** The host's latest earnings, newest trip first. */
     List<HostEarning> findTop100ByHostIdOrderByChargedAtDesc(HostId hostId);
 
+    /** Released earnings not paid out yet, oldest release first (the payout job's work). */
+    @Query("select e.id from HostEarning e where e.status = com.carsharing.balances.domain.enums.EarningStatus.AVAILABLE"
+            + " order by e.releasedAt")
+    List<HostEarningId> findPayable();
+
     /** Earnings in this state whose dispute window ended by {@code now}, oldest first. */
     @Query("select e.id from HostEarning e where e.status = :status and e.releaseOn <= :now order by e.releaseOn")
     List<HostEarningId> findDue(EarningStatus status, Instant now);

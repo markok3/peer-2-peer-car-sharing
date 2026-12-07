@@ -47,7 +47,8 @@ import org.hibernate.envers.Audited;
  * service changes Keycloak in the same step.
  * A new host is {@code ONBOARDING}; it becomes {@code ACTIVE} (and may list cars) once it has a profile photo, a
  * verified mobile number, a
- * payout account and the current contractor agreement accepted ({@link #missingForActivation}). These are the host
+ * ready payout account (owned by Balances, asked through {@link com.carsharing.hosts.PayoutReadiness}; the old
+ * {@code payout_iban} columns are no longer used) and the current contractor agreement accepted ({@link #missingForActivation}). These are the host
  * steps of listing a first car; they are done once per account. A host account never books cars; renters have their
  * own logins.
  * <p>
@@ -73,12 +74,6 @@ public class HostAccount extends BaseAggregateRoot {
     @Embedded
     @AttributeOverride(name = "value", column = @Column(name = "email"))
     private Email email;
-
-    /** {@code null} until the host enters one. */
-    @Embedded
-    @AttributeOverride(name = "iban", column = @Column(name = "payout_iban"))
-    @AttributeOverride(name = "accountHolder", column = @Column(name = "payout_account_holder"))
-    private PayoutAccount payoutAccount;
 
     /** {@code null} until the host accepts the contractor agreement. */
     @Embedded
@@ -177,11 +172,6 @@ public class HostAccount extends BaseAggregateRoot {
         this.phoneNumber = number;
     }
 
-    /** Sets or replaces where earnings are paid (step "Payout"; no payment provider yet, only saved). */
-    public void changePayoutAccount(PayoutAccount payoutAccount) {
-        ensureOpen();
-        this.payoutAccount = Guard.notNull(payoutAccount, "payoutAccount");
-    }
 
     /** Accepting the agreement again (for example a newer version) replaces the old acceptance. */
     public void acceptAgreement(String version, LocalDate today) {
@@ -192,12 +182,12 @@ public class HostAccount extends BaseAggregateRoot {
     /**
      * Ends onboarding. From now on the host may list cars (Listing learns it from {@link HostActivated}).
      */
-    public void activate() {
+    public void activate(boolean payoutAccountReady) {
         if (status != HostStatus.ONBOARDING) {
             throw new BusinessRuleViolationException("Only an onboarding host can be activated; host %s is %s"
                     .formatted(id, status.name().toLowerCase()));
         }
-        Set<OnboardingItem> missing = missingForActivation();
+        Set<OnboardingItem> missing = missingForActivation(payoutAccountReady);
         if (!missing.isEmpty()) {
             throw new BusinessRuleViolationException("Before hosting, add: " + missing.stream()
                     .map(item -> item.name().toLowerCase().replace('_', ' '))
@@ -207,8 +197,13 @@ public class HostAccount extends BaseAggregateRoot {
         registerEvent(HostActivated.of(id.value()));
     }
 
-    /** What is still missing before the account can be activated; empty when nothing is. */
-    public Set<OnboardingItem> missingForActivation() {
+    /**
+     * What is still missing before the account can be activated; empty when nothing is.
+     *
+     * @param payoutAccountReady whether the host's payout account at the payment provider can receive money (asked
+     *                           through {@link com.carsharing.hosts.PayoutReadiness})
+     */
+    public Set<OnboardingItem> missingForActivation(boolean payoutAccountReady) {
         Set<OnboardingItem> missing = EnumSet.noneOf(OnboardingItem.class);
         if (Objects.isNull(profilePhoto)) {
             missing.add(OnboardingItem.PROFILE_PHOTO);
@@ -216,7 +211,7 @@ public class HostAccount extends BaseAggregateRoot {
         if (Objects.isNull(phoneNumber)) {
             missing.add(OnboardingItem.PHONE_NUMBER);
         }
-        if (Objects.isNull(payoutAccount)) {
+        if (!payoutAccountReady) {
             missing.add(OnboardingItem.PAYOUT_ACCOUNT);
         }
         if (Objects.isNull(agreement) || !agreement.isCurrent()) {
