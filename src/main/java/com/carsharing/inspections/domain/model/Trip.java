@@ -11,14 +11,16 @@ import java.time.LocalDate;
  * Trip inspections' view of a booked trip, as Booking reports it right now (not persisted): whose it is, its days
  * and where it is. Decides when its car may be inspected.
  *
+ * @param listingId the car (Listing's id)
  * @param startDate the pick-up day
  * @param endDate   the return day
  */
-public record Trip(BookingId bookingId, RenterId renterId, HostId hostId, LocalDate startDate, LocalDate endDate,
+public record Trip(BookingId bookingId, ListingId listingId, RenterId renterId, HostId hostId, LocalDate startDate, LocalDate endDate,
                    TripStatus status) {
 
     public Trip {
         Guard.notNull(bookingId, "bookingId");
+        Guard.notNull(listingId, "listingId");
         Guard.notNull(renterId, "renterId");
         Guard.notNull(hostId, "hostId");
         Guard.notNull(startDate, "startDate");

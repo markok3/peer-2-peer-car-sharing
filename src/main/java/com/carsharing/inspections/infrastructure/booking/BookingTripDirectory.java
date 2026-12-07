@@ -6,6 +6,7 @@ import com.carsharing.inspections.application.port.ITripDirectory;
 import com.carsharing.inspections.domain.enums.TripStatus;
 import com.carsharing.inspections.domain.model.BookingId;
 import com.carsharing.inspections.domain.model.HostId;
+import com.carsharing.inspections.domain.model.ListingId;
 import com.carsharing.inspections.domain.model.RenterId;
 import com.carsharing.inspections.domain.model.Trip;
 import java.util.Optional;
@@ -28,7 +29,8 @@ public class BookingTripDirectory implements ITripDirectory {
     }
 
     private Trip toTrip(TripSnapshot snapshot) {
-        return new Trip(new BookingId(snapshot.bookingId()), new RenterId(snapshot.renterId()),
+        return new Trip(new BookingId(snapshot.bookingId()), new ListingId(snapshot.listingId()),
+                new RenterId(snapshot.renterId()),
                 new HostId(snapshot.hostId()), snapshot.startDate(), snapshot.endDate(), toStatus(snapshot.status()));
     }
 

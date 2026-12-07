@@ -12,16 +12,20 @@ import com.carsharing.inspections.domain.enums.InspectionStage;
 import com.carsharing.inspections.domain.exception.TripInspectionNotFoundException;
 import com.carsharing.inspections.domain.exception.TripNotFoundException;
 import com.carsharing.inspections.domain.model.BookingId;
+import com.carsharing.inspections.domain.model.CarDamage;
+import com.carsharing.inspections.domain.model.DamageNote;
 import com.carsharing.inspections.domain.model.ImageId;
 import com.carsharing.inspections.domain.model.InspectionId;
 import com.carsharing.inspections.domain.model.RenterId;
 import com.carsharing.inspections.domain.model.Trip;
 import com.carsharing.inspections.domain.model.TripInspection;
+import com.carsharing.inspections.domain.repository.CarDamageRepository;
 import com.carsharing.inspections.domain.repository.RenterImageRepository;
 import com.carsharing.inspections.domain.repository.TripInspectionRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +43,7 @@ public class TripInspectionServiceImpl implements ITripInspectionService {
 
     private final TripInspectionRepository inspections;
     private final RenterImageRepository renterImages;
+    private final CarDamageRepository carDamages;
     private final ITripDirectory tripDirectory;
     private final TripInspectionDtoMapper mapper;
     private final Clock clock;
@@ -103,8 +108,15 @@ public class TripInspectionServiceImpl implements ITripInspectionService {
     public TripInspectionResponse reportDamage(UUID actor, UUID bookingId, String stage,
                                                ReportDamageRequest request) {
         TripInspection inspection = load(mapper.toBookingId(bookingId), mapper.toStage(stage));
-        List<ImageId> imageIds = mapper.toImageIds(request.imageIds());
-        inspection.reportDamage(mapper.toRenterId(actor), request.damageFound(), request.description(), imageIds,
+        List<DamageNote> newDamages = mapper.toNotes(request.newDamages());
+        List<ImageId> imageIds = newDamages.stream()
+                .flatMap(damage -> Objects.requireNonNullElse(damage.imageIds(), List.<UUID>of()).stream())
+                .map(ImageId::new)
+                .toList();
+        List<CarDamage> knownDamage = Objects.isNull(inspection.getListingId()) ? List.of()
+                : carDamages.activeOf(inspection.getListingId());
+        inspection.reportDamage(mapper.toRenterId(actor), request.damageFound(),
+                mapper.toDamageIds(request.stillThereIds()), newDamages, knownDamage,
                 renterImages.findAllById(imageIds));
         return mapper.toResponse(inspections.save(inspection));
     }
