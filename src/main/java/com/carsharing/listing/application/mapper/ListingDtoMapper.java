@@ -4,6 +4,7 @@ import com.carsharing.listing.application.dto.CarDto;
 import com.carsharing.listing.application.dto.CarPhotoDto;
 import com.carsharing.listing.application.dto.ListingBrowseRequest;
 import com.carsharing.listing.application.dto.ListingCitiesRequest;
+import com.carsharing.listing.application.dto.ListingCityResponse;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
 import com.carsharing.listing.application.dto.DescribeVehicleRequest;
@@ -31,6 +32,7 @@ import com.carsharing.listing.domain.model.ListingId;
 import com.carsharing.listing.domain.model.Location;
 import com.carsharing.listing.domain.model.RentalTerms;
 import com.carsharing.listing.domain.model.SafetyStandardsAcknowledgement;
+import com.carsharing.listing.domain.repository.CityCount;
 import com.carsharing.listing.domain.repository.ListingBrowseCriteria;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
@@ -89,6 +91,8 @@ public interface ListingDtoMapper {
 
     @Mapping(target = "city", ignore = true)
     ListingBrowseCriteria toCriteria(ListingCitiesRequest request);
+
+    List<ListingCityResponse> toCityResponses(List<CityCount> cities);
 
     // --- Aggregate to responses -----------------------------------------------------------------------------------
 

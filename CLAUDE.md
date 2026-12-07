@@ -73,7 +73,7 @@ Rules:
 - **Mapping happens in the application service, not in the controller.** Controllers receive request records, pass them (with path IDs and the acting account as `UUID`) to a service, and return the response record they get back. Controllers never see an aggregate or a domain value object.
 - Controllers call application services only, never repositories or mappers.
 - Public application service methods take request DTOs / `UUID`s and return response DTOs, never aggregates or JPA entities. Services used only by event listeners (for example `ICarCalendarService`) take domain values.
-- **One model.** The aggregates are the persisted model: there are no separate JPA entity classes, persistence mappers or repository adapters (section 8a). Infrastructure-only code (Spring config, auditing) lives in `shared`.
+- **One model.** The aggregates are the persisted model: there are no separate JPA entity classes, persistence mappers or repository adapters (section 8a). Infrastructure-only code (Spring config, auditing) lives in `shared`; a module's own technical adapters live in `<module>.infrastructure` (for example the repository fragment `listing.infrastructure.persistence.ListingCityCountsImpl`, section 8).
 - The acting account comes from the access token: a controller parameter `@CurrentAccount UUID actor` (the token's `sub`) or `@CurrentAccount AuthenticatedUser user` (id, kind, name, email). Controllers pass it to services. Never read it from a header or the request body. Auditing never reads it in business code: see section 10.
 
 ## 4a. Services behind interfaces, dependency injection and Lombok
@@ -119,7 +119,8 @@ peer-2-peer-car-sharing/
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
     │   │   ├── application/{service (I...Service), service/impl (...ServiceImpl), dto, mapper, listener}
-    │   │   └── domain/{model,repository,exception}
+    │   │   ├── domain/{model,repository,exception}
+    │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
         └── db/migration/{shared,renters,hosts,listing,booking}
@@ -160,7 +161,7 @@ Mappers sit at the boundary between the API records and the domain. All mappers 
 
 ## 8. Aggregates and DDD rules
 
-- One repository per aggregate root: an interface in `domain.repository` that extends Spring Data's bare `Repository<Aggregate, AggregateId>`. Spring Data implements it; declare only the methods the domain needs (`save`, `findById`, finders). Repositories have **no delete methods**. Search queries are Spring Data `Specification`s next to the repository (`ListingSpecifications`).
+- One repository per aggregate root: an interface in `domain.repository` that extends Spring Data's bare `Repository<Aggregate, AggregateId>`. Spring Data implements it; declare only the methods the domain needs (`save`, `findById`, finders). Repositories have **no delete methods**. Search queries are Spring Data `Specification`s next to the repository (`ListingSpecifications`). A query that a `Specification` cannot express (grouping, counting) is a Spring Data custom fragment: its interface sits in `domain.repository` and the repository extends it (`ListingCityCounts`, returning the record `CityCount`), its implementation `<Fragment>Impl` uses the Criteria API in `<module>.infrastructure.persistence` (`ListingCityCountsImpl`), so the domain still holds no JPA query. Spring Data looks for fragment implementations only in the fragment interface's package, so each one is registered in `src/main/resources/META-INF/spring.factories`, keyed by the repository interface.
 - Reference other aggregates by ID, never by object, and never across modules by JPA relationship or foreign key.
 - Create aggregates through static factory methods (`Listing.draft(...)`, `Booking.confirm(...)`) that enforce invariants.
 - **Business rules live in the aggregates.** Every decision about what is allowed (who may list, who may book, whether a booking can be cancelled, whether dates overlap) is a method on the aggregate that throws a domain exception, for example `renter.ensureCanRent(period)` or `host.ensureCanList()`. Application services never make that decision with their own `if`/`throw`.
