@@ -6,8 +6,7 @@ import java.util.UUID;
 
 /**
  * The bank decided a dispute of a trip payment. {@code WON}: the money stays with us. {@code LOST}: the bank gave
- * {@code amountMinor} back to the renter; Balances takes it back from the platform fee and the host's earning, like a
- * refund.
+ * {@code amountMinor} back to the renter; Balances books it as the platform's loss (the host keeps their share).
  *
  * @param outcome {@code WON} or {@code LOST}
  */

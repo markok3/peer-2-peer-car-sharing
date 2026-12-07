@@ -14,7 +14,7 @@ public enum EntryType {
     DISPUTE_OPENED,
     /** The bank decided for us: the disputed money is back. */
     DISPUTE_WON,
-    /** The bank decided for the renter: taken from the platform fee and the host's share, like a refund. */
+    /** The bank decided for the renter: the platform bears the loss, the host keeps their share. */
     DISPUTE_LOST,
     /** The payment provider's fee for a transaction (or a fee it gave back), from its records. */
     PROVIDER_FEE,

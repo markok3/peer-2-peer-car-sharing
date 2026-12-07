@@ -120,13 +120,6 @@ public class HostEarning extends BaseAggregateRoot {
     public record RefundShare(long feePart, long netPart, boolean fromAvailable) {
     }
 
-    /**
-     * Who bears a lost dispute: the platform fee and the host's share as for a refund, and {@code uncovered} what
-     * neither covers any more (the trip was refunded before), which the platform loses.
-     */
-    public record DisputeLoss(long feePart, long netPart, long uncovered, boolean fromAvailable) {
-    }
-
     /** The renter paid {@code grossMinor} for the trip: the host earns it minus the platform fee. */
     public static HostEarning record(HostEarningId id, HostId host, BookingId booking, UUID tripPaymentId,
                                      UUID listingId, String carName, LocalDate tripStart, LocalDate tripEnd,
@@ -223,18 +216,11 @@ public class HostEarning extends BaseAggregateRoot {
     }
 
     /**
-     * The bank gave {@code disputedGross} back to the renter: like a refund, it is taken from the platform fee and the
-     * host's share; once the whole trip was refunded or taken back, the rest is the platform's loss.
+     * The bank gave the disputed money back to the renter. The platform bears the whole loss (business rule, decided
+     * 2026-12-07): the host keeps what the trip earned them, and their payouts go on.
      */
-    public DisputeLoss disputeLost(long disputedGross) {
-        Guard.isTrue(disputedGross > 0, "a lost dispute takes some money back");
+    public void disputeLost() {
         this.openDisputes = Math.max(0, openDisputes - 1);
-        long covered = Math.min(disputedGross, grossMinor - refundedGrossMinor);
-        if (covered == 0) {
-            return new DisputeLoss(0, 0, disputedGross, status.isReleased());
-        }
-        RefundShare share = refund(covered);
-        return new DisputeLoss(share.feePart(), share.netPart(), disputedGross - covered, share.fromAvailable());
     }
 
     public boolean isUnderDispute() {
