@@ -272,11 +272,16 @@ public class StripePaymentGateway implements IPaymentGateway {
                     null);
             case "processing" -> new HoldResult(hold, HoldStatus.PROCESSING, null, null, null);
             case "requires_capture" -> new HoldResult(hold, HoldStatus.AUTHORIZED, null, captureBefore(intent), null);
-            case "succeeded" -> new HoldResult(hold, HoldStatus.CAPTURED, null, null, null);
+            case "succeeded" -> new HoldResult(hold, HoldStatus.CAPTURED, null, null, null, charge(intent));
             case "canceled" -> new HoldResult(hold, HoldStatus.CANCELED, null, null, null);
             default -> HoldResult.failed(hold, Optional.ofNullable(intent.getLastPaymentError())
                     .map(StripeError::getMessage).orElse("Your bank didn't confirm this payment"));
         };
+    }
+
+    /** The charge of a captured intent: the source of the host's transfer ({@code source_transaction}). */
+    private static GatewayReference charge(PaymentIntent intent) {
+        return Optional.ofNullable(intent.getLatestCharge()).map(GatewayReference::new).orElse(null);
     }
 
     /** Until when Stripe can capture the hold (the card network's limit), or 7 days if Stripe does not say. */
