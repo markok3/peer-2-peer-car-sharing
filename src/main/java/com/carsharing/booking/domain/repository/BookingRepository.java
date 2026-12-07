@@ -26,6 +26,9 @@ public interface BookingRepository extends Repository<Booking, BookingId> {
 
     List<Booking> findByHostIdOrderByPeriodStartDateDesc(HostId hostId);
 
+    /** All bookings of a car, for its host's calendar. */
+    List<Booking> findByListingId(ListingId listingId);
+
     /** Requests whose host did not answer in time (index {@code bookings_request_deadline_idx}). */
     List<Booking> findByStatusAndResponseDeadlineLessThanEqual(BookingStatus status, Instant deadline);
 

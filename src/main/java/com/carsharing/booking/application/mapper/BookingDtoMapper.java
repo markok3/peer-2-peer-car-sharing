@@ -1,6 +1,11 @@
 package com.carsharing.booking.application.mapper;
 
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.CalendarBlockResponse;
+import com.carsharing.booking.application.dto.HostCalendarResponse;
+import com.carsharing.booking.domain.model.BlockId;
+import com.carsharing.booking.domain.model.CalendarBlock;
+import com.carsharing.booking.domain.model.CarCalendar;
 import com.carsharing.booking.application.dto.UnavailablePeriodResponse;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.domain.model.Booking;
@@ -50,6 +55,26 @@ public interface BookingDtoMapper {
 
     default List<BookingResponse> toResponses(List<Booking> bookings) {
         return bookings.stream().map(this::toResponse).toList();
+    }
+
+    @Mapping(target = "startDate", source = "period.startDate")
+    @Mapping(target = "endDate", source = "period.endDate")
+    CalendarBlockResponse toBlockResponse(CalendarBlock block);
+
+    List<CalendarBlockResponse> toBlockResponses(List<CalendarBlock> blocks);
+
+    @Mapping(target = "listingId", source = "calendar.listingId")
+    @Mapping(target = "carName", source = "calendar.carSummary.carName")
+    @Mapping(target = "thumbnailUrl", source = "calendar.carSummary.thumbnailUrl")
+    @Mapping(target = "dailyPriceAmount", source = "calendar.dailyPrice.amount")
+    @Mapping(target = "dailyPriceCurrency", source = "calendar.dailyPrice.currency")
+    @Mapping(target = "bookingMode", source = "calendar.terms.bookingMode")
+    @Mapping(target = "bookable", source = "calendar.bookable")
+    HostCalendarResponse toHostCalendar(CarCalendar calendar, List<BookingResponse> bookings,
+                                        List<BookingResponse> requests, List<CalendarBlockResponse> blocks);
+
+    default UUID toUuid(BlockId id) {
+        return id.value();
     }
 
     UnavailablePeriodResponse toUnavailablePeriod(DateRange period);
