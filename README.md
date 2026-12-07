@@ -252,16 +252,27 @@ activated (list cars) once it is ready. Every day at 07:00 (`BALANCES_PAYOUT_CRO
 earning is sent to the host's account (Stripe: a transfer taken from the renter's charge); Stripe then pays the
 host's bank on its own schedule. If a host owes money after a refund, their next payouts are reduced by it.
 
+**Disputes**: when a renter's bank disputes a charge (Stripe's `charge.dispute.*` events), the dispute is recorded on
+the trip payment, the disputed money is held against the host and their payouts stop until the bank decides. Won:
+nothing changes and payouts go on. Lost: the money is taken back from the platform fee and the host's share, like a
+refund. Evidence is sent in the Stripe Dashboard for now.
+
+**Reconciliation**: every night at 03:30 (`BALANCES_RECONCILIATION_CRON`) each host balance is checked against the
+ledger (and rebuilt from it if they ever differ), Stripe's balance transactions are copied and their fees booked in
+the ledger, and every charge, refund, transfer and dispute is matched between Stripe and the ledger. Findings go to
+`balances.reconciliation_runs` / `reconciliation_issues` and the log (warnings); there is no staff screen yet.
+
 To use **Stripe in test mode**:
 
 1. In the Stripe Dashboard (test mode) turn on **Connect** (platform / marketplace), then create a **restricted key**
    (`rk_test_...`) with write access to Customers, Setup Intents, Payment Intents, Payment Methods, Refunds,
-   Transfers, Accounts (v2) and Account Sessions, or use the test secret key (`sk_test_...`).
+   Transfers, Accounts (v2) and Account Sessions, and read access to Disputes and Balance transactions, or use the
+   test secret key (`sk_test_...`).
 2. Forward Stripe's events to the API (prints the webhook signing secret `whsec_...`):
 
    ```bash
    # Terminal 1: payments (snapshot events)
-   stripe listen --events payment_intent.amount_capturable_updated,payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled,refund.updated,charge.refund.updated \
+   stripe listen --events payment_intent.amount_capturable_updated,payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled,refund.updated,charge.refund.updated,charge.dispute.created,charge.dispute.updated,charge.dispute.closed,charge.dispute.funds_withdrawn,charge.dispute.funds_reinstated \
      --forward-to localhost:8080/api/v1/webhooks/payments
    # Terminal 2: hosts' payout accounts (thin events; one URL can't receive both kinds)
    stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' \
@@ -282,7 +293,7 @@ To use **Stripe in test mode**:
 4. In the frontend's `.env.local` set `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...` and restart both apps.
 
 Test cards: `4242 4242 4242 4242` (works), `4000 0025 0000 3155` (asks for 3-D Secure), `4000 0000 0000 9995`
-(declined). Any future expiry, any CVC. The API refuses to start with a live key (`sk_live_`/`rk_live_`) unless
+(declined), `4000 0000 0000 0259` (charged, then disputed as fraudulent: try the dispute flow). Any future expiry, any CVC. The API refuses to start with a live key (`sk_live_`/`rk_live_`) unless
 `PAYMENTS_LIVE_MODE=true`, and never logs keys, client secrets or card data.
 
 ## Who is calling?
@@ -430,7 +441,7 @@ listing and booking it.
 | `POST /payments/me/trip-authorizations/{id}/confirmation` | RENTER | After 3-D Secure: read the hold back from the provider |
 | `GET /payments/me/trip-payments` | RENTER | The renter's trip payments, newest first, with what was refunded |
 | `GET /payments/me/bookings/{bookingId}/cancellation-refund` | RENTER | What cancelling the booking now would pay back |
-| `GET /balances/me` | HOST | The host's balance: pending, available, owed, paid out |
+| `GET /balances/me` | HOST | The host's balance: pending, available, owed, paid out, under dispute, whether payouts are paused |
 | `GET /balances/me/earnings` | HOST | The host's latest 100 trip earnings: gross, fee, refunded, net, status, release date |
 | `GET /balances/me/payouts` | HOST | Earnings sent to the host's payout account, newest first |
 | `GET /balances/me/payout-account` | HOST | The payout account: `NOT_STARTED`, `ONBOARDING`, `READY` or `RESTRICTED`, and the provider |
