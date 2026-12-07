@@ -5,9 +5,11 @@ import com.carsharing.booking.domain.model.BookingId;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.booking.domain.enums.BookingStatus;
+import com.carsharing.booking.domain.enums.EarlyReturnStatus;
 import com.carsharing.booking.domain.model.ListingId;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.Repository;
@@ -41,6 +43,14 @@ public interface BookingRepository extends Repository<Booking, BookingId> {
 
     /** Trips under way that end on a day and were not reminded yet (trip reminders). */
     List<Booking> findByStatusAndPeriodEndDateAndReturnRemindedAtIsNull(BookingStatus status, LocalDate endDate);
+
+    /** Trips under way whose agreed early return day is a given day and were not reminded yet (trip reminders). */
+    List<Booking> findByStatusAndEarlyReturn_StatusAndEarlyReturn_ReturnDateAndReturnRemindedAtIsNull(
+            BookingStatus status, EarlyReturnStatus earlyReturnStatus, LocalDate returnDate);
+
+    /** Trips with an early return in one of these states whose day is before a given day (early return day job). */
+    List<Booking> findByStatusAndEarlyReturn_StatusInAndEarlyReturn_ReturnDateBefore(BookingStatus status,
+            Collection<EarlyReturnStatus> earlyReturnStatuses, LocalDate day);
 
     default List<Booking> findByRenterId(RenterId renterId) {
         return findByRenterIdOrderByPeriodStartDateDesc(renterId);
