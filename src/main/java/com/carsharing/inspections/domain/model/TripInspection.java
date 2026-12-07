@@ -62,6 +62,7 @@ public class TripInspection extends BaseAggregateRoot {
 
     public static final int MAX_DAMAGE_PHOTOS = 8;
     public static final int MAX_DAMAGE_DESCRIPTION = 500;
+    public static final int MAX_NEW_DAMAGES = 8;
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -73,6 +74,11 @@ public class TripInspection extends BaseAggregateRoot {
 
     @Enumerated(EnumType.STRING)
     private InspectionStage stage;
+
+    /** The car. {@code null} only on inspections opened before the damage register. */
+    @Embedded
+    @AttributeOverride(name = "value", column = @Column(name = "listing_id"))
+    private ListingId listingId;
 
     @Embedded
     @AttributeOverride(name = "value", column = @Column(name = "renter_id"))
@@ -100,7 +106,15 @@ public class TripInspection extends BaseAggregateRoot {
     /** {@code null} until the renter answered the damage step. */
     private Boolean damageFound;
 
-    private String damageDescription;
+    /** Known damage of the car (its register) the renter confirmed is still there. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "still_there_damage_ids", columnDefinition = "jsonb")
+    private List<UUID> stillThereDamageIds = new ArrayList<>();
+
+    /** Damage the renter found that is not in the register yet; it enters it when the inspection is completed. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "new_damages", columnDefinition = "jsonb")
+    private List<NewDamage> newDamages = new ArrayList<>();
 
     private Instant startedAt;
 
@@ -109,6 +123,7 @@ public class TripInspection extends BaseAggregateRoot {
     private TripInspection(InspectionId id, Trip trip, InspectionStage stage, Instant startedAt) {
         this.id = Guard.notNull(id, "id");
         this.bookingId = trip.bookingId();
+        this.listingId = trip.listingId();
         this.stage = Guard.notNull(stage, "stage");
         this.renterId = trip.renterId();
         this.hostId = trip.hostId();
@@ -166,30 +181,53 @@ public class TripInspection extends BaseAggregateRoot {
     }
 
     /**
-     * Step "Damage": damage found, shown in 1 to {@value #MAX_DAMAGE_PHOTOS} photos with an optional note, or none
-     * (no photos, no note). Replaces an earlier answer.
+     * Step "Damage": none found, or damage: known damage of this car the renter confirms is still there and/or new
+     * damage (each with 1 to {@value #MAX_DAMAGE_PHOTOS} of the renter's photos and an optional note of at most
+     * {@value #MAX_DAMAGE_DESCRIPTION} characters). Replaces an earlier answer.
+     *
+     * @param knownDamage the car's active damage register, to check the confirmed ids against
      */
-    public void reportDamage(RenterId actor, boolean found, String description, List<ImageId> imageIds,
-                             Collection<RenterImage> knownImages) {
+    public void reportDamage(RenterId actor, boolean found, List<CarDamageId> stillThere, List<DamageNote> newOnes,
+                             Collection<CarDamage> knownDamage, Collection<RenterImage> knownImages) {
         ensureEditableBy(actor);
-        List<ImageId> ids = List.copyOf(Objects.requireNonNullElse(imageIds, List.of()));
-        String note = Objects.isNull(description) || description.isBlank() ? null : description.strip();
+        List<CarDamageId> confirmed = List.copyOf(Objects.requireNonNullElse(stillThere, List.of()));
+        List<DamageNote> added = List.copyOf(Objects.requireNonNullElse(newOnes, List.of()));
         if (!found) {
-            Guard.isTrue(ids.isEmpty(), "photos of damage need a damage report");
+            Guard.isTrue(confirmed.isEmpty() && added.isEmpty(), "damage needs the answer \"I found damage\"");
             replacePhotos(PhotoSlot.DAMAGE, List.of());
             this.damageFound = false;
-            this.damageDescription = null;
+            this.stillThereDamageIds = List.of();
+            this.newDamages = List.of();
             return;
         }
-        Guard.isTrue(!ids.isEmpty(), "add at least one photo of the damage");
-        Guard.isTrue(ids.size() <= MAX_DAMAGE_PHOTOS, "add at most " + MAX_DAMAGE_PHOTOS + " photos of the damage");
-        Guard.isTrue(new HashSet<>(ids).size() == ids.size(), "a photo can be added only once");
-        Guard.isTrue(Objects.isNull(note) || note.length() <= MAX_DAMAGE_DESCRIPTION,
-                "describe the damage in at most " + MAX_DAMAGE_DESCRIPTION + " characters");
-        replacePhotos(PhotoSlot.DAMAGE, ids.stream().map(imageId -> photoFor(PhotoSlot.DAMAGE, imageId, knownImages))
+        Guard.isTrue(!confirmed.isEmpty() || !added.isEmpty(),
+                "tick the known damage that is still there or add the new damage you found");
+        Guard.isTrue(new HashSet<>(confirmed).size() == confirmed.size(), "a damage can be ticked only once");
+        confirmed.forEach(damageId -> Guard.isTrue(knownDamage.stream().anyMatch(known -> known.getId()
+                        .equals(damageId) && known.isActive() && Objects.nonNull(listingId) && known.isOf(listingId)),
+                "damage %s is not known damage of this car".formatted(damageId)));
+        Guard.isTrue(added.size() <= MAX_NEW_DAMAGES, "add at most " + MAX_NEW_DAMAGES + " new damages");
+        List<NewDamage> damages = added.stream().map(this::validNewDamage).toList();
+        List<ImageId> imageIds = damages.stream().flatMap(damage -> damage.imageIds().stream()).map(ImageId::new)
+                .toList();
+        Guard.isTrue(new HashSet<>(imageIds).size() == imageIds.size(), "a photo can be added only once");
+        replacePhotos(PhotoSlot.DAMAGE, imageIds.stream()
+                .map(imageId -> photoFor(PhotoSlot.DAMAGE, imageId, knownImages))
                 .toList());
         this.damageFound = true;
-        this.damageDescription = note;
+        this.stillThereDamageIds = confirmed.stream().map(CarDamageId::value).toList();
+        this.newDamages = damages;
+    }
+
+    private NewDamage validNewDamage(DamageNote note) {
+        List<UUID> ids = List.copyOf(Objects.requireNonNullElse(note.imageIds(), List.of()));
+        Guard.isTrue(!ids.isEmpty(), "add at least one photo of each damage");
+        Guard.isTrue(ids.size() <= MAX_DAMAGE_PHOTOS, "add at most " + MAX_DAMAGE_PHOTOS + " photos of a damage");
+        String text = Objects.isNull(note.description()) || note.description().isBlank() ? null
+                : note.description().strip();
+        Guard.isTrue(Objects.isNull(text) || text.length() <= MAX_DAMAGE_DESCRIPTION,
+                "describe the damage in at most " + MAX_DAMAGE_DESCRIPTION + " characters");
+        return new NewDamage(CarDamageId.newId().value(), text, ids);
     }
 
     /**
@@ -207,9 +245,10 @@ public class TripInspection extends BaseAggregateRoot {
         }
         this.status = InspectionStatus.COMPLETED;
         this.completedAt = Guard.notNull(now, "now");
-        registerEvent(TripInspectionCompleted.of(id.value(), bookingId.value(), stage.name(), renterId.value(),
-                hostId.value(), dashboard.odometerKm(), dashboard.fuelLevelEighths(), damageFound, photos.size(),
-                completedAt));
+        registerEvent(TripInspectionCompleted.of(id.value(), bookingId.value(),
+                Objects.isNull(listingId) ? null : listingId.value(), stage.name(), renterId.value(), hostId.value(),
+                dashboard.odometerKm(), dashboard.fuelLevelEighths(), damageFound, photos.size(), newDamages.size(),
+                stillThereDamageIds.size(), completedAt));
     }
 
     // --- Media ----------------------------------------------------------------------------------------------------
@@ -229,6 +268,11 @@ public class TripInspection extends BaseAggregateRoot {
     public void imageRejected(ImageId imageId) {
         if (photos.stream().anyMatch(photo -> photo.shows(imageId) && !photo.processed())) {
             this.photos = photos.stream().filter(photo -> !photo.shows(imageId)).toList();
+            this.newDamages = newDamages.stream()
+                    .map(damage -> new NewDamage(damage.damageId(), damage.description(), damage.imageIds().stream()
+                            .filter(id -> !id.equals(imageId.value())).toList()))
+                    .filter(damage -> !damage.imageIds().isEmpty())
+                    .toList();
         }
     }
 
@@ -237,6 +281,14 @@ public class TripInspection extends BaseAggregateRoot {
     }
 
     // --- Queries --------------------------------------------------------------------------------------------------
+
+    public List<NewDamage> getNewDamages() {
+        return List.copyOf(newDamages);
+    }
+
+    public List<UUID> getStillThereDamageIds() {
+        return List.copyOf(stillThereDamageIds);
+    }
 
     public boolean isCompleted() {
         return status == InspectionStatus.COMPLETED;
@@ -280,7 +332,8 @@ public class TripInspection extends BaseAggregateRoot {
         return switch (step) {
             case EXTERIOR, INTERIOR -> step.requiredSlots().stream().allMatch(this::hasPhotoIn);
             case DASHBOARD -> Objects.nonNull(dashboard) && hasPhotoIn(PhotoSlot.DASHBOARD);
-            case DAMAGE -> Objects.nonNull(damageFound) && (!damageFound || hasPhotoIn(PhotoSlot.DAMAGE));
+            case DAMAGE -> Objects.nonNull(damageFound)
+                    && (!damageFound || !newDamages.isEmpty() || !stillThereDamageIds.isEmpty());
         };
     }
 

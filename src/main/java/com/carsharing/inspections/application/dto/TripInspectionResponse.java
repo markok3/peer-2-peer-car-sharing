@@ -10,13 +10,17 @@ import java.util.UUID;
  * @param stage              {@code CHECK_IN} or {@code CHECK_OUT}
  * @param status             {@code IN_PROGRESS} or {@code COMPLETED}
  * @param odometerAtPickUpKm check-out only: the odometer at pick-up, the lowest reading allowed
+ * @param listingId          the car; {@code null} on inspections opened before the damage register
  * @param damageFound        {@code null} until the damage step is answered
+ * @param stillThereIds      known damage of the car (register ids) the renter confirmed is still there
+ * @param newDamages         damage the renter found that was not known; enters the register on completion
  * @param completedSteps     {@code EXTERIOR}, {@code INTERIOR}, {@code DASHBOARD}, {@code DAMAGE}, in flow order
  * @param missing            what is still missing before it can be completed, in words for the renter
  */
 public record TripInspectionResponse(
         UUID id,
         UUID bookingId,
+        UUID listingId,
         String stage,
         String status,
         List<InspectionPhotoResponse> photos,
@@ -24,7 +28,8 @@ public record TripInspectionResponse(
         Integer fuelLevelEighths,
         Integer odometerAtPickUpKm,
         Boolean damageFound,
-        String damageDescription,
+        List<UUID> stillThereIds,
+        List<NewDamageResponse> newDamages,
         List<String> completedSteps,
         List<String> missing,
         Instant startedAt,
