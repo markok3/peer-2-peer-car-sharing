@@ -65,7 +65,7 @@ Each realm comes with a demo user:
 | hosts | ana.host@example.com | host | HOST |
 | staff | admin@example.com | admin | STAFF |
 
-With the app running, this links both accounts, activates the host with three published cars (each with photos)
+With the app running, this links both accounts, activates the host with six published cars in Skopje, Ohrid and Bitola (each with photos)
 and has staff verify the renter's license:
 
 ```bash
@@ -271,6 +271,8 @@ listing and booking it.
 | `GET /listings/{id}` | public | Get an active listing |
 | `GET /listings/mine` | HOST | The caller's listings |
 | `GET /listings/search` | public | Active listings near a point, optionally free for `startDate`–`endDate`, filterable by `bodyType`, `transmission`, `fuelType`, `minSeats`, `maxDailyPrice` |
+| `GET /listings/browse` | public | Active listings without a location (home page rows): optional `city`, `bodyTypes`, `fuelTypes` (any of, comma-separated), `minSeats`, `sort` (`NEWEST`, `LOWEST_PRICE`), `limit` (1–50, default 12) |
+| `GET /listings/cities` | public | Cities with active listings and how many, most first; same optional filters, `limit` (default 10) |
 | `PUT /listings/{id}` | HOST | Revise car details, features, terms, location and photo links (owner) |
 | `PUT /listings/{id}/daily-price` | HOST | Change the daily price (owner) |
 | `POST /listings/{id}/publication` | HOST | Submit (every required step done), publish or relist (owner) |

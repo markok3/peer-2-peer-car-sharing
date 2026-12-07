@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Seeds demo data for showcasing, using the demo users of the Keycloak realms (docker-compose/keycloak/realms):
 #   host   ana.host@example.com / host     -> linked, profile photo, phone, driver's license, payout account,
-#                                             agreement accepted, ACTIVE, three published cars
+#                                             agreement accepted, ACTIVE, six published cars
+#                                             (Skopje, Ohrid, Bitola) for the home page rows
 #   renter bo.renter@example.com / renter  -> linked, driver's license submitted and verified by staff
 #   staff  admin@example.com / admin      -> verifies the license
 # Tokens come from Keycloak's password grant on the public client carsharing-dev-cli (local development only;
@@ -11,7 +12,7 @@
 # host's mobile number can be confirmed without reading the code from the log.
 #
 # Usage: ./scripts/seed-demo.sh [api-base-url] [keycloak-url]
-#        (defaults http://localhost:8080 and http://localhost:8180/auth). Safe to run again: it adds three more cars.
+#        (defaults http://localhost:8080 and http://localhost:8180/auth). Safe to run again: it adds six more cars.
 set -euo pipefail
 
 API="${1:-http://localhost:8080}/api/v1"
@@ -128,11 +129,41 @@ L3=$(create_listing '{
                 "https://picsum.photos/seed/model3-interior/1200/800",
                 "https://picsum.photos/seed/model3-trunk/1200/800"]}')
 
+L4=$(create_listing '{
+  "car": {"make":"Hyundai","model":"Ioniq 5","year":2023,"plate":"OH-2468-GH","bodyType":"SUV",
+          "transmission":"AUTOMATIC","fuelType":"ELECTRIC","seats":5,"doors":5},
+  "features": ["AIR_CONDITIONING","GPS","BLUETOOTH","APPLE_CARPLAY","HEATED_SEATS"],
+  "rentalTerms": {"minAge":23,"minLicenseYears":2,"smokingAllowed":false,"petsAllowed":false},
+  "location": {"latitude":41.1172,"longitude":20.8016,"address":"Kej Makedonija 10","city":"Ohrid"},
+  "dailyPrice": {"amount":82,"currency":"EUR"},
+  "photoUrls": ["https://picsum.photos/seed/ioniq5-front/1200/800",
+                "https://picsum.photos/seed/ioniq5-side/1200/800"]}')
+
+L5=$(create_listing '{
+  "car": {"make":"Dacia","model":"Duster","year":2021,"plate":"OH-1357-IJ","bodyType":"SUV",
+          "transmission":"MANUAL","fuelType":"DIESEL","seats":5,"doors":5},
+  "features": ["AIR_CONDITIONING","BLUETOOTH","ROOF_RACK"],
+  "rentalTerms": {"minAge":21,"minLicenseYears":1,"dailyMileageLimit":300,"smokingAllowed":false,"petsAllowed":true},
+  "location": {"latitude":41.1231,"longitude":20.8089,"address":"Turistichka 25","city":"Ohrid"},
+  "dailyPrice": {"amount":33,"currency":"EUR"},
+  "photoUrls": ["https://picsum.photos/seed/duster-front/1200/800",
+                "https://picsum.photos/seed/duster-side/1200/800"]}')
+
+L6=$(create_listing '{
+  "car": {"make":"Volkswagen","model":"Touran","year":2020,"plate":"BT-9753-KL","bodyType":"MINIVAN",
+          "transmission":"AUTOMATIC","fuelType":"DIESEL","seats":7,"doors":5},
+  "features": ["AIR_CONDITIONING","GPS","CHILD_SEAT","ISOFIX","PARKING_SENSORS"],
+  "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":350,"smokingAllowed":false,"petsAllowed":false},
+  "location": {"latitude":41.0297,"longitude":21.3292,"address":"Shirok Sokak 40","city":"Bitola"},
+  "dailyPrice": {"amount":49,"currency":"EUR"},
+  "photoUrls": ["https://picsum.photos/seed/touran-front/1200/800",
+                "https://picsum.photos/seed/touran-interior/1200/800"]}')
+
 cat <<OUT
 Demo data created.
   Host   ana.host@example.com / host     id $HOST
   Renter bo.renter@example.com / renter  id $RENTER
-  Listings: $L1 $L2 $L3
+  Listings: $L1 $L2 $L3 $L4 $L5 $L6
 
 Log in at http://localhost:3000 with those users, or call the API with a token:
   TOKEN=\$(curl -s -d grant_type=password -d client_id=carsharing-dev-cli -d username=bo.renter@example.com \\
