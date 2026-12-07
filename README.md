@@ -205,8 +205,16 @@ notice is ignored, so a trip can start today (a same-day request must be answere
 
 ## Payments (Stripe test mode)
 
-Renters save cards in Settings → Payments (plan: `docs/payments/payments-v3-plan-stripe-checked.md`). Without any
-setup the **fake gateway** is used: no provider, no money, every card is a test Visa ending in 4242.
+Renters save cards in Settings → Payments and pay for trips at checkout (plan:
+`docs/payments/payments-v3-plan-stripe-checked.md`). Without any setup the **fake gateway** is used: no provider, no
+money, every card is a test Visa ending in 4242 and every hold is authorized at once.
+
+How a trip is paid: at checkout the renter's card gets a **hold** for the trip's price (Booking quotes it, the browser
+never sends an amount; 3-D Secure when the bank asks). The booking is placed with that hold. An instant booking is
+**charged** at once; a request is charged when the host accepts and **released** when the host declines, the request
+expires or the booking is cancelled before it is charged. Holds no booking used are released after 30 minutes.
+Every booking needs a hold (`BOOKING_PAYMENT_REQUIRED=false` turns that off for local development only). Refunds of
+charged bookings come in slice 3.
 
 To use **Stripe in test mode**:
 
@@ -216,7 +224,8 @@ To use **Stripe in test mode**:
 2. Forward Stripe's events to the API (prints the webhook signing secret `whsec_...`):
 
    ```bash
-   stripe listen --forward-to localhost:8080/api/v1/webhooks/payments
+   stripe listen --events payment_intent.amount_capturable_updated,payment_intent.succeeded,payment_intent.payment_failed,payment_intent.canceled \
+     --forward-to localhost:8080/api/v1/webhooks/payments
    ```
 3. Create `.env.local` next to `pom.xml` (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
 
@@ -292,10 +301,20 @@ LISTING=$(curl -s -X POST $API/listings -H "Authorization: Bearer $HOST_TOKEN" -
   "photoIds": ["'$PHOTO'"]}' | jq -r .id)
 curl -s -X POST $API/listings/$LISTING/publication -H "Authorization: Bearer $HOST_TOKEN"
 
-# Bo searches nearby for automatic cars free on those dates (no token needed), then books
+# Bo searches nearby for automatic cars free on those dates (no token needed)
 curl -s "$API/listings/search?latitude=42.0&longitude=21.43&radiusKm=5&startDate=2027-01-10&endDate=2027-01-13&transmission=AUTOMATIC"
+
+# Bo saves a card (fake gateway: the setup id is enough), holds the trip's price on it, then books with the hold
+SETUP=$(curl -s -X POST $API/payments/me/card-setups -H "Authorization: Bearer $RENTER_TOKEN" | jq -r .setupId)
+CARD=$(curl -s -X POST $API/payments/me/payment-methods -H "Authorization: Bearer $RENTER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"setupId":"'$SETUP'"}' | jq -r '.[0].id')
+HOLD=$(curl -s -X POST $API/payments/me/trip-authorizations -H "Authorization: Bearer $RENTER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"listingId":"'$LISTING'","startDate":"2027-01-10","endDate":"2027-01-13","paymentMethodId":"'$CARD'"}' \
+  | jq -r .authorizationId)
 BOOKING=$(curl -s -X POST $API/bookings -H "Authorization: Bearer $RENTER_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"listingId":"'$LISTING'","startDate":"2027-01-10","endDate":"2027-01-13"}' | jq -r .id)
+  -d '{"listingId":"'$LISTING'","startDate":"2027-01-10","endDate":"2027-01-13","paymentAuthorizationId":"'$HOLD'"}' \
+  | jq -r .id)
 
 # Bo cancels (allowed before the start date)
 curl -s -X POST $API/bookings/$BOOKING/cancellation -H "Authorization: Bearer $RENTER_TOKEN"
@@ -361,7 +380,10 @@ listing and booking it.
 | `PUT /listings/{id}/daily-price` | HOST | Change the daily price (owner) |
 | `POST /listings/{id}/publication` | HOST | Submit (every required step done), publish or relist (owner) |
 | `POST /listings/{id}/delisting` | HOST | Delist (owner) |
-| `POST /bookings` | RENTER | Book a car (verified license only): `CONFIRMED` for instant cars, `REQUESTED` for request cars |
+| `POST /payments/me/trip-authorizations` | RENTER | Hold the trip's price on a saved card, body `{listingId, startDate, endDate, paymentMethodId}`: `AUTHORIZED`, `ACTION_REQUIRED` (3-D Secure with `clientToken`), `PENDING` or `FAILED` |
+| `POST /payments/me/trip-authorizations/{id}/confirmation` | RENTER | After 3-D Secure: read the hold back from the provider |
+| `GET /payments/me/trip-payments` | RENTER | The renter's trip payments, newest first |
+| `POST /bookings` | RENTER | Book a car (verified license only) with `paymentAuthorizationId` (an authorized hold for this car, these dates and at least the price, at most 20 minutes old): `CONFIRMED` for instant cars (charged), `REQUESTED` for request cars (held) |
 | `GET /bookings/{id}` | RENTER, HOST | Get a booking (its renter or host) |
 | `GET /bookings/mine?role=RENTER\|HOST&status=` | RENTER, HOST | The caller's bookings, optionally in one status; hosts see `overlapsPendingRequest` |
 | `POST /bookings/{id}/acceptance` | HOST | Accept a request (overlapping requests are declined) |
