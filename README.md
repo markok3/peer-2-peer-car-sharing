@@ -1,6 +1,6 @@
 # Peer-to-Peer Car Sharing
 
-Hosts list their cars, renters book them. A Spring Modulith modular monolith with seven modules:
+Hosts list their cars, renters book them. A Spring Modulith modular monolith with these modules:
 
 | Module | What it does |
 |---|---|
@@ -9,6 +9,7 @@ Hosts list their cars, renters book them. A Spring Modulith modular monolith wit
 | **Listing** | Hosts list a car step by step (Turo style, resumable), publish, pause, resume and delist it. Renters search by location, dates and car type. |
 | **Vehicle catalog** | Makes, models and model years (at most 20 years old) for the "Your car" step, and VIN decoding. Stateless: NHTSA vPIC plus a curated list of EU models. |
 | **Booking** | Renters book instantly or send a request the host accepts or declines; renters start and end their trips; hosts block days. Each car's calendar prevents overlapping bookings. |
+| **Favourites** | Renters save cars they like with the heart and find them again on their Favourites page. Keeps its own copy of each listed car from Listing's events, so saved cars that are paused or delisted show as not available. |
 | **Notifications** | Emails renters and hosts when something happens to their account or booking. Stateless: reacts to events and looks up the recipient by id. |
 | **Media** | Image uploads straight to S3 (one or many files at once), checked, cleaned of EXIF/GPS and resized to WebP variants in the background. Other modules refer to images by id. |
 
@@ -381,13 +382,17 @@ listing and booking it.
 | `POST /media/images/{id}/completion` | uploader | The file is uploaded; processing starts |
 | `GET /media/images/{id}` | public (private: uploader, staff) | Status and variant URLs |
 | `GET /media/images?ids=a,b` | public (private: uploader, staff) | Up to 100 images at once |
+| `GET /favourites` | RENTER | My saved cars, saved last first, paused and delisted ones marked (`carStatus`) |
+| `GET /favourites/listing-ids` | RENTER | Only the ids of my saved cars (to fill in the hearts) |
+| `PUT /favourites/{listingId}` | RENTER | Save a listed car (idempotent) |
+| `DELETE /favourites/{listingId}` | RENTER | Remove it (idempotent; the row is kept as `REMOVED`) |
 | `POST /admin/media/reprocessing` | STAFF | Regenerate variants after the variant sizes changed |
 
 `endDate` is the return day, so a booking from the 10th to the 13th is 3 days, and the next renter can pick the car up on the 13th.
 
 ## Data, history and deletes
 
-- One database, one schema per module: `renters`, `hosts`, `listing`, `booking`, `media`. Image files live in S3
+- One database, one schema per module: `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `favourites`, `media`. Image files live in S3
   (S3Mock locally), never in the database. Keycloak has its own database
   (`keycloak`) in the same PostgreSQL container.
 - Nothing is ever hard-deleted: cars are delisted, bookings cancelled, accounts suspended or closed.
