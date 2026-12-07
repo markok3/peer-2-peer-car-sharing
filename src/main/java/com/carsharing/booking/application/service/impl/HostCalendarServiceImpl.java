@@ -32,7 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class HostCalendarServiceImpl implements IHostCalendarService {
 
     /** Trips that hold the car's days. */
-    private static final Set<BookingStatus> TRIPS = EnumSet.of(BookingStatus.CONFIRMED, BookingStatus.COMPLETED);
+    private static final Set<BookingStatus> TRIPS = EnumSet.of(BookingStatus.CONFIRMED,
+            BookingStatus.IN_PROGRESS, BookingStatus.COMPLETED);
 
     private final CarCalendarRepository calendars;
     private final BookingRepository bookings;

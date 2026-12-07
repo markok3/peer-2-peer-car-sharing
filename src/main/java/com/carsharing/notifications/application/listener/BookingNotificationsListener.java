@@ -6,6 +6,7 @@ import com.carsharing.booking.events.BookingConfirmed;
 import com.carsharing.booking.events.BookingDeclined;
 import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
+import com.carsharing.booking.events.TripStarted;
 import com.carsharing.notifications.EmailTemplate;
 import com.carsharing.notifications.application.config.NotificationProperties;
 import com.carsharing.notifications.application.service.INotificationService;
@@ -137,6 +138,23 @@ public class BookingNotificationsListener {
     void notifyRenter(BookingCompleted event) {
         notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.BOOKING_COMPLETED,
                 Map.of("bookingId", event.bookingId().toString()));
+    }
+
+    @ApplicationModuleListener
+    void notifyHost(TripStarted event) {
+        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.TRIP_STARTED_HOST, Map.of(
+                "bookingId", event.bookingId().toString(),
+                "carName", car(event.carName()),
+                "endDate", day(event.endDate())));
+    }
+
+    /** Events from before booking plan v5 carry no host: nobody to tell. */
+    @ApplicationModuleListener
+    void notifyHost(BookingCompleted event) {
+        if (Objects.nonNull(event.hostId())) {
+            notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.BOOKING_COMPLETED_HOST,
+                    Map.of("bookingId", event.bookingId().toString(), "carName", car(event.carName())));
+        }
     }
 
     private static Map<String, String> confirmation(BookingConfirmed event) {

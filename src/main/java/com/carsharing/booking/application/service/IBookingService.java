@@ -32,6 +32,10 @@ public interface IBookingService {
 
     BookingResponse cancel(UUID actor, UUID id);
 
+    /** The renter picks up the car and starts the trip. */
+    BookingResponse startTrip(UUID actor, UUID id);
+
+    /** The renter returns the car and ends the trip. */
     BookingResponse complete(UUID actor, UUID id);
 
     BookingResponse getBooking(UUID actor, UUID id);

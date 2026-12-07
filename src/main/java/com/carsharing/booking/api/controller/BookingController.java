@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * HTTP only: validates request records, passes them to the service, returns response records.
  * The acting account comes from the access token ({@code @CurrentAccount}). Spring Security lets only renters
- * book; renters and hosts may read, cancel and complete, and {@code Booking} decides whether this account may.
+ * book, start and end trips, hosts accept and decline requests; {@code Booking} decides whether this account may.
  */
 @RestController
 @RequestMapping("/api/v1/bookings")
@@ -70,6 +70,13 @@ public class BookingController {
         return bookingService.cancel(actor, bookingId);
     }
 
+    /** The renter starts the trip at pick-up. */
+    @PostMapping("/{bookingId}/trip-start")
+    public BookingResponse startTrip(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
+        return bookingService.startTrip(actor, bookingId);
+    }
+
+    /** The renter ends the trip at return. */
     @PostMapping("/{bookingId}/completion")
     public BookingResponse complete(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
         return bookingService.complete(actor, bookingId);

@@ -6,6 +6,7 @@ import com.carsharing.booking.domain.enums.DeclineReason;
 import com.carsharing.booking.events.BookingDeclined;
 import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
+import com.carsharing.booking.events.TripStarted;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
 import com.carsharing.booking.events.BookingConfirmed;
@@ -39,8 +40,9 @@ import org.hibernate.envers.Audited;
 /**
  * Aggregate root: a renter's booking of a car for a period, with the price agreed at booking time.
  * <p>
- * Rules: only the renter or the host can see or cancel it; it can be cancelled only before it starts;
- * the host completes it once the car is back.
+ * Rules: only the renter or the host can see it. Instant bookings are confirmed at once; requests wait for the host
+ * ({@link #accept}, {@link #decline}) or expire. The renter starts the trip at pick-up and ends it at return.
+ * A confirmed booking can be cancelled before it starts (cancellation policies come later).
  * <p>
  * Also the persisted model (table {@code booking.bookings}). Listing, renter and
  * host are other aggregates, referenced by id only.
@@ -256,7 +258,8 @@ public class Booking extends BaseAggregateRoot {
 
     /** The pick-up address is only for a renter whose trip is confirmed (or over), not for requests. */
     public String visiblePickupAddress() {
-        boolean confirmedOnce = status == BookingStatus.CONFIRMED || status == BookingStatus.COMPLETED;
+        boolean confirmedOnce = status == BookingStatus.CONFIRMED || status == BookingStatus.IN_PROGRESS
+                || status == BookingStatus.COMPLETED;
         return Objects.isNull(carSummary) || !confirmedOnce ? null : carSummary.pickupAddress();
     }
 
@@ -288,17 +291,44 @@ public class Booking extends BaseAggregateRoot {
                 period.startDate(), period.endDate()));
     }
 
-    public void complete(UUID actor, LocalDate today) {
-        if (!hostId.value().equals(actor)) {
-            throw new ForbiddenOperationException("Only the host can complete booking " + id);
-        }
+    /**
+     * The renter picks up the car and starts the trip, on or after the pick-up day.
+     */
+    public void startTrip(UUID actor, LocalDate today) {
+        ensureRenter(actor, "start");
         if (status != BookingStatus.CONFIRMED) {
-            throw new BusinessRuleViolationException("Only a confirmed booking can be completed");
+            throw new BusinessRuleViolationException("Only a confirmed trip can be started");
+        }
+        if (today.isBefore(period.startDate())) {
+            throw new BusinessRuleViolationException("The trip can be started from %s, the pick-up day"
+                    .formatted(period.startDate()));
+        }
+        this.status = BookingStatus.IN_PROGRESS;
+        registerEvent(TripStarted.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                period.startDate(), period.endDate(), carName()));
+    }
+
+    /**
+     * The renter returns the car and ends the trip, on or after the return day.
+     */
+    public void complete(UUID actor, LocalDate today) {
+        ensureRenter(actor, "end");
+        if (status != BookingStatus.IN_PROGRESS) {
+            throw new BusinessRuleViolationException("Only a trip under way can be ended");
         }
         if (today.isBefore(period.endDate())) {
-            throw new BusinessRuleViolationException("A booking can only be completed on or after its end date");
+            throw new BusinessRuleViolationException("The trip can be ended from %s, the return day"
+                    .formatted(period.endDate()));
         }
         this.status = BookingStatus.COMPLETED;
-        registerEvent(BookingCompleted.of(id.value(), listingId.value(), renterId.value()));
+        registerEvent(BookingCompleted.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
+                carName()));
+    }
+
+    private void ensureRenter(UUID actor, String action) {
+        if (!renterId.value().equals(actor)) {
+            throw new ForbiddenOperationException("Only the renter can %s the trip of booking %s"
+                    .formatted(action, id));
+        }
     }
 }
