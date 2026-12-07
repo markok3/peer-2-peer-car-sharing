@@ -6,6 +6,10 @@ import com.carsharing.booking.events.BookingConfirmed;
 import com.carsharing.booking.events.BookingDeclined;
 import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
+import com.carsharing.booking.events.EarlyReturnAccepted;
+import com.carsharing.booking.events.EarlyReturnDeclined;
+import com.carsharing.booking.events.EarlyReturnRequested;
+import com.carsharing.booking.events.EarlyReturnWithdrawn;
 import com.carsharing.booking.events.TripStarted;
 import com.carsharing.messaging.application.dto.BookingNews;
 import com.carsharing.messaging.application.service.IBookingNewsService;
@@ -76,5 +80,34 @@ public class BookingNewsListener {
         }
         bookingNews.record(new BookingNews(event.eventId(), event.bookingId(), event.renterId(), event.hostId(),
                 NoticeKind.TRIP_COMPLETED, TripStatus.COMPLETED, event.carName(), null, null, null, null));
+    }
+
+    @ApplicationModuleListener
+    void on(EarlyReturnRequested event) {
+        bookingNews.record(new BookingNews(event.eventId(), event.bookingId(), event.renterId(), event.hostId(),
+                NoticeKind.EARLY_RETURN_REQUESTED, TripStatus.IN_PROGRESS, event.carName(), null, null, null,
+                event.returnDate().toString()));
+    }
+
+    /** The trip's copy takes the new return day. */
+    @ApplicationModuleListener
+    void on(EarlyReturnAccepted event) {
+        bookingNews.record(new BookingNews(event.eventId(), event.bookingId(), event.renterId(), event.hostId(),
+                NoticeKind.EARLY_RETURN_ACCEPTED, TripStatus.IN_PROGRESS, event.carName(), event.startDate(),
+                event.returnDate(), null, null));
+    }
+
+    @ApplicationModuleListener
+    void on(EarlyReturnDeclined event) {
+        bookingNews.record(new BookingNews(event.eventId(), event.bookingId(), event.renterId(), event.hostId(),
+                NoticeKind.EARLY_RETURN_DECLINED, TripStatus.IN_PROGRESS, event.carName(), event.startDate(),
+                event.bookedReturnDate(), null, event.returnDate().toString()));
+    }
+
+    @ApplicationModuleListener
+    void on(EarlyReturnWithdrawn event) {
+        bookingNews.record(new BookingNews(event.eventId(), event.bookingId(), event.renterId(), event.hostId(),
+                NoticeKind.EARLY_RETURN_WITHDRAWN, TripStatus.IN_PROGRESS, event.carName(), null, null, null,
+                event.returnDate().toString()));
     }
 }
