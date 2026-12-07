@@ -42,10 +42,11 @@ public interface ITripPaymentService {
     void bookingCancelled(UUID authorizationId, String party, Instant cancelledAt);
 
     /**
-     * The host accepted the renter's early return and gives back {@code refund} of the unused days: paid back to the
-     * renter's card once (idempotent), never more than is left. Nothing happens for zero or a payment never charged.
+     * The renter brought the car back on the early return day the host agreed to, and the host gives back
+     * {@code refund} of the unused days: paid back to the renter's card once (idempotent), never more than is left.
+     * Nothing happens for zero or a payment never charged.
      */
-    void earlyReturnRefund(UUID authorizationId, Money refund, Instant acceptedAt);
+    void earlyReturnRefund(UUID authorizationId, Money refund, Instant endedAt);
 
     /** What the renter would get back if they cancelled their booking now. */
     CancellationRefundResponse cancellationRefund(UUID actor, UUID bookingId);

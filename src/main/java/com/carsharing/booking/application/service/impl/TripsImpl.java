@@ -26,6 +26,6 @@ public class TripsImpl implements Trips {
                 .map(booking -> new TripSnapshot(booking.getId().value(), booking.getListingId().value(),
                         booking.getRenterId().value(),
                         booking.getHostId().value(), booking.getPeriod().startDate(),
-                        booking.getPeriod().endDate(), booking.getStatus().name(), booking.carName()));
+                        booking.returnDay(), booking.getStatus().name(), booking.carName()));
     }
 }
