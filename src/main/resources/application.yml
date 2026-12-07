@@ -100,18 +100,32 @@ app:
       from-address: ${NOTIFICATIONS_EMAIL_FROM:no-reply@carsharing.local}
       from-name: ${NOTIFICATIONS_EMAIL_FROM_NAME:Car Sharing}
       sendgrid-api-key: ${SENDGRID_API_KEY:}
-    # IPhoneVerification: only "log" exists so far (the code is written to the log).
+    # Text messages (SMS) to hosts about bookings and trips, only to a verified mobile number with trip texts on.
+    # "log" only writes them to the log; "twilio" sends them with Twilio (needs the twilio settings below and
+    # TWILIO_SMS_FROM, an alphanumeric sender ID such as CarSharing, or TWILIO_MESSAGING_SERVICE_SID).
+    sms:
+      provider: ${NOTIFICATIONS_SMS_PROVIDER:log}       # log | twilio
+      from: ${TWILIO_SMS_FROM:}
+      messaging-service-sid: ${TWILIO_MESSAGING_SERVICE_SID:}
+    # IPhoneVerification (hosts' mobile number step). "fake" writes the code to the log and keeps it in memory;
+    # "twilio" uses Twilio Verify (needs TWILIO_VERIFY_SERVICE_SID).
     phone-verification:
-      provider: ${PHONE_VERIFICATION_PROVIDER:log}
-      # Local development only: every code is this value (scripts/seed-demo.sh uses 000000). Empty = random codes.
-      fixed-code: ${PHONE_VERIFICATION_FIXED_CODE:}
+      provider: ${PHONE_VERIFICATION_PROVIDER:fake}     # fake | twilio
+      # Local development only ("fake"): every code is this value (scripts/seed-demo.sh uses 000000). Empty =
+      # random codes, written to the log.
+      fixed-code: ${PHONE_VERIFICATION_FIXED_CODE:000000}
+      locale: ${PHONE_VERIFICATION_LOCALE:en}           # language of the Twilio Verify text
+    # Twilio account for the "twilio" providers. Secrets only from the environment (locally .env.local, ignored by
+    # Git); no defaults on purpose.
+    twilio:
+      account-sid: ${TWILIO_ACCOUNT_SID:}
+      auth-token: ${TWILIO_AUTH_TOKEN:}
+      verify-service-sid: ${TWILIO_VERIFY_SERVICE_SID:}
 
   # Media module: images in S3. Locally S3Mock from docker-compose (any credentials, path-style URLs). In AWS leave
   # MEDIA_S3_ENDPOINT, MEDIA_S3_PUBLIC_ENDPOINT and the keys empty (the IAM role is used), set MEDIA_S3_PATH_STYLE=false
   # and MEDIA_PUBLIC_BASE_URL to the CloudFront distribution that serves the bucket's public/ prefix.
   # Public images get permanent URLs <public-base-url>/public/<id>/v<spec>/<variant>.webp; private ones presigned URLs.
-  # Hosts: while there is no SMS provider, any well-formed mobile number is accepted without a code. Set
-  # PHONE_VERIFICATION_REQUIRED=true to require the code (IPhoneVerification; locally the code is in the log).
   # Renters module: the automatic driver's license check (no staff). "fake" serves a local page with Approve / Ask to
   # retry (scripts/seed-demo.sh uses it); "veriff" opens a Veriff session and receives its decision webhook at
   # <api-url>/api/v1/webhooks/license-checks (signed with the shared secret, header X-HMAC-SIGNATURE).
@@ -144,9 +158,8 @@ app:
     same-day-booking: ${SAME_DAY_BOOKING:true}
     # A booking needs an authorized payment hold (Payments). false only to book without paying while developing.
     payment-required: ${BOOKING_PAYMENT_REQUIRED:true}
-
-  hosts:
-    phone-verification-required: ${PHONE_VERIFICATION_REQUIRED:false}
+    # Reminders of tomorrow's pick-ups and returns (renter email, host text) go out from this hour, local time.
+    trip-reminder-hour: ${TRIP_REMINDER_HOUR:10}
 
   # Payments module (docs/payments/payments-v3-plan-stripe-checked.md): renters' cards and trip payments. "fake" needs
   # no provider and moves no money; "stripe" uses Stripe in test mode and needs STRIPE_SECRET_KEY (sk_test_/rk_test_)

@@ -1,0 +1,1 @@
+Car Sharing: your {carName} was booked for {startDate} to {endDate}. {appUrl}/host/trips/{bookingId}

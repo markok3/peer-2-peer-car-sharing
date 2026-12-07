@@ -6,6 +6,7 @@ import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
 import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.hosts.application.dto.ChangeSmsPreferencesRequest;
 import com.carsharing.hosts.application.dto.ChangeNameRequest;
 import com.carsharing.hosts.application.dto.ChangePasswordRequest;
 import com.carsharing.hosts.application.dto.ConfirmEmailChangeRequest;
@@ -91,6 +92,13 @@ public class HostAccountController {
     public HostAccountResponse changeEmailPreferences(@CurrentAccount UUID me,
                                                 @Valid @RequestBody ChangeEmailPreferencesRequest request) {
         return hostAccountService.changeEmailPreferences(me, request);
+    }
+
+    /** Which optional text messages the host gets on their verified mobile number (codes are always sent). */
+    @PutMapping("/sms-preferences")
+    public HostAccountResponse changeSmsPreferences(@CurrentAccount UUID me,
+                                                    @Valid @RequestBody ChangeSmsPreferencesRequest request) {
+        return hostAccountService.changeSmsPreferences(me, request);
     }
 
     /** Changes the name of the login and the account. */
