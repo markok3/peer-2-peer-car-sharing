@@ -1,6 +1,8 @@
 package com.carsharing.renters.application.mapper;
 
+import com.carsharing.renters.application.dto.LicenseCheckResponse;
 import com.carsharing.renters.application.dto.RenterAccountResponse;
+import com.carsharing.renters.domain.model.LicenseCheck;
 import com.carsharing.shared.domain.Email;
 import com.carsharing.shared.domain.PersonName;
 import com.carsharing.renters.domain.model.RenterAccount;
@@ -25,6 +27,8 @@ public interface RenterAccountDtoMapper {
     @Mapping(target = "lastName", source = "name.lastName")
     @Mapping(target = "email", source = "email.value")
     RenterAccountResponse toResponse(RenterAccount account);
+
+    LicenseCheckResponse toResponse(LicenseCheck check);
 
     default UUID toUuid(RenterId id) {
         return id.value();

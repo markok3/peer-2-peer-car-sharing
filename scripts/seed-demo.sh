@@ -3,8 +3,9 @@
 #   host   ana.host@example.com / host     -> linked, profile photo, phone, driver's license, payout account,
 #                                             agreement accepted, ACTIVE, six published cars
 #                                             (Skopje, Ohrid, Bitola) for the home page rows
-#   renter bo.renter@example.com / renter  -> linked, driver's license submitted and verified by staff
-#   staff  admin@example.com / admin      -> verifies the license
+#   renter bo.renter@example.com / renter  -> linked, driver's license verified by the automatic check
+#                                             (the fake ID verification provider: the backend must run with
+#                                             LICENSE_VERIFICATION_PROVIDER=fake, the default)
 # Tokens come from Keycloak's password grant on the public client carsharing-dev-cli (local development only;
 # the web app uses the authorization code flow). Car photos are plain URLs (placeholder images from picsum.photos); the
 # host's profile photo goes through the Media module (S3Mock from docker-compose must be running).
@@ -29,10 +30,8 @@ token() { # realm username password
 
 HOST_TOKEN=$(token hosts ana.host@example.com host)
 RENTER_TOKEN=$(token renters bo.renter@example.com renter)
-STAFF_TOKEN=$(token staff admin@example.com admin)
 as_host=(-H "Authorization: Bearer $HOST_TOKEN")
 as_renter=(-H "Authorization: Bearer $RENTER_TOKEN")
-as_staff=(-H "Authorization: Bearer $STAFF_TOKEN")
 
 # Host: first login opens the account (ONBOARDING). Activation needs the host steps of listing a car: profile photo,
 # mobile number, driver's license, payout account and the current host agreement.
@@ -72,11 +71,15 @@ VERSION=$(curl -sf "$API/hosts/me" "${as_host[@]}" | grep -o '"requiredAgreement
 curl -sf -X POST "$API/hosts/me/agreement-acceptance" "${as_host[@]}" -H "$JSON" -d '{"version":"'"$VERSION"'"}' > /dev/null
 curl -s -o /dev/null -X POST "$API/hosts/me/activation" "${as_host[@]}"   # 422 when already active: fine
 
-# Renter: first login opens the account; license submitted by the renter, verified by staff.
+# Renter: first login opens the account; the license is checked automatically. The fake provider's "Approve" button
+# is pressed here with curl (409/422 when the license is already verified: fine).
 RENTER=$(curl -sf -X PUT "$API/renters/me" "${as_renter[@]}" | id_of)
-curl -sf -X PUT "$API/renters/me/driver-license" "${as_renter[@]}" -H "$JSON" \
-  -d '{"number":"DL-123456","issuedOn":"2015-01-01","expiresOn":"2031-01-01"}' > /dev/null
-curl -sf -X POST "$API/admin/renters/$RENTER/driver-license/verification" "${as_staff[@]}" > /dev/null
+CHECK=$(curl -s -X POST "$API/renters/me/license-checks" "${as_renter[@]}" -H "$JSON" -d '{}' \
+  | grep -o '"checkId":"[^"]*"' | cut -d'"' -f4 || true)
+if [ -n "$CHECK" ]; then
+  curl -s -o /dev/null -X POST "$API/dev/fake-license-checks/$CHECK/decision" \
+    -d "renterId=$RENTER" -d outcome=APPROVED -d returnUrl=http://localhost:3000/account/verification
+fi
 
 sleep 2   # Listing learns about the activated host from an event, asynchronously
 

@@ -63,6 +63,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/actuator/health", "/actuator/info").permitAll()
+                        // The ID verification provider's decisions (signed, checked in the renters module) and the
+                        // fake provider's page for local development (only served when app.renters.license-verification.provider=fake).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/license-checks").permitAll()
+                        .requestMatchers("/api/v1/dev/fake-license-checks/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole(STAFF)
                         .requestMatchers("/api/v1/renters/**").hasRole(RENTER)
                         .requestMatchers("/api/v1/hosts/**").hasRole(HOST)

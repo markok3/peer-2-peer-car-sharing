@@ -14,6 +14,7 @@ public enum EmailTemplate {
     WELCOME_HOST("welcome-host"),
     HOST_ACTIVATED("host-activated"),
     DRIVER_LICENSE_VERIFIED("driver-license-verified", "licenseExpiresOn"),
+    LICENSE_CHECK_RETRY("license-check-retry", "hint"),
     ACCOUNT_SUSPENDED("account-suspended"),
     BOOKING_CONFIRMED_RENTER("booking-confirmed-renter", "bookingId", "startDate", "endDate", "totalPrice"),
     BOOKING_CONFIRMED_HOST("booking-confirmed-host", "bookingId", "startDate", "endDate", "totalPrice"),

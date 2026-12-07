@@ -1,7 +1,6 @@
 package com.carsharing.renters.application.service;
 
 import com.carsharing.renters.application.dto.RenterAccountResponse;
-import com.carsharing.renters.application.dto.SubmitDriverLicenseRequest;
 import com.carsharing.shared.security.AuthenticatedUser;
 import java.util.UUID;
 
@@ -19,15 +18,10 @@ public interface IRenterAccountService {
 
     RenterAccountResponse getMine(UUID me);
 
-    RenterAccountResponse submitDriverLicense(UUID me, SubmitDriverLicenseRequest request);
-
     RenterAccountResponse closeMine(UUID me);
 
     /** Staff only (enforced by Spring Security on {@code /api/v1/admin/**}). */
     RenterAccountResponse getRenter(UUID renterId);
-
-    /** Staff only. */
-    RenterAccountResponse verifyDriverLicense(UUID renterId);
 
     /** Staff only. */
     RenterAccountResponse suspend(UUID renterId);

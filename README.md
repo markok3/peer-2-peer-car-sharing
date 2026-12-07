@@ -4,7 +4,7 @@ Hosts list their cars, renters book them. A Spring Modulith modular monolith wit
 
 | Module | What it does |
 |---|---|
-| **Renters** | Renter accounts: opened on the first login, driver's license submitted by the renter and verified by staff, suspended by staff or closed by the renter. |
+| **Renters** | Renter accounts: opened on the first login, driver's license checked automatically by an ID verification provider (no staff involved), suspended by staff or closed by the renter. |
 | **Hosts** | Host accounts. Hosts are independent contractors: they add a profile photo, confirm a mobile number, add a payout account (IBAN) and accept the host agreement, then activate. Suspended by staff or closed by the host. |
 | **Listing** | Hosts list a car step by step (Turo style, resumable), publish, pause, resume and delist it. Renters search by location, dates and car type. |
 | **Vehicle catalog** | Makes, models and model years (at most 20 years old) for the "Your car" step, and VIN decoding. Stateless: NHTSA vPIC plus a curated list of EU models. |
@@ -66,7 +66,7 @@ Each realm comes with a demo user:
 | staff | admin@example.com | admin | STAFF |
 
 With the app running, this links both accounts, activates the host with six published cars in Skopje, Ohrid and Bitola (each with photos)
-and has staff verify the renter's license:
+and verifies the renter's license through the fake ID verification provider:
 
 ```bash
 ./scripts/seed-demo.sh
@@ -158,6 +158,19 @@ SMS is not sent yet. For verifying phone numbers later, Notifications offers `IP
 check a code). Its only implementation writes the code to the log (`PHONE_VERIFICATION_PROVIDER=log`); a real one
 (for example Twilio Verify) is a new class behind the same interface. Keycloak is not involved.
 
+## Driver's license check (Renters module)
+
+Renters verify their driver's license themselves with an ID verification provider; nobody at the company checks
+licenses by hand. `POST /renters/me/license-checks` opens a check and returns the provider's `url`; the renter takes
+photos of the license and a selfie there and comes back to `/account/verification`. The provider's decision arrives
+at `POST /webhooks/license-checks` and either verifies the license (approved, a driver's license, not expired) or
+asks the renter to check again (with an email saying why).
+
+| `LICENSE_VERIFICATION_PROVIDER` | What happens |
+|---|---|
+| `fake` (default) | Local development: a page of this API with "Approve" and "Ask to retry" stands in for the provider |
+| `veriff` | Veriff (set `VERIFF_API_KEY`, `VERIFF_SHARED_SECRET`, and in the Veriff portal the decision webhook URL `<API_URL>/api/v1/webhooks/license-checks`) |
+
 ## Who is calling?
 
 Every request carries a Keycloak access token (`Authorization: Bearer ...`). The API trusts exactly three issuers,
@@ -201,10 +214,11 @@ curl -s -X POST $API/hosts/me/agreement-acceptance -H "Authorization: Bearer $HO
   -d '{"version":"2026-12"}'
 curl -s -X POST $API/hosts/me/activation -H "Authorization: Bearer $HOST_TOKEN"
 
-# Bo submits a driver's license; staff verifies it
-curl -s -X PUT $API/renters/me/driver-license -H "Authorization: Bearer $RENTER_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"number":"DL-123456","issuedOn":"2015-01-01","expiresOn":"2031-01-01"}'
-curl -s -X POST $API/admin/renters/$RENTER/driver-license/verification -H "Authorization: Bearer $STAFF_TOKEN"
+# Bo checks his driver's license; locally the fake provider stands in (open "url" in a browser, or press Approve with curl)
+CHECK=$(curl -s -X POST $API/renters/me/license-checks -H "Authorization: Bearer $RENTER_TOKEN" -H 'Content-Type: application/json' \
+  -d '{}' | grep -o '"checkId":"[^"]*"' | cut -d'"' -f4)
+curl -s -X POST $API/dev/fake-license-checks/$CHECK/decision -d "renterId=$RENTER" -d outcome=APPROVED \
+  -d returnUrl=http://localhost:3000/account/verification
 
 # Ana lists a car in one request (the older way; the web app goes step by step, see above) and publishes it (ACTIVE)
 LISTING=$(curl -s -X POST $API/listings -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' -d '{
@@ -237,7 +251,9 @@ listing and booking it.
 |---|---|---|
 | `PUT /renters/me` | RENTER | Open or update (name, email from the token) the caller's renter account |
 | `GET /renters/me` | RENTER | The caller's renter account |
-| `PUT /renters/me/driver-license` | RENTER | Submit a driver's license |
+| `POST /renters/me/license-checks` | RENTER | Start an automatic driver's license check; returns the provider's `url` to send the renter to |
+| `POST /webhooks/license-checks` | public, signed | The ID verification provider's decision (Veriff: `X-HMAC-SIGNATURE`) |
+| `GET /dev/fake-license-checks/{checkId}` | public, `provider=fake` only | Local stand-in for the provider's page (Approve / Ask to retry) |
 | `POST /renters/me/closure` | RENTER | Close the account; the renter can no longer book |
 | `PUT /hosts/me` | HOST | Open or update the caller's host account (starts ONBOARDING) |
 | `GET /hosts/me` | HOST | The caller's host account, with the agreement version to accept |
@@ -249,7 +265,6 @@ listing and booking it.
 | `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, payout account and current agreement); the host can then list |
 | `POST /hosts/me/closure` | HOST | Close the account; the host's cars are delisted |
 | `GET /admin/renters/{id}` | STAFF | Get a renter account |
-| `POST /admin/renters/{id}/driver-license/verification` | STAFF | Verify the renter's license |
 | `POST /admin/renters/{id}/suspension` | STAFF | Suspend a renter |
 | `GET /admin/hosts/{id}` | STAFF | Get a host account |
 | `POST /admin/hosts/{id}/suspension` | STAFF | Suspend a host; their cars are delisted |
