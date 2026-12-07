@@ -10,10 +10,12 @@ import com.carsharing.support.domain.enums.CaseStatus;
 import com.carsharing.support.domain.enums.CaseTopic;
 import com.carsharing.support.domain.enums.EntryAuthor;
 import com.carsharing.support.domain.enums.EntryVisibility;
+import com.carsharing.support.domain.enums.RequesterAccountState;
 import com.carsharing.support.domain.enums.RequesterKind;
 import com.carsharing.support.domain.exception.SupportCaseNotFoundException;
 import com.carsharing.support.events.SupportCaseOpened;
 import com.carsharing.support.events.SupportCaseSolved;
+import com.carsharing.support.events.SupportReplyOverdue;
 import com.carsharing.support.events.SupportReplyPosted;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
@@ -26,6 +28,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -52,6 +55,10 @@ import org.hibernate.envers.Audited;
  *       new case.</li>
  *   <li>Internal cases (opened by the system) are staff only: never shown to the requester, no public replies; a
  *       note answers them.</li>
+ *   <li>When the requester's account is closed, staff only add notes, and a case waiting for the requester is solved
+ *       ({@link #requesterAccountChanged}). Late replies on urgent and high cases are reported once per due time
+ *       ({@link #reportOverdue}); the trip-day rule raises a trip case's priority as the trip nears, never over a
+ *       staff choice ({@link #raisePriorityForTrip}).</li>
  *   <li>The requester rates the help once it is solved (and may change the rating until it is closed).</li>
  * </ul>
  * The case numbers its entries ({@link CaseEntry}, their own aggregate); posting saves both (documented exception,
@@ -76,6 +83,9 @@ public class SupportCase extends BaseAggregateRoot {
 
     private static final Set<CaseStatus> AGENT_SETS = EnumSet.of(CaseStatus.OPEN, CaseStatus.PENDING,
             CaseStatus.ON_HOLD, CaseStatus.SOLVED);
+
+    /** Late replies on these priorities are reported ({@link #reportOverdue}); the others only show in the queues. */
+    public static final Set<CasePriority> OVERDUE_REPORTED = EnumSet.of(CasePriority.URGENT, CasePriority.HIGH);
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -159,6 +169,16 @@ public class SupportCase extends BaseAggregateRoot {
 
     @Embedded
     private Satisfaction satisfaction;
+
+    /** The reply due time already reported as overdue ({@link SupportReplyOverdue}): each due time once. */
+    private Instant overdueReportedFor;
+
+    /** Staff chose the priority; the trip-day rule no longer raises it. */
+    private boolean prioritySetByStaff;
+
+    /** What the account's owner reported (suspended, closed); {@code null}: nothing, the account is usable. */
+    @Enumerated(EnumType.STRING)
+    private RequesterAccountState requesterAccountState;
 
     private SupportCase(SupportCaseId id, Requester requester, CaseTopic topic, String subject, Optional<Trip> trip,
                         CaseOrigin origin, boolean internal, CasePriority priority, Instant now) {
@@ -269,6 +289,9 @@ public class SupportCase extends BaseAggregateRoot {
         if (internal) {
             throw new BusinessRuleViolationException("An internal case has no requester to reply to: add a note");
         }
+        if (requesterAccountState == RequesterAccountState.CLOSED) {
+            throw new BusinessRuleViolationException("The account is closed and nobody would read a reply: add a note");
+        }
         CaseStatus next = Objects.requireNonNullElse(then, CaseStatus.PENDING);
         ensureAgentMaySet(next);
         if (Objects.isNull(assignee)) {
@@ -320,13 +343,80 @@ public class SupportCase extends BaseAggregateRoot {
         }
     }
 
-    /** Staff change the priority; a reply that is due is due by the new priority's target. */
+    /**
+     * Staff change the priority; a reply that is due is due by the new priority's target. From then on the trip-day
+     * rule leaves the priority alone ({@link #raisePriorityForTrip}).
+     */
     public void reprioritize(CasePriority newPriority, SlaPolicy sla) {
         ensureNotClosed("This case is closed");
         this.priority = Guard.notNull(newPriority, "priority");
-        if (Objects.nonNull(awaitingReplySince)) {
-            this.replyDueAt = sla.replyDue(priority, awaitingReplySince, Objects.nonNull(firstRepliedAt));
+        this.prioritySetByStaff = true;
+        recomputeReplyDue(sla);
+    }
+
+    /**
+     * The trip-day rule ({@link PriorityRules}) applied again to the trip as Booking reports it now: a case about a
+     * trip that now runs or starts today or tomorrow becomes more urgent. Only upwards, only while the case is
+     * handled, and never over a priority staff chose. Staff see why in a system line (returned).
+     */
+    public Optional<CaseEntry> raisePriorityForTrip(CaseEntryId entryId, Trip current, SlaPolicy sla,
+                                                    LocalDate today, Instant now) {
+        Guard.notNull(current, "trip");
+        if (!status.isActive() || prioritySetByStaff || Objects.isNull(trip)
+                || !trip.bookingId().equals(current.bookingId())) {
+            return Optional.empty();
         }
+        CasePriority byRule = PriorityRules.of(topic, Optional.of(current), today);
+        if (!byRule.isMoreUrgentThan(priority)) {
+            return Optional.empty();
+        }
+        CasePriority before = priority;
+        this.priority = byRule;
+        recomputeReplyDue(sla);
+        String when = "IN_PROGRESS".equals(current.status()) ? "is under way"
+                : current.startDate().isAfter(today) ? "starts tomorrow" : "starts today";
+        String line = "Priority raised from %s to %s: the trip %s.".formatted(label(before), label(byRule), when);
+        long sequence = next(EntryVisibility.INTERNAL, EntryAuthor.SYSTEM, line, now);
+        return Optional.of(CaseEntry.bySystem(entryId, id, sequence, EntryVisibility.INTERNAL, line, now));
+    }
+
+    /**
+     * Support's reply is late: reported once per due time ({@link SupportReplyOverdue}), and only for urgent and high
+     * cases, so the assignee (or the team) hears of it. Returns whether it was reported now.
+     */
+    public boolean reportOverdue(Instant now) {
+        if (!status.isActive() || Objects.isNull(replyDueAt) || !replyDueAt.isBefore(now)
+                || !OVERDUE_REPORTED.contains(priority) || replyDueAt.equals(overdueReportedFor)) {
+            return false;
+        }
+        this.overdueReportedFor = replyDueAt;
+        registerEvent(SupportReplyOverdue.of(id.value(), subject, priority.name(), internal,
+                Objects.isNull(assignee) ? null : assignee.agentId(), replyDueAt, now));
+        return true;
+    }
+
+    /**
+     * The requester's account was suspended or closed by its owner. Staff see a system line on the case; when it is
+     * closed, a case waiting for the requester is solved, without an email, because nobody can answer any more.
+     * Idempotent: the same state again changes nothing. Returns the system line.
+     */
+    public Optional<CaseEntry> requesterAccountChanged(CaseEntryId entryId, RequesterAccountState state, Instant now) {
+        Guard.notNull(state, "state");
+        if (!status.isActive() || state == requesterAccountState) {
+            return Optional.empty();
+        }
+        this.requesterAccountState = state;
+        String whose = requester.kind() == RequesterKind.RENTER ? "renter" : "host";
+        String line = state == RequesterAccountState.CLOSED
+                ? "The %s's account was closed.".formatted(whose)
+                : "The %s's account was suspended.".formatted(whose);
+        if (state == RequesterAccountState.CLOSED && status == CaseStatus.PENDING) {
+            stopWaiting();
+            solve(EntryAuthor.SYSTEM, now, false);
+            line += " Solved, as nobody can answer any more.";
+        }
+        long sequence = next(EntryVisibility.INTERNAL, EntryAuthor.SYSTEM, line, now);
+        return Optional.of(CaseEntry.bySystem(entryId, id, sequence, EntryVisibility.INTERNAL, line, now));
     }
 
     /**
@@ -338,8 +428,8 @@ public class SupportCase extends BaseAggregateRoot {
         Guard.notNull(agent, "agent");
         ensureNotClosed("This case is closed");
         ensureAgentMaySet(target);
-        if (internal && target == CaseStatus.PENDING) {
-            throw new BusinessRuleViolationException("An internal case has no requester to wait for");
+        if ((internal || requesterAccountState == RequesterAccountState.CLOSED) && target == CaseStatus.PENDING) {
+            throw new BusinessRuleViolationException("Nobody can answer this case, so it can't wait for the requester");
         }
         if (target == status) {
             return;
@@ -442,9 +532,14 @@ public class SupportCase extends BaseAggregateRoot {
     }
 
     private void solve(EntryAuthor by, Instant now) {
+        solve(by, now, true);
+    }
+
+    /** {@code tellRequester} false: no {@link SupportCaseSolved}, so no email (the account is gone). */
+    private void solve(EntryAuthor by, Instant now, boolean tellRequester) {
         changeStatus(CaseStatus.SOLVED, now);
         this.solvedAt = now;
-        if (!internal) {
+        if (!internal && tellRequester) {
             registerEvent(SupportCaseSolved.of(id.value(), requester.kind().name(), requester.accountId(), subject,
                     by.name(), now));
         }
@@ -458,6 +553,17 @@ public class SupportCase extends BaseAggregateRoot {
     private void stopWaiting() {
         this.awaitingReplySince = null;
         this.replyDueAt = null;
+    }
+
+    private void recomputeReplyDue(SlaPolicy sla) {
+        if (Objects.nonNull(awaitingReplySince)) {
+            this.replyDueAt = Guard.notNull(sla, "sla").replyDue(priority, awaitingReplySince,
+                    Objects.nonNull(firstRepliedAt));
+        }
+    }
+
+    private static String label(CasePriority value) {
+        return value.name().toLowerCase(Locale.ROOT);
     }
 
     private void changeStatus(CaseStatus next, Instant now) {

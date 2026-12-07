@@ -44,7 +44,7 @@ This file is the source of truth for how code in this project is structured. Fol
 - Every direct sub-package of `com.carsharing` is a module. A module's **root package is its public API**; everything in its sub-packages (`api`, `application`, `domain`) is internal.
 - Exposed to other modules, and nothing else:
   - `<module>.events`: event records other modules may listen to, marked `@NamedInterface("events")` in `package-info.java`.
-  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `listing.ListedCars`, `renters.RenterContacts`, `hosts.HostContacts`, `hosts.HostPhoneVerifier`). See section 2 for when a synchronous query is allowed.
+  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `listing.ListedCars`, `renters.RenterContacts`, `hosts.HostContacts`, `hosts.HostPhoneVerifier`, `support.AgentContacts`). See section 2 for when a synchronous query is allowed.
 - Each module declares its allowed dependencies in `package-info.java` with `@ApplicationModule(allowedDependencies = {...})`.
 - **Dependency direction (no cycles):** `hosts` ← `listing` ← `booking`, and `renters` ← `booking`. `renters` and `hosts` never depend on each other or on anything but `shared`.
   - Listing listens to Hosts' events (`HostActivated` enrolls the host; `HostSuspended`, `HostClosed` stop listing; `HostPublicProfileChanged` fills `HostProfile`, section 20) and ignores renters.
@@ -55,7 +55,7 @@ This file is the source of truth for how code in this project is structured. Fol
   - Favourites (`favourites`) depends on Listing's root (`listing.ListedCars`), `listing :: events` and `shared`; nothing depends on it. It keeps its own copy of listed cars from Listing's events and asks `listing.ListedCars` only the first time a renter saves a car it has no copy of (section 18).
   - Messaging (`messaging`) listens to Booking's events (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `BookingCancelled`, `TripStarted`, `BookingCompleted`, `EarlyReturnRequested`, `EarlyReturnAccepted`, `EarlyReturnDeclined`, `EarlyReturnWithdrawn`, `TripEndedEarly`, `EarlyReturnMissed`) and asks `renters.RenterContacts` / `hosts.HostContacts` for display names through its own port `IParticipantDirectory` (section 19); hosts' photos come from `HostPublicProfileChanged` (section 20). It also listens to `media :: events` (`ImageProcessed`, `ImageRejected`) for photos in messages. Nothing depends on it.
   - Reviews (`reviews`) listens to Booking's `BookingCompleted` (opens the review period) and asks Booking's open host service `booking.Trips` (through its own port `ITripDirectory`) and `renters.RenterContacts` / `hosts.HostContacts` (port `IReviewerDirectory`, names only). Notifications listens to `reviews :: events` (`CarReviewSubmitted`, `RenterReviewSubmitted`, `TripReviewsPublished`). Nothing else depends on it (section 21).
-  - Support (`support`) asks Booking's open host service `booking.Trips` (port `ITripDirectory`) and `renters.RenterContacts` / `hosts.HostContacts` (port `IRequesterDirectory`, names only), and listens to `payments :: events` (`TripPaymentRefundFailed`, `TripPaymentDisputed`) and `balances :: events` (`PayoutFailed`) to open internal cases. Notifications listens to `support :: events` (`SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`). Nothing else depends on it (section 25).
+  - Support (`support`) asks Booking's open host service `booking.Trips` (port `ITripDirectory`) and `renters.RenterContacts` / `hosts.HostContacts` (port `IRequesterDirectory`, names only), listens to `payments :: events` (`TripPaymentRefundFailed`, `TripPaymentDisputed`) and `balances :: events` (`PayoutFailed`) to open internal cases, and to `renters :: events` / `hosts :: events` (`RenterSuspended`, `RenterClosed`, `HostSuspended`, `HostClosed`) to mark its cases. Notifications listens to `support :: events` (`SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`, `SupportReplyOverdue`) and asks Support's open host service `support.AgentContacts` for an agent's email (port `IAgentDirectory`). Nothing else depends on it (section 25).
   - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageProcessed`, `ImageRejected`).
   - Hosts and Listing listen to `media :: events` (`ImageProcessed`, `ImageRejected`) and keep local copies of their hosts' processed public images (`hosts.uploaded_images`, `listing.host_images`).
   - Hosts confirms phone numbers through its own port `hosts.HostPhoneVerifier`, implemented in Notifications (`notifications.infrastructure.verification.HostPhoneVerifierAdapter`, on top of `IPhoneVerification`), so Hosts never depends on Notifications (that would be a cycle).
@@ -308,7 +308,7 @@ Plans: `docs/payments/payments-v1-plan.md`, `payments-v2-plan-host-balances.md`,
 - **Refunds (slice 3):** `TripPayment` owns its `Refund` entities (`payments.refunds`) and `refundedMinor`; status `CAPTURED → PARTLY_REFUNDED → REFUNDED`. `RefundPolicy` (versioned value object; each payment keeps `refundPolicyVersion`): the host cancels → everything back; the renter cancels at least 24 hours before the pick-up day starts (`app.payments.zone`, same as Booking's) or within 1 hour of being charged → everything back; later → all but the first day's price. `refundCancellation` asks for it once per payment (unique index too) and never more than charged minus refunded; the refund is stored `PENDING`, sent to the provider outside a transaction with its id as idempotency key, and its answer stored (`refundSucceeded` publishes `TripPaymentRefunded` for Balances, `refundFailed` publishes `TripPaymentRefundFailed` for staff). Refund webhooks re-read the refund; `PendingRefundsJob` (every 10 minutes) resends interrupted refunds and re-reads pending ones. `GET /payments/me/bookings/{bookingId}/cancellation-refund` tells the renter what cancelling now would pay back.
 - **Disputes (slice 6):** `TripPayment` owns its `Dispute` entities (`payments.disputes`, audited): a renter's bank disputing a charge (a chargeback, or an inquiry before one). Created and changed only from the provider: the payment webhook's `charge.dispute.*` events (kind `DISPUTE_CHANGED`) make `refreshDisputeFromProvider` re-read the dispute (`IPaymentGateway.readDispute`), find the payment by its charge (`findByCharge`) and call `disputeChanged`. Only a charged payment can be disputed, for at most what was charged and in its currency; `OPEN → WON | LOST`, never reopened (Stripe: `won` and `warning_closed` are won, `lost` is lost, everything else, inquiries included, is open). Events: `TripPaymentDisputed`, `TripPaymentDisputeClosed` (both for Balances). Evidence is sent in the Stripe Dashboard for now (no staff app yet). The fake gateway has no disputes.
 - **Security:** no card data beyond brand, last 4, expiry, fingerprint and the typed name; secrets only from the environment (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`; locally `.env.local`, read through `spring.config.import` and ignored by Git); the Stripe adapter refuses to start without them and refuses live keys unless `app.payments.live-mode=true`; every Stripe POST has an idempotency key made from our ids; logs carry ids only. Webhooks: `POST /api/v1/webhooks/payments` (public, signature checked on the raw body with Stripe's 5-minute tolerance, at most 256 KB, live events refused in test mode), every event id stored in `payments.processed_gateway_events` in the same transaction as its effect. Payments' own `api.advice.PaymentsErrorHandler` answers 503 (provider unreachable, nothing charged), 400 (bad webhook) and 429 with `Retry-After` (too many card setups or trip payments) before the shared handler.
-- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Parallel branches add migrations (`spring.flyway.out-of-order: true`): check main's highest version before adding one (slice 2 uses V43 in booking and V44 in payments, slice 3 V45, slice 4 V46 in balances, slice 5 V47 in payments and V48 in balances, slice 6 V49 in payments and V80–V81 in balances; payments and balances have V45–V49 and V80–V81, messaging took V50–V59 (V51 photos, V52 photos worked out when read), SMS uses V60 in hosts and V61 in booking, host profile photos use V70–V79, the host dashboard V90–V94 (V90 in booking), reviews V95–V99, ending a trip early V100–V104 (V100 and V102 in booking, V101 in payments), support V120–V129 (V120 in support)).
+- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Parallel branches add migrations (`spring.flyway.out-of-order: true`): check main's highest version before adding one (slice 2 uses V43 in booking and V44 in payments, slice 3 V45, slice 4 V46 in balances, slice 5 V47 in payments and V48 in balances, slice 6 V49 in payments and V80–V81 in balances; payments and balances have V45–V49 and V80–V81, messaging took V50–V59 (V51 photos, V52 photos worked out when read), SMS uses V60 in hosts and V61 in booking, host profile photos use V70–V79, the host dashboard V90–V94 (V90 in booking), reviews V95–V99, ending a trip early V100–V104 (V100 and V102 in booking, V101 in payments), support V120–V129 (V120 and V121 in support)).
 - Stripe does not onboard businesses registered in North Macedonia; see v1 plan section 3 before going live. Test mode only for now.
 
 ## 16a. Balances (host earnings and the ledger)
@@ -431,7 +431,8 @@ Plans: `docs/booking/delivery-v1-research-and-plan.md` (address within a radius)
 ## 25. Support (in-app support cases and the staff console)
 
 Research and plans: `docs/support/support-system-v1-research.md`, `support-system-v2-plan-in-app-messaging.md`, then
-`support-system-v3-separate-staff-app.md` (keep later iterations as new `-v4-...` files).
+`support-system-v3-separate-staff-app.md`, `support-system-v4-domain-driven-research.md`, then
+`support-system-v5-overdue-escalation-accounts.md` (keep later iterations as new `-v6-...` files).
 
 - **Own bounded context `support`**, schema `support`, built to become its own service: everything it needs from
   others is a port or an event, and it never changes another module (money and account actions stay with their
@@ -444,19 +445,28 @@ Research and plans: `docs/support/support-system-v1-research.md`, `support-syste
   solved). Rules in the aggregate: at most 5 unsolved cases per requester; a closed case never changes; internal cases
   take no public replies and are never shown to the requester; the requester's message reopens a solved case; a
   public agent reply stops the SLA clock and assigns an unassigned case to that agent; read markers only move forward.
+  **v5:** an urgent or high case whose reply is late registers `SupportReplyOverdue` once per due time
+  (`reportOverdue`, `overdue_reported_for`); a trip case's priority rises as the trip nears (`raisePriorityForTrip`:
+  `PriorityRules` again, only upwards, never after staff chose one, `priority_set_by_staff`; internal system line);
+  a suspended or closed account is noted on its unsolved cases (`requesterAccountChanged`, `requester_account_state`),
+  a closed account's pending case is solved without an email and a closed account takes notes only (422 on a reply).
 - **`CaseEntry`** (`support.case_entries`, audited): sequence per case, author (`REQUESTER`, `AGENT`, `SYSTEM`),
   visibility (`PUBLIC`, `INTERNAL` notes), text up to 5000. Saved with its locked case (section 8).
   **`SupportAgent`** (`support.agents`, id = the staff `sub`, linked by `PUT /admin/support/agents/me` on the first
   staff login). **`SupportMacro`** (`support.macros`): saved replies, retired, never deleted.
 - **Internal cases** from other modules' events (`MoneyEventsListener`, bean `supportMoneyEventsListener`, idempotent by
   `source_event_id`): `TripPaymentRefundFailed` (about the renter), `TripPaymentDisputed`, `PayoutFailed` (about the
-  host). **Housekeeping** (`CaseHousekeepingJob`, `app.support.housekeeping`, 15 minutes): cases pending on the
-  requester for `solve-pending-after` (10 days) are solved, solved cases are closed after `close-solved-after` (7 days),
-  each in its own transaction.
-- **Events** (`support.events`): `SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`. Notifications emails
+  host). Account events (`AccountEventsListener`, bean `supportAccountEventsListener`, each case `REQUIRES_NEW`).
+  **Housekeeping** (`CaseHousekeepingJob`, `app.support.housekeeping`, 15 minutes), each case in its own transaction:
+  trip priorities rechecked (trips starting within a day, through `ITripDirectory`), late replies reported, cases
+  pending on the requester for `solve-pending-after` (10 days) solved, solved cases closed after `close-solved-after`
+  (7 days).
+- **Events** (`support.events`): `SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`, `SupportReplyOverdue`.
+  Open host service `support.AgentContacts` (`AgentContact`: agent's name and email). Notifications emails
   the requester (`SUPPORT_CASE_RECEIVED`, `SUPPORT_REPLY`, `SUPPORT_CASE_SOLVED`, all `ACCOUNT`; never for internal
   cases) and alerts the support inbox about urgent cases (`SUPPORT_URGENT_ALERT` to `SUPPORT_ALERTS_EMAIL`, empty =
-  none, linking `STAFF_APP_URL` + `/cases/{id}`).
+  none, linking `STAFF_APP_URL` + `/cases/{id}`), and a late reply (`SUPPORT_REPLY_OVERDUE`) to the assigned agent,
+  or to `SUPPORT_ALERTS_EMAIL` when unassigned. Staff case responses carry `requesterAccountState`.
 - **API:** requesters (RENTER or HOST) `/api/v1/support/**`: `GET|POST /cases`, `GET /cases/{id}`,
   `GET|POST /cases/{id}/messages` (cursor `before`), `PUT /cases/{id}/read-marker` `{upToSequence}`,
   `POST /cases/{id}/resolution`, `PUT /cases/{id}/satisfaction`, `GET /unread`. Staff (STAFF)
