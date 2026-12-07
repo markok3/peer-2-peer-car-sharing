@@ -2,7 +2,6 @@ package com.carsharing.hosts.application.service.impl;
 
 import com.carsharing.hosts.application.dto.AcceptAgreementRequest;
 import com.carsharing.hosts.HostPhoneVerifier;
-import com.carsharing.hosts.application.dto.ChangePayoutAccountRequest;
 import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
@@ -13,6 +12,7 @@ import com.carsharing.hosts.domain.repository.UploadedImageRepository;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.PhoneNumber;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
+import com.carsharing.hosts.PayoutReadiness;
 import com.carsharing.hosts.application.mapper.HostAccountDtoMapper;
 import com.carsharing.hosts.application.service.IHostAccountService;
 import com.carsharing.hosts.domain.exception.HostAccountNotFoundException;
@@ -58,6 +58,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final HostAccountRepository hosts;
+    private final PayoutReadiness payoutReadiness;
     private final UploadedImageRepository images;
     private final HostPhoneVerifier phoneVerifier;
     private final HostAccountDtoMapper mapper;
@@ -76,7 +77,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
                     return existing;
                 })
                 .orElseGet(() -> HostAccount.open(id, name, email));
-        return mapper.toResponse(hosts.save(host));
+        return respond(hosts.save(host));
     }
 
     @Override
@@ -124,18 +125,13 @@ public class HostAccountServiceImpl implements IHostAccountService {
     }
 
     @Override
-    public HostAccountResponse changePayoutAccount(UUID me, ChangePayoutAccountRequest request) {
-        return change(me, host -> host.changePayoutAccount(mapper.toPayoutAccount(request)));
-    }
-
-    @Override
     public HostAccountResponse acceptAgreement(UUID me, AcceptAgreementRequest request) {
         return change(me, host -> host.acceptAgreement(request.version(), LocalDate.now(clock)));
     }
 
     @Override
     public HostAccountResponse activate(UUID me) {
-        return change(me, HostAccount::activate);
+        return change(me, host -> host.activate(payoutReadiness.isReady(me)));
     }
 
     @Override
@@ -154,7 +150,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
         HostAccount host = load(me);
         host.changeName(mapper.toPersonName(request));
         loginAccounts.changeName(KIND, me, host.getName());
-        return mapper.toResponse(hosts.save(host));
+        return respond(hosts.save(host));
     }
 
     @Override
@@ -166,7 +162,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
         if (loginAccounts.isEmailTaken(KIND, newEmail)) {
             throw new FieldRuleViolationException("newEmail", "Another account already uses this email");
         }
-        return mapper.toResponse(hosts.save(host));
+        return respond(hosts.save(host));
     }
 
     @Override
@@ -174,7 +170,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
         HostAccount host = load(me);
         host.confirmEmailChange(request.token(), clock.instant());
         loginAccounts.changeEmail(KIND, me, host.getEmail());
-        return mapper.toResponse(hosts.save(host));
+        return respond(hosts.save(host));
     }
 
     @Override
@@ -209,7 +205,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
     @Override
     @Transactional(readOnly = true)
     public HostAccountResponse getHost(UUID hostId) {
-        return mapper.toResponse(load(hostId));
+        return respond(load(hostId));
     }
 
     @Override
@@ -227,7 +223,12 @@ public class HostAccountServiceImpl implements IHostAccountService {
     private HostAccountResponse change(UUID hostId, Consumer<HostAccount> change) {
         HostAccount host = load(hostId);
         change.accept(host);
-        return mapper.toResponse(hosts.save(host));
+        return respond(hosts.save(host));
+    }
+
+    /** The response, with what is still missing (Balances says whether the payout account is ready). */
+    private HostAccountResponse respond(HostAccount host) {
+        return mapper.toResponse(host, payoutReadiness.isReady(host.getId().value()));
     }
 
     private HostAccount load(UUID hostId) {
