@@ -6,6 +6,9 @@ import com.carsharing.booking.events.BookingConfirmed;
 import com.carsharing.booking.events.BookingDeclined;
 import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
+import com.carsharing.booking.events.EarlyReturnAccepted;
+import com.carsharing.booking.events.EarlyReturnDeclined;
+import com.carsharing.booking.events.EarlyReturnRequested;
 import com.carsharing.booking.events.PickUpReminderIssued;
 import com.carsharing.booking.events.ReturnReminderIssued;
 import com.carsharing.booking.events.TripStarted;
@@ -188,6 +191,49 @@ public class BookingNotificationsListener {
             notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.BOOKING_COMPLETED_HOST,
                     Map.of("bookingId", event.bookingId().toString(), "carName", car(event.carName())));
         }
+    }
+
+    @ApplicationModuleListener
+    void notifyHost(EarlyReturnRequested event) {
+        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.EARLY_RETURN_REQUESTED_HOST,
+                Map.of(
+                        "bookingId", event.bookingId().toString(),
+                        "renterFirstName", Objects.requireNonNullElse(event.renterFirstName(), "The renter"),
+                        "carName", car(event.carName()),
+                        "returnDate", day(event.returnDate()),
+                        "bookedReturnDate", day(event.bookedReturnDate()),
+                        "renterMessage", quoted("They wrote", event.message())));
+    }
+
+    @ApplicationModuleListener
+    void notifyRenter(EarlyReturnAccepted event) {
+        String refundLine = event.refund().isPositive()
+                ? "\n\nThe host gives back %s for the unused days. It goes back to the card you paid with."
+                .formatted(price(event.refund()))
+                : "";
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.EARLY_RETURN_ACCEPTED_RENTER,
+                Map.of(
+                        "bookingId", event.bookingId().toString(),
+                        "carName", car(event.carName()),
+                        "returnDate", day(event.returnDate()),
+                        "refundLine", refundLine,
+                        "hostMessage", quoted("The host wrote", event.message())));
+    }
+
+    @ApplicationModuleListener
+    void notifyRenter(EarlyReturnDeclined event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.EARLY_RETURN_DECLINED_RENTER,
+                Map.of(
+                        "bookingId", event.bookingId().toString(),
+                        "carName", car(event.carName()),
+                        "returnDate", day(event.returnDate()),
+                        "bookedReturnDate", day(event.bookedReturnDate()),
+                        "hostMessage", quoted("The host wrote", event.message())));
+    }
+
+    /** An optional note as its own paragraph ({@code \n\nThe host wrote: "..."}), or nothing. */
+    private static String quoted(String who, String message) {
+        return Objects.isNull(message) ? "" : "\n\n%s: \"%s\"".formatted(who, message);
     }
 
     private static Map<String, String> confirmation(BookingConfirmed event) {
