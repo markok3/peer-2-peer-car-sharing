@@ -136,6 +136,8 @@ app:
     request-response-window: ${BOOKING_REQUEST_RESPONSE_WINDOW:PT24H}
     # Development only: ignore the hosts' advance notice so a trip can start today. Set SAME_DAY_BOOKING=false in production.
     same-day-booking: ${SAME_DAY_BOOKING:true}
+    # A booking needs an authorized payment hold (Payments). false only to book without paying while developing.
+    payment-required: ${BOOKING_PAYMENT_REQUIRED:true}
 
   hosts:
     phone-verification-required: ${PHONE_VERIFICATION_REQUIRED:false}
@@ -148,6 +150,7 @@ app:
     gateway: ${PAYMENTS_GATEWAY:fake}             # fake | stripe
     live-mode: ${PAYMENTS_LIVE_MODE:false}
     settlement-currency: ${PAYMENTS_SETTLEMENT_CURRENCY:EUR}
+    unlinked-holds-check: PT5M                    # how often holds no booking used (after 30 minutes) are released
     stripe:
       secret-key: ${STRIPE_SECRET_KEY:}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}

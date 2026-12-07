@@ -2,6 +2,7 @@ package com.carsharing.payments.domain.model;
 
 import com.carsharing.payments.domain.exception.CardSetupLimitReachedException;
 import com.carsharing.payments.domain.exception.SavedCardNotFoundException;
+import com.carsharing.payments.domain.exception.TripPaymentLimitReachedException;
 import com.carsharing.payments.events.PaymentMethodAdded;
 import com.carsharing.payments.events.PaymentMethodRemoved;
 import com.carsharing.shared.domain.BaseAggregateRoot;
@@ -44,6 +45,7 @@ import org.hibernate.envers.NotAudited;
  * <ul>
  *   <li>At most {@value #MAX_CARD_SETUPS_PER_HOUR} card setups per hour (guards against card testing: trying stolen
  *       card numbers through our form).</li>
+ *   <li>At most {@value #MAX_TRIP_PAYMENTS_PER_HOUR} trip payments (holds on the renter's cards) per hour.</li>
  *   <li>At most {@value #MAX_ACTIVE_CARDS} saved cards. The same card (same provider fingerprint) is never saved
  *       twice: saving it again returns the card already saved, so a retried request is harmless.</li>
  *   <li>The first card is the default; removing the default makes the newest other card the default.</li>
@@ -64,7 +66,9 @@ public class PaymentProfile extends BaseAggregateRoot {
 
     public static final int MAX_ACTIVE_CARDS = 10;
     public static final int MAX_CARD_SETUPS_PER_HOUR = 5;
+    public static final int MAX_TRIP_PAYMENTS_PER_HOUR = 10;
     private static final Duration SETUP_WINDOW = Duration.ofHours(1);
+    private static final Duration PAYMENT_WINDOW = Duration.ofHours(1);
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -79,6 +83,11 @@ public class PaymentProfile extends BaseAggregateRoot {
     private Instant setupWindowStartedAt;
 
     private int setupsInWindow;
+
+    /** Start of the current one-hour window of trip payments, and how many were started in it. */
+    private Instant paymentWindowStartedAt;
+
+    private int paymentsInWindow;
 
     @OneToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.EAGER)
     @JoinColumn(name = "renter_id", insertable = false, updatable = false)
@@ -169,6 +178,25 @@ public class PaymentProfile extends BaseAggregateRoot {
         if (card.getDetails().isExpiredIn(thisMonth)) {
             throw new BusinessRuleViolationException("This card has expired. Choose another card.");
         }
+        return card;
+    }
+
+    /**
+     * The renter starts paying for a trip with one of their cards: the card must be theirs, usable and unexpired,
+     * and the trip payment counts toward the hourly limit (each one places a hold on the card).
+     *
+     * @return the card to pay with
+     */
+    public SavedCard startTripPayment(SavedCardId cardId, YearMonth thisMonth, Instant now) {
+        SavedCard card = cardToPayWith(cardId, thisMonth);
+        if (Objects.isNull(paymentWindowStartedAt) || !now.isBefore(paymentWindowStartedAt.plus(PAYMENT_WINDOW))) {
+            this.paymentWindowStartedAt = now;
+            this.paymentsInWindow = 0;
+        }
+        if (paymentsInWindow >= MAX_TRIP_PAYMENTS_PER_HOUR) {
+            throw new TripPaymentLimitReachedException(paymentWindowStartedAt.plus(PAYMENT_WINDOW));
+        }
+        this.paymentsInWindow++;
         return card;
     }
 
