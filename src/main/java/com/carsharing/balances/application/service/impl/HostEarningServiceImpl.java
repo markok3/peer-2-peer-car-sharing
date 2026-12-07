@@ -107,13 +107,13 @@ public class HostEarningServiceImpl implements IHostEarningService {
         }
         HostEarning earning = earningOf(event.tripPaymentId());
         if (event.lost()) {
-            HostEarning.DisputeLoss loss = earning.disputeLost(event.amountMinor());
+            earning.disputeLost();
             earnings.save(earning);
             ledger.record(JournalEntry.disputeLost(earning.getHostId(), earning.getBookingId(), event.tripPaymentId(),
-                    event.disputeId(), earning.getId().value(), loss.feePart(), loss.netPart(), loss.uncovered(),
-                    loss.fromAvailable(), event.currency(), event.disputeReference(), event.closedAt()));
-            log.warn("Dispute {} of trip payment {} lost: {} taken back (host {}, platform loss {})",
-                    event.disputeId(), event.tripPaymentId(), event.amountMinor(), loss.netPart(), loss.uncovered());
+                    event.disputeId(), earning.getId().value(), event.amountMinor(), event.currency(),
+                    event.disputeReference(), event.closedAt()));
+            log.warn("Dispute {} of trip payment {} lost: {} {} is the platform's loss", event.disputeId(),
+                    event.tripPaymentId(), event.amountMinor(), event.currency());
         } else {
             earning.disputeWon();
             earnings.save(earning);

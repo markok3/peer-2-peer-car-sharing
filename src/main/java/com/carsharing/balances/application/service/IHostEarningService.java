@@ -21,7 +21,7 @@ public interface IHostEarningService {
     /** A renter's bank disputes the trip's payment: the money is held against the host, whose payouts stop. */
     void disputeOpened(TripPaymentDisputed event);
 
-    /** The bank decided: won, the money is back; lost, it is taken from the fee and the host's share. */
+    /** The bank decided: won, the money is back; lost, the platform bears it and the host keeps their share. */
     void disputeClosed(TripPaymentDisputeClosed event);
 
     /** The trip ended or the booking was cancelled: the dispute window starts. */
