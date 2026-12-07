@@ -26,7 +26,7 @@ This file is the source of truth for how code in this project is structured. Fol
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
@@ -116,7 +116,7 @@ peer-2-peer-car-sharing/
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
     │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
-    │   ├── renters | hosts | listing | booking | inspections | notifications | media | vehiclecatalog
+    │   ├── renters | hosts | listing | booking | inspections | payments | notifications | media | vehiclecatalog
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -125,7 +125,7 @@ peer-2-peer-car-sharing/
     │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
-        └── db/migration/{shared,renters,hosts,listing,booking,inspections,media}
+        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,media}
 ```
 
 ## 6. Records
@@ -234,7 +234,7 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 12. Database and Docker
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
 - S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
@@ -276,9 +276,17 @@ Design and reasons: `docs/listing/listing-wizard-v1-step-by-step.md` (keep later
 - **Vehicle catalog:** `vehiclecatalog` (generic subdomain) serves model years (current − 20 … current + 1), makes, models and VIN decoding. Port `IVehicleDataSource` (adapter `VpicVehicleDataSource`, NHTSA vPIC, cached) plus `ICuratedCatalog` (`CsvCuratedCatalog`: `resources/vehiclecatalog/{makes,models,wmi}.csv` for EU models and makes). Hosts may always override what it suggests.
 - **Phone codes:** only a log provider exists. `app.notifications.phone-verification.fixed-code` (`PHONE_VERIFICATION_FIXED_CODE`) makes every code fixed, for local scripts only; never set it in production.
 
-## 16. Payments (planned)
+## 16. Payments
 
-Not built yet. Plan: `docs/payments/payments-v1-plan.md` (keep later iterations as new `-v2-...` files): a `payments` module behind the in-house port `IPaymentGateway` (a fake adapter for local development, a Stripe test-mode adapter); no provider types, ids or names outside `payments.infrastructure.gateway.<provider>`. Stripe does not onboard businesses registered in North Macedonia; see the plan's section 3 before going live.
+Plans: `docs/payments/payments-v1-plan.md`, `payments-v2-plan-host-balances.md`, then `payments-v3-plan-stripe-checked.md` (the one being built; keep later iterations as new `-v4-...` files). Built in slices (v3 section 9); slice 1 (saved cards) is done.
+
+- **Own bounded context `payments`**, the renter's side of money: `PaymentProfile` (one per renter, id = renter id, `payments.payment_profiles`) with its `SavedCard` entities (`payments.saved_cards`), later `TripPayment`. What the platform owes hosts goes into a separate context, `balances` (v3 section 4), which learns everything from Payments' events. Payments depends only on `shared` (slice 2 adds `booking` for `TripQuotes` and `PaymentAuthorizations`).
+- **The provider is hidden** behind `application.port.IPaymentGateway` (in-house words: payer, card setup, hold, charge, refund). Adapters: `infrastructure.gateway.fake.FakePaymentGateway` (default, no network, no money) and `infrastructure.gateway.stripe.StripePaymentGateway` (`app.payments.gateway=stripe`); only `infrastructure.gateway.stripe` imports `com.stripe.*`. Provider objects are stored as opaque `GatewayReference`s; no provider id, name or type in the API, events, DTOs or other modules.
+- **Rules in the aggregate:** at most 5 card setups per renter per hour (card testing), at most 10 saved cards, the same card (provider fingerprint) is saved once (a retry returns the saved card), the first card is the default, removing the default promotes the newest other card, a card paying for an unsettled trip can't be removed, a renter only pays with their own non-expired cards (`cardToPayWith`). Cards are never deleted (`removedAt`); a removed card is forgotten at the provider by Payments' own listener (`PaymentMethodRemoved`).
+- **Saving a card:** `POST /api/v1/payments/me/card-setups` (opens the payer once, counts the setup, returns `{setupId, clientToken}` with `Cache-Control: no-store`), the browser confirms it in the provider's fields (3-D Secure in the provider's modal), `POST /payments/me/payment-methods {setupId}` re-reads the setup from the provider (must have succeeded and belong to this payer). Also `GET /payments/me/payment-methods`, `PUT /payments/me/default-payment-method`, `POST /payments/me/payment-methods/{id}/removal`, and the public `GET /api/v1/payments/config` (`fake` or `stripe`, no keys).
+- **Security:** no card data beyond brand, last 4, expiry, fingerprint and the typed name; secrets only from the environment (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`; locally `.env.local`, read through `spring.config.import` and ignored by Git); the Stripe adapter refuses to start without them and refuses live keys unless `app.payments.live-mode=true`; every Stripe POST has an idempotency key made from our ids; logs carry ids only. Webhooks: `POST /api/v1/webhooks/payments` (public, signature checked on the raw body with Stripe's 5-minute tolerance, at most 256 KB, live events refused in test mode), every event id stored in `payments.processed_gateway_events` in the same transaction as its effect. Payments' own `api.advice.PaymentsErrorHandler` answers 503 (provider unreachable, nothing charged), 400 (bad webhook) and 429 with `Retry-After` (too many card setups) before the shared handler.
+- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Payments' migrations use versions V40–V49 (`spring.flyway.out-of-order: true`, because parallel branches add migrations).
+- Stripe does not onboard businesses registered in North Macedonia; see v1 plan section 3 before going live. Test mode only for now.
 
 ## 17. Trip inspections (check-in and check-out)
 
