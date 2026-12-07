@@ -3,6 +3,8 @@ package com.carsharing.booking.domain.model;
 import com.carsharing.booking.domain.enums.BookingMode;
 import com.carsharing.booking.domain.enums.BookingStatus;
 import com.carsharing.booking.domain.enums.DeclineReason;
+import com.carsharing.booking.domain.enums.CancellingParty;
+import com.carsharing.booking.domain.enums.CancellationReason;
 import com.carsharing.booking.events.BookingDeclined;
 import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
@@ -118,6 +120,17 @@ public class Booking extends BaseAggregateRoot {
 
     /** The host's optional message to the renter when declining. */
     private String declineMessage;
+
+    /** Cancelled bookings only: who cancelled, when, why, and their optional message to the other side. */
+    @Enumerated(EnumType.STRING)
+    private CancellingParty cancelledBy;
+
+    private Instant cancelledAt;
+
+    @Enumerated(EnumType.STRING)
+    private CancellationReason cancelReason;
+
+    private String cancelMessage;
 
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
@@ -280,7 +293,12 @@ public class Booking extends BaseAggregateRoot {
         }
     }
 
-    public void cancel(UUID actor, LocalDate today) {
+    /**
+     * The renter or the host cancels a confirmed booking before its pick-up day. The host must say why (the renter
+     * is told); the dates are freed on the car's calendar afterwards ({@link BookingCancelled}). Happy path only: no
+     * fees or refund rules yet.
+     */
+    public void cancel(UUID actor, CancellationReason reason, String message, Instant now, LocalDate today) {
         ensureVisibleTo(actor);
         if (status != BookingStatus.CONFIRMED) {
             throw new BusinessRuleViolationException("Only a confirmed booking can be cancelled");
@@ -288,9 +306,18 @@ public class Booking extends BaseAggregateRoot {
         if (!today.isBefore(period.startDate())) {
             throw new BusinessRuleViolationException("A booking can only be cancelled before its start date");
         }
+        CancellingParty party = hostId.value().equals(actor) ? CancellingParty.HOST : CancellingParty.RENTER;
+        if (party == CancellingParty.HOST && Objects.isNull(reason)) {
+            throw new BusinessRuleViolationException("Tell the renter why you cancel");
+        }
         this.status = BookingStatus.CANCELLED;
+        this.cancelledBy = party;
+        this.cancelledAt = Guard.notNull(now, "now");
+        this.cancelReason = reason;
+        this.cancelMessage = Objects.isNull(message) || message.isBlank() ? null : message.strip();
         registerEvent(BookingCancelled.of(id.value(), listingId.value(), renterId.value(), hostId.value(), actor,
-                period.startDate(), period.endDate()));
+                period.startDate(), period.endDate(), party.name(),
+                Objects.isNull(reason) ? null : reason.name(), cancelMessage, carName()));
     }
 
     /**

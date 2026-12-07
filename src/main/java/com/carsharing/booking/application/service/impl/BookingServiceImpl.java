@@ -2,6 +2,7 @@ package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.application.config.BookingProperties;
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.CancelBookingRequest;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.application.dto.DeclineBookingRequest;
 import com.carsharing.booking.application.enums.BookingRole;
@@ -102,9 +103,9 @@ public class BookingServiceImpl implements IBookingService {
     }
 
     @Override
-    public BookingResponse cancel(UUID actor, UUID id) {
+    public BookingResponse cancel(UUID actor, UUID id, CancelBookingRequest request) {
         Booking booking = load(mapper.toBookingId(id));
-        booking.cancel(actor, today());
+        booking.cancel(actor, request.reason(), request.message(), clock.instant(), today());
         return mapper.toResponse(bookings.save(booking));
     }
 

@@ -1,6 +1,7 @@
 package com.carsharing.booking.application.service;
 
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.CancelBookingRequest;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.application.dto.DeclineBookingRequest;
 import com.carsharing.booking.application.enums.BookingRole;
@@ -30,7 +31,8 @@ public interface IBookingService {
 
     BookingResponse decline(UUID actor, UUID id, DeclineBookingRequest request);
 
-    BookingResponse cancel(UUID actor, UUID id);
+    /** The renter or the host cancels a confirmed booking before pick-up; the host must give a reason. */
+    BookingResponse cancel(UUID actor, UUID id, CancelBookingRequest request);
 
     /** The renter picks up the car and starts the trip. */
     BookingResponse startTrip(UUID actor, UUID id);

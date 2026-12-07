@@ -29,6 +29,8 @@ public enum EmailTemplate {
     BOOKING_REQUEST_EXPIRED_RENTER("booking-request-expired-renter", "carName", "startDate", "endDate"),
     BOOKING_REQUEST_EXPIRED_HOST("booking-request-expired-host", "carName", "startDate", "endDate"),
     BOOKING_CANCELLED("booking-cancelled", "bookingId", "startDate", "endDate", "cancelledBy"),
+    BOOKING_CANCELLED_BY_HOST_RENTER("booking-cancelled-by-host-renter", "carName", "startDate", "endDate", "reason",
+            "hostMessage"),
     BOOKING_COMPLETED("booking-completed", "bookingId"),
     TRIP_STARTED_HOST("trip-started-host", "bookingId", "carName", "endDate"),
     BOOKING_COMPLETED_HOST("booking-completed-host", "bookingId", "carName");
