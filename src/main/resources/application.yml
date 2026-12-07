@@ -70,6 +70,7 @@ app:
   # the emails to the log (no mail server needed).
   notifications:
     app-url: ${APP_URL:http://localhost:3000}
+    zone: ${BOOKING_ZONE:Europe/Skopje}     # times in emails (a request's deadline) are written in this zone
     email:
       provider: ${NOTIFICATIONS_EMAIL_PROVIDER:smtp}    # smtp | sendgrid | log
       from-address: ${NOTIFICATIONS_EMAIL_FROM:no-reply@carsharing.local}
@@ -87,6 +88,25 @@ app:
   # Public images get permanent URLs <public-base-url>/public/<id>/v<spec>/<variant>.webp; private ones presigned URLs.
   # Hosts: while there is no SMS provider, any well-formed mobile number is accepted without a code. Set
   # PHONE_VERIFICATION_REQUIRED=true to require the code (IPhoneVerification; locally the code is in the log).
+  # Renters module: the automatic driver's license check (no staff). "fake" serves a local page with Approve / Ask to
+  # retry (scripts/seed-demo.sh uses it); "veriff" opens a Veriff session and receives its decision webhook at
+  # <api-url>/api/v1/webhooks/license-checks (signed with the shared secret, header X-HMAC-SIGNATURE).
+  renters:
+    license-verification:
+      provider: ${LICENSE_VERIFICATION_PROVIDER:fake}   # fake | veriff
+      app-url: ${APP_URL:http://localhost:3000}
+      api-url: ${API_URL:http://localhost:8080}
+      veriff:
+        base-url: ${VERIFF_BASE_URL:https://stationapi.veriff.com}
+        api-key: ${VERIFF_API_KEY:}
+        shared-secret: ${VERIFF_SHARED_SECRET:}
+
+  # Booking module: dates are calendar days in this zone; a request the host doesn't answer expires after the window
+  # (or at the start of the pick-up day, whichever is first).
+  booking:
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+    request-response-window: ${BOOKING_REQUEST_RESPONSE_WINDOW:PT24H}
+
   hosts:
     phone-verification-required: ${PHONE_VERIFICATION_REQUIRED:false}
 

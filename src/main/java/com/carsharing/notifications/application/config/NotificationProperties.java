@@ -13,6 +13,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("app.notifications")
 public record NotificationProperties(
         @DefaultValue("http://localhost:3000") String appUrl,
+        @DefaultValue("Europe/Skopje") java.time.ZoneId zone,
         @DefaultValue EmailProvider email,
         @DefaultValue PhoneVerificationProvider phoneVerification
 ) {

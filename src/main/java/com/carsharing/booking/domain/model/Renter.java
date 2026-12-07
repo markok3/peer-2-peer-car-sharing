@@ -58,13 +58,6 @@ public class Renter extends BaseAggregateRoot {
         this.licenseValidUntil = Guard.notNull(validUntil, "licenseValidUntil");
     }
 
-    /**
-     * A new license was submitted and is not verified yet.
-     */
-    public void licenseUnverified() {
-        this.licenseValidUntil = null;
-    }
-
     public void deactivate() {
         this.active = false;
     }

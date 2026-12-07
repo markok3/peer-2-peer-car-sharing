@@ -1,6 +1,13 @@
 package com.carsharing.booking.application.mapper;
 
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.CalendarBlockResponse;
+import com.carsharing.booking.application.dto.HostCalendarResponse;
+import com.carsharing.booking.application.dto.HostCarResponse;
+import com.carsharing.booking.domain.model.BlockId;
+import com.carsharing.booking.domain.model.CalendarBlock;
+import com.carsharing.booking.domain.model.CarCalendar;
+import com.carsharing.booking.application.dto.UnavailablePeriodResponse;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.domain.model.Booking;
 import com.carsharing.booking.domain.model.BookingId;
@@ -19,14 +26,69 @@ public interface BookingDtoMapper {
 
     DateRange toPeriod(CreateBookingRequest request);
 
+    @Mapping(target = "id", source = "booking.id")
+    @Mapping(target = "listingId", source = "booking.listingId")
+    @Mapping(target = "renterId", source = "booking.renterId")
+    @Mapping(target = "hostId", source = "booking.hostId")
+    @Mapping(target = "status", source = "booking.status")
+    @Mapping(target = "bookingMode", source = "booking.bookingMode")
+    @Mapping(target = "placedAt", source = "booking.placedAt")
+    @Mapping(target = "responseDeadline", source = "booking.responseDeadline")
+    @Mapping(target = "declineReason", source = "booking.declineReason")
+    @Mapping(target = "declineMessage", source = "booking.declineMessage")
+    @Mapping(target = "renterFirstName", source = "booking.renterFirstName")
+    @Mapping(target = "startDate", source = "booking.period.startDate")
+    @Mapping(target = "endDate", source = "booking.period.endDate")
+    @Mapping(target = "days", expression = "java(booking.getPeriod().days())")
+    @Mapping(target = "totalPriceAmount", source = "booking.totalPrice.amount")
+    @Mapping(target = "totalPriceCurrency", source = "booking.totalPrice.currency")
+    @Mapping(target = "dailyPriceAmount", source = "booking.dailyPrice.amount")
+    @Mapping(target = "carName", source = "booking.carSummary.carName")
+    @Mapping(target = "thumbnailUrl", source = "booking.carSummary.thumbnailUrl")
+    @Mapping(target = "city", source = "booking.carSummary.city")
+    @Mapping(target = "pickupAddress", expression = "java(booking.visiblePickupAddress())")
+    @Mapping(target = "overlapsPendingRequest", source = "overlapsPendingRequest")
+    BookingResponse toResponse(Booking booking, boolean overlapsPendingRequest);
+
+    default BookingResponse toResponse(Booking booking) {
+        return toResponse(booking, false);
+    }
+
+    default List<BookingResponse> toResponses(List<Booking> bookings) {
+        return bookings.stream().map(this::toResponse).toList();
+    }
+
     @Mapping(target = "startDate", source = "period.startDate")
     @Mapping(target = "endDate", source = "period.endDate")
-    @Mapping(target = "days", expression = "java(booking.getPeriod().days())")
-    @Mapping(target = "totalPriceAmount", source = "totalPrice.amount")
-    @Mapping(target = "totalPriceCurrency", source = "totalPrice.currency")
-    BookingResponse toResponse(Booking booking);
+    CalendarBlockResponse toBlockResponse(CalendarBlock block);
 
-    List<BookingResponse> toResponses(List<Booking> bookings);
+    List<CalendarBlockResponse> toBlockResponses(List<CalendarBlock> blocks);
+
+    @Mapping(target = "listingId", source = "calendar.listingId")
+    @Mapping(target = "carName", source = "calendar.carSummary.carName")
+    @Mapping(target = "thumbnailUrl", source = "calendar.carSummary.thumbnailUrl")
+    @Mapping(target = "dailyPriceAmount", source = "calendar.dailyPrice.amount")
+    @Mapping(target = "dailyPriceCurrency", source = "calendar.dailyPrice.currency")
+    @Mapping(target = "bookingMode", source = "calendar.terms.bookingMode")
+    @Mapping(target = "bookable", source = "calendar.bookable")
+    HostCalendarResponse toHostCalendar(CarCalendar calendar, List<BookingResponse> bookings,
+                                        List<BookingResponse> requests, List<CalendarBlockResponse> blocks);
+
+    @Mapping(target = "listingId", source = "listingId")
+    @Mapping(target = "carName", source = "carSummary.carName")
+    @Mapping(target = "thumbnailUrl", source = "carSummary.thumbnailUrl")
+    @Mapping(target = "dailyPriceAmount", source = "dailyPrice.amount")
+    @Mapping(target = "dailyPriceCurrency", source = "dailyPrice.currency")
+    @Mapping(target = "bookingMode", source = "terms.bookingMode")
+    HostCarResponse toHostCar(CarCalendar calendar);
+
+    default UUID toUuid(BlockId id) {
+        return id.value();
+    }
+
+    UnavailablePeriodResponse toUnavailablePeriod(DateRange period);
+
+    List<UnavailablePeriodResponse> toUnavailablePeriods(List<DateRange> periods);
 
     default UUID toUuid(BookingId id) {
         return id.value();

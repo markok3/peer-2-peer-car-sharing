@@ -6,7 +6,6 @@ package com.carsharing.hosts.domain.enums;
 public enum OnboardingItem {
     PROFILE_PHOTO,
     PHONE_NUMBER,
-    DRIVER_LICENSE,
     PAYOUT_ACCOUNT,
     CONTRACTOR_AGREEMENT
 }

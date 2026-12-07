@@ -1,9 +1,19 @@
 package com.carsharing.booking.application.dto;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * A booking as its renter and its host see it. The car fields are the car as it was when the renter booked;
+ * they and the other plan v5 fields are {@code null} on older bookings.
+ *
+ * @param endDate                the return day
+ * @param pickupAddress          shown once the booking is confirmed
+ * @param responseDeadline       requests only: when the request expires unless the host answers
+ * @param overlapsPendingRequest hosts' lists only: another request for this car asks for some of the same days
+ */
 public record BookingResponse(
         UUID id,
         UUID listingId,
@@ -14,6 +24,18 @@ public record BookingResponse(
         long days,
         BigDecimal totalPriceAmount,
         String totalPriceCurrency,
-        String status
+        BigDecimal dailyPriceAmount,
+        String status,
+        String bookingMode,
+        Instant placedAt,
+        Instant responseDeadline,
+        String declineReason,
+        String declineMessage,
+        String carName,
+        String thumbnailUrl,
+        String city,
+        String pickupAddress,
+        String renterFirstName,
+        boolean overlapsPendingRequest
 ) {
 }

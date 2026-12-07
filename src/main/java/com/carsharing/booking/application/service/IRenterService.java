@@ -10,7 +10,5 @@ public interface IRenterService {
 
     void licenseVerified(RenterId renterId, LocalDate validUntil);
 
-    void licenseSubmitted(RenterId renterId);
-
     void deactivated(RenterId renterId);
 }
