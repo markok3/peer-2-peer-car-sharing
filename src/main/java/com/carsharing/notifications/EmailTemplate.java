@@ -48,12 +48,18 @@ public enum EmailTemplate {
     /** The renter asks to return the car before the booked return day ({@code renterMessage} is empty or a quote). */
     EARLY_RETURN_REQUESTED_HOST("early-return-requested-host", "bookingId", "renterFirstName", "carName",
             "returnDate", "bookedReturnDate", "renterMessage"),
-    /** The host accepted the early return ({@code refundLine} and {@code hostMessage} are empty or a sentence). */
+    /**
+     * The host accepted the early return; the refund follows once the car is back ({@code refundLine} and
+     * {@code hostMessage} are empty or a sentence).
+     */
     EARLY_RETURN_ACCEPTED_RENTER("early-return-accepted-renter", "bookingId", "carName", "returnDate", "refundLine",
             "hostMessage"),
     /** The host keeps the booked return day. */
     EARLY_RETURN_DECLINED_RENTER("early-return-declined-renter", "bookingId", "carName", "returnDate",
             "bookedReturnDate", "hostMessage"),
+    /** The agreed early return day passed with the trip under way: no refund, the booked return day stands. */
+    EARLY_RETURN_MISSED_RENTER("early-return-missed-renter", "bookingId", "carName", "returnDate",
+            "bookedReturnDate"),
     /** The renter reviewed the trip; the host hasn't yet: write yours to read theirs (Reviews). */
     REVIEW_WAITING_HOST("review-waiting-host", "bookingId", "renterName", "carName", "closesAt"),
     /** The host reviewed the renter; the renter hasn't yet: write yours to read theirs (Reviews). */

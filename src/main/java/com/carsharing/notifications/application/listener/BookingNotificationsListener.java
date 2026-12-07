@@ -8,6 +8,7 @@ import com.carsharing.booking.events.BookingRequestExpired;
 import com.carsharing.booking.events.BookingRequested;
 import com.carsharing.booking.events.EarlyReturnAccepted;
 import com.carsharing.booking.events.EarlyReturnDeclined;
+import com.carsharing.booking.events.EarlyReturnMissed;
 import com.carsharing.booking.events.EarlyReturnRequested;
 import com.carsharing.booking.events.PickUpReminderIssued;
 import com.carsharing.booking.events.ReturnReminderIssued;
@@ -208,8 +209,8 @@ public class BookingNotificationsListener {
     @ApplicationModuleListener
     void notifyRenter(EarlyReturnAccepted event) {
         String refundLine = event.refund().isPositive()
-                ? "\n\nThe host gives back %s for the unused days. It goes back to the card you paid with."
-                .formatted(price(event.refund()))
+                ? ("\n\nThe host gives back %s for the unused days. It goes back to the card you paid with once "
+                + "you end the trip on %s.").formatted(price(event.refund()), day(event.returnDate()))
                 : "";
         notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.EARLY_RETURN_ACCEPTED_RENTER,
                 Map.of(
@@ -229,6 +230,16 @@ public class BookingNotificationsListener {
                         "returnDate", day(event.returnDate()),
                         "bookedReturnDate", day(event.bookedReturnDate()),
                         "hostMessage", quoted("The host wrote", event.message())));
+    }
+
+    @ApplicationModuleListener
+    void notifyRenter(EarlyReturnMissed event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.EARLY_RETURN_MISSED_RENTER,
+                Map.of(
+                        "bookingId", event.bookingId().toString(),
+                        "carName", car(event.carName()),
+                        "returnDate", day(event.returnDate()),
+                        "bookedReturnDate", day(event.bookedReturnDate())));
     }
 
     /** An optional note as its own paragraph ({@code \n\nThe host wrote: "..."}), or nothing. */
