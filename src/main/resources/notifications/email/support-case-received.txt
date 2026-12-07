@@ -1,0 +1,10 @@
+Subject: We got your request: {subject}
+
+Hi {firstName},
+
+thanks for getting in touch. Your request "{subject}" is with our support team, and we'll answer you in the app.
+You can add details or photos any time: {appUrl}{casePath}
+
+If you're unsafe or there's an emergency, call 112 first.
+
+The Car Sharing team
