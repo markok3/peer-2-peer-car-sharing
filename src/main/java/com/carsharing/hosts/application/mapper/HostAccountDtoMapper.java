@@ -13,6 +13,7 @@ import com.carsharing.shared.domain.Email;
 import com.carsharing.shared.domain.PersonName;
 import com.carsharing.shared.domain.PhoneNumber;
 import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.hosts.application.dto.ChangeNameRequest;
 import com.carsharing.hosts.domain.model.EmailPreferences;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import com.carsharing.shared.security.AuthenticatedUser;
@@ -30,11 +31,20 @@ public interface HostAccountDtoMapper {
     @Mapping(target = "value", source = "email")
     Email toEmail(AuthenticatedUser user);
 
+    /** Name from the Settings form. */
+    PersonName toPersonName(ChangeNameRequest request);
+
+    default Email toEmail(String email) {
+        return new Email(email);
+    }
+
     PayoutAccount toPayoutAccount(ChangePayoutAccountRequest request);
 
     @Mapping(target = "firstName", source = "name.firstName")
     @Mapping(target = "lastName", source = "name.lastName")
     @Mapping(target = "email", source = "email.value")
+    @Mapping(target = "pendingEmail", source = "pendingEmailChange.newEmail")
+    @Mapping(target = "pendingEmailExpiresAt", source = "pendingEmailChange.expiresAt")
     @Mapping(target = "phoneNumber", source = "phoneNumber.value")
     @Mapping(target = "missingForActivation", expression = "java(account.missingForActivation().stream()"
             + ".map(Enum::name).collect(java.util.stream.Collectors.toSet()))")

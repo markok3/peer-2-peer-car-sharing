@@ -6,6 +6,10 @@ import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
 import com.carsharing.hosts.application.dto.ChangeEmailPreferencesRequest;
+import com.carsharing.hosts.application.dto.ChangeNameRequest;
+import com.carsharing.hosts.application.dto.ChangePasswordRequest;
+import com.carsharing.hosts.application.dto.ConfirmEmailChangeRequest;
+import com.carsharing.hosts.application.dto.RequestEmailChangeRequest;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
 import com.carsharing.hosts.application.service.IHostAccountService;
 import com.carsharing.shared.security.AuthenticatedUser;
@@ -87,6 +91,42 @@ public class HostAccountController {
     public HostAccountResponse changeEmailPreferences(@CurrentAccount UUID me,
                                                 @Valid @RequestBody ChangeEmailPreferencesRequest request) {
         return hostAccountService.changeEmailPreferences(me, request);
+    }
+
+    /** Changes the name of the login and the account. */
+    @PutMapping("/name")
+    public HostAccountResponse changeName(@CurrentAccount UUID me, @Valid @RequestBody ChangeNameRequest request) {
+        return hostAccountService.changeName(me, request);
+    }
+
+    /**
+     * Asks to change the email (needs the current password): the new address gets a confirmation link, the current
+     * one a notice. 422 with {@code fieldErrors.currentPassword} for a wrong password, 429 after too many.
+     */
+    @PostMapping("/email-change")
+    public HostAccountResponse requestEmailChange(@CurrentAccount UUID me,
+                                                  @Valid @RequestBody RequestEmailChangeRequest request) {
+        return hostAccountService.requestEmailChange(me, request);
+    }
+
+    /** Confirms the pending email change with the token from the link. */
+    @PostMapping("/email-change/confirmation")
+    public HostAccountResponse confirmEmailChange(@CurrentAccount UUID me,
+                                                  @Valid @RequestBody ConfirmEmailChangeRequest request) {
+        return hostAccountService.confirmEmailChange(me, request);
+    }
+
+    @PostMapping("/email-change/cancellation")
+    public HostAccountResponse cancelEmailChange(@CurrentAccount UUID me) {
+        return hostAccountService.cancelEmailChange(me);
+    }
+
+    /** Changes the password (needs the current one) and signs out the other sessions. 204. */
+    @PutMapping("/password")
+    public ResponseEntity<Void> changePassword(AuthenticatedUser user,
+                                               @Valid @RequestBody ChangePasswordRequest request) {
+        hostAccountService.changePassword(user, request);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/closure")
