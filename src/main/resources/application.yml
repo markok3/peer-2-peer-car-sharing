@@ -129,6 +129,12 @@ app:
         api-key: ${VERIFF_API_KEY:}
         shared-secret: ${VERIFF_SHARED_SECRET:}
 
+  # Messaging module: history pages and the single-use tickets that authenticate the WebSocket (STOMP at /ws).
+  messaging:
+    page-size: ${MESSAGING_PAGE_SIZE:30}
+    max-page-size: 100
+    realtime-ticket-ttl: ${MESSAGING_REALTIME_TICKET_TTL:PT30S}
+
   # Booking module: dates are calendar days in this zone; a request the host doesn't answer expires after the window
   # (or at the start of the pick-up day, whichever is first).
   booking:
