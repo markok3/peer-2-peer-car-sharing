@@ -81,6 +81,14 @@ public class JournalEntry extends BaseAggregateRoot {
     @Column(updatable = false)
     private UUID payoutId;
 
+    /**
+     * The payment provider's object this fact is about (charge, refund, transfer, dispute or balance transaction;
+     * opaque), so reconciliation can match the provider's records; {@code null} for internal facts and for entries
+     * booked before slice 6.
+     */
+    @Column(name = "provider_ref", updatable = false)
+    private String providerReference;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "postings", schema = "balances", joinColumns = @JoinColumn(name = "entry_id"))
     @OrderColumn(name = "line")
@@ -88,7 +96,7 @@ public class JournalEntry extends BaseAggregateRoot {
 
     private JournalEntry(EntryType type, String idempotencyKey, Instant occurredAt, String currency, HostId hostId,
                          BookingId bookingId, UUID tripPaymentId, UUID refundId, UUID earningId,
-                         UUID payoutId, List<Posting> postings) {
+                         UUID payoutId, String providerReference, List<Posting> postings) {
         this.id = JournalEntryId.newId();
         this.type = Guard.notNull(type, "type");
         this.idempotencyKey = Guard.notBlank(idempotencyKey, "idempotencyKey");
@@ -100,6 +108,7 @@ public class JournalEntry extends BaseAggregateRoot {
         this.refundId = refundId;
         this.earningId = earningId;
         this.payoutId = payoutId;
+        this.providerReference = providerReference;
         List<Posting> lines = postings.stream().filter(Objects::nonNull).toList();
         Guard.isTrue(lines.size() >= 2, "a ledger entry needs at least two postings");
         Guard.isTrue(lines.stream().mapToLong(Posting::amountMinor).sum() == 0,
@@ -109,9 +118,9 @@ public class JournalEntry extends BaseAggregateRoot {
 
     /** The renter was charged {@code gross}: the platform keeps {@code fee}, the host's pending share is the rest. */
     public static JournalEntry tripCharged(HostId host, BookingId booking, UUID tripPaymentId, UUID earningId,
-                                           long gross, long fee, String currency, Instant at) {
+                                           long gross, long fee, String currency, String charge, Instant at) {
         return new JournalEntry(EntryType.TRIP_CHARGED, "trip-charged:" + tripPaymentId, at, currency, host, booking,
-                tripPaymentId, null, earningId, null, lines(
+                tripPaymentId, null, earningId, null, charge, lines(
                         line(LedgerAccount.PROVIDER_CLEARING, gross),
                         line(LedgerAccount.PLATFORM_FEES, -fee),
                         line(LedgerAccount.hostPending(host), -(gross - fee))));
@@ -121,7 +130,7 @@ public class JournalEntry extends BaseAggregateRoot {
     public static JournalEntry earningReleased(HostId host, BookingId booking, UUID earningId, long net,
                                                String currency, Instant at) {
         return new JournalEntry(EntryType.EARNING_RELEASED, "earning-released:" + earningId, at, currency, host,
-                booking, null, null, earningId, null, lines(
+                booking, null, null, earningId, null, null, lines(
                         line(LedgerAccount.hostPending(host), net),
                         line(LedgerAccount.hostAvailable(host), -net)));
     }
@@ -132,10 +141,10 @@ public class JournalEntry extends BaseAggregateRoot {
      */
     public static JournalEntry tripRefunded(HostId host, BookingId booking, UUID tripPaymentId, UUID refundId,
                                             UUID earningId, long feePart, long netPart, boolean fromAvailable,
-                                            String currency, Instant at) {
+                                            String currency, String refund, Instant at) {
         LedgerAccount hostAccount = fromAvailable ? LedgerAccount.hostAvailable(host) : LedgerAccount.hostPending(host);
         return new JournalEntry(EntryType.TRIP_REFUNDED, "trip-refunded:" + refundId, at, currency, host, booking,
-                tripPaymentId, refundId, earningId, null, lines(
+                tripPaymentId, refundId, earningId, null, refund, lines(
                         line(LedgerAccount.PLATFORM_FEES, feePart),
                         line(hostAccount, netPart),
                         line(LedgerAccount.PROVIDER_CLEARING, -(feePart + netPart))));
@@ -143,11 +152,63 @@ public class JournalEntry extends BaseAggregateRoot {
 
     /** {@code amount} of the host's available balance was sent to their payout account at the provider. */
     public static JournalEntry payoutSent(HostId host, BookingId booking, UUID payoutId, UUID earningId, long amount,
-                                          String currency, Instant at) {
+                                          String currency, String transfer, Instant at) {
         return new JournalEntry(EntryType.PAYOUT_SENT, "payout-sent:" + payoutId, at, currency, host, booking, null,
-                null, earningId, payoutId, lines(
+                null, earningId, payoutId, transfer, lines(
                         line(LedgerAccount.hostAvailable(host), amount),
                         line(LedgerAccount.PROVIDER_CLEARING, -amount)));
+    }
+
+    /**
+     * A renter's bank disputed {@code amount} of the host's trip and took it from the platform's money at the
+     * provider until it decides. Held against the host, which stops their payouts.
+     */
+    public static JournalEntry disputeOpened(HostId host, BookingId booking, UUID tripPaymentId, UUID disputeId,
+                                             UUID earningId, long amount, String currency, String dispute,
+                                             Instant at) {
+        return new JournalEntry(EntryType.DISPUTE_OPENED, "dispute-opened:" + disputeId, at, currency, host, booking,
+                tripPaymentId, null, earningId, null, dispute, lines(
+                        line(LedgerAccount.hostDisputed(host), amount),
+                        line(LedgerAccount.PROVIDER_CLEARING, -amount)));
+    }
+
+    /** The bank decided for us: the disputed money is back at the provider and no longer held against the host. */
+    public static JournalEntry disputeWon(HostId host, BookingId booking, UUID tripPaymentId, UUID disputeId,
+                                          UUID earningId, long amount, String currency, String dispute, Instant at) {
+        return new JournalEntry(EntryType.DISPUTE_WON, "dispute-won:" + disputeId, at, currency, host, booking,
+                tripPaymentId, null, earningId, null, dispute, lines(
+                        line(LedgerAccount.PROVIDER_CLEARING, amount),
+                        line(LedgerAccount.hostDisputed(host), -amount)));
+    }
+
+    /**
+     * The bank gave {@code feePart + netPart + uncovered} back to the renter: taken from the platform fee and the
+     * host's share (pending, or available when {@code fromAvailable}; after a payout that is the host's debt), and
+     * what neither covers (the trip was refunded before) is the platform's loss.
+     */
+    public static JournalEntry disputeLost(HostId host, BookingId booking, UUID tripPaymentId, UUID disputeId,
+                                           UUID earningId, long feePart, long netPart, long uncovered,
+                                           boolean fromAvailable, String currency, String dispute, Instant at) {
+        LedgerAccount hostAccount = fromAvailable ? LedgerAccount.hostAvailable(host) : LedgerAccount.hostPending(host);
+        return new JournalEntry(EntryType.DISPUTE_LOST, "dispute-lost:" + disputeId, at, currency, host, booking,
+                tripPaymentId, null, earningId, null, dispute, lines(
+                        line(LedgerAccount.PLATFORM_FEES, feePart),
+                        line(hostAccount, netPart),
+                        line(LedgerAccount.PLATFORM_LOSSES, uncovered),
+                        line(LedgerAccount.hostDisputed(host), -(feePart + netPart + uncovered))));
+    }
+
+    /**
+     * The payment provider charged the platform {@code fee} for one of its transactions (a negative fee: gave it
+     * back), as its records say.
+     *
+     * @param transaction the provider's record of the transaction
+     */
+    public static JournalEntry providerFee(String transaction, long fee, String currency, Instant at) {
+        return new JournalEntry(EntryType.PROVIDER_FEE, "provider-fee:" + transaction, at, currency, null, null, null,
+                null, null, null, transaction, lines(
+                        line(LedgerAccount.PROVIDER_FEES, fee),
+                        line(LedgerAccount.PROVIDER_CLEARING, -fee)));
     }
 
     /** The hosts whose accounts this entry moves. */

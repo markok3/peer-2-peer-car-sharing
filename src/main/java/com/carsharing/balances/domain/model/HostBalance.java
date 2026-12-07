@@ -7,6 +7,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -19,7 +20,8 @@ import org.hibernate.envers.Audited;
  * Aggregate root: what the platform owes one host in one currency, as the host sees it (payments plan v3, section
  * 4.2): pending (trips not released yet), available (released, not sent; negative = the host owes us) and paid out.
  * The running total of the host's ledger accounts: changed only by applying a {@link JournalEntry}
- * ({@link #apply}); a reconciliation (slice 6) can always rebuild it from the postings.
+ * ({@link #apply}); the daily reconciliation rebuilds it from the postings if it ever disagrees ({@link #rebuild}).
+ * Payouts stop while it is frozen: while a renter's bank disputes one of the host's trips ({@code disputedMinor > 0}).
  * <p>
  * Documented exception to one aggregate per transaction: an entry and the balances it moves commit together
  * ({@code LedgerServiceImpl.record}), so the balance never disagrees with the ledger.
@@ -46,9 +48,12 @@ public class HostBalance extends BaseAggregateRoot {
     /** Sent to the host, ever. */
     private long paidOutMinor;
 
+    /** Held back by renters' banks for the host's disputed trips until they decide. */
+    private long disputedMinor;
+
     private Instant lastEntryAt;
 
-    /** Payouts are stopped (slice 6: disputes, staff). */
+    /** Payouts are stopped by staff (staff tools come later); disputes stop them too, see {@link #isFrozen}. */
     private boolean frozen;
 
     private String frozenReason;
@@ -68,6 +73,7 @@ public class HostBalance extends BaseAggregateRoot {
         HostId host = new HostId(id.hostId());
         LedgerAccount pending = LedgerAccount.hostPending(host);
         LedgerAccount available = LedgerAccount.hostAvailable(host);
+        LedgerAccount disputed = LedgerAccount.hostDisputed(host);
         for (Posting posting : entry.getPostings()) {
             LedgerAccount account = posting.ledgerAccount();
             if (account.equals(pending)) {
@@ -77,14 +83,52 @@ public class HostBalance extends BaseAggregateRoot {
                 if (entry.getType() == EntryType.PAYOUT_SENT) {
                     paidOutMinor += posting.amountMinor();
                 }
+            } else if (account.equals(disputed)) {
+                disputedMinor += posting.amountMinor();
             }
         }
         this.lastEntryAt = entry.getOccurredAt();
     }
 
+    /** Payouts are stopped: by staff, or while a renter's bank disputes one of the host's trips. */
+    public boolean isFrozen() {
+        return frozen || disputedMinor > 0;
+    }
+
+    /** Why payouts are stopped, for the host; {@code null} when they are not. */
+    public String frozenReasonForHost() {
+        if (frozen) {
+            return Objects.requireNonNullElse(frozenReason, "Our team paused your payouts");
+        }
+        return disputedMinor > 0 ? "A renter's bank is disputing a trip payment" : null;
+    }
+
     /** What may be sent to the host now: the available balance, or nothing while they owe or payouts are stopped. */
     public long payableMinor() {
-        return frozen ? 0 : Math.max(0, availableMinor);
+        return isFrozen() ? 0 : Math.max(0, availableMinor);
+    }
+
+    /**
+     * The ledger is the truth: when this running total disagrees with the sums of the host's postings, take the sums.
+     *
+     * @return whether anything changed
+     */
+    public boolean rebuild(LedgerTotals totals) {
+        Guard.notNull(totals, "totals");
+        LedgerTotals current = totals();
+        if (current.equals(totals)) {
+            return false;
+        }
+        this.pendingMinor = totals.pendingMinor();
+        this.availableMinor = totals.availableMinor();
+        this.disputedMinor = totals.disputedMinor();
+        this.paidOutMinor = totals.paidOutMinor();
+        return true;
+    }
+
+    /** This running total, to compare with the ledger. */
+    public LedgerTotals totals() {
+        return new LedgerTotals(pendingMinor, availableMinor, disputedMinor, paidOutMinor);
     }
 
     /** What the host owes the platform (a refund after the money was sent), or 0. */

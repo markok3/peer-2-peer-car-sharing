@@ -5,6 +5,7 @@ import com.carsharing.payments.application.enums.RefundOutcome;
 import com.carsharing.payments.application.port.CardSetup;
 import com.carsharing.payments.application.port.CardSetupNotConfirmedException;
 import com.carsharing.payments.application.port.ConfirmedCard;
+import com.carsharing.payments.application.port.DisputeResult;
 import com.carsharing.payments.application.port.GatewayEvent;
 import com.carsharing.payments.application.port.HoldResult;
 import com.carsharing.payments.application.port.IPaymentGateway;
@@ -125,6 +126,11 @@ public class FakePaymentGateway implements IPaymentGateway {
         Instant expiresAt = status == HoldStatus.AUTHORIZED ? Instant.now().plus(Duration.ofDays(7)) : null;
         GatewayReference charge = status == HoldStatus.CAPTURED ? new GatewayReference("fake_charge_" + hold) : null;
         return new HoldResult(new GatewayReference(hold), status, null, expiresAt, null, charge);
+    }
+
+    @Override
+    public DisputeResult readDispute(GatewayReference dispute) {
+        throw new IllegalStateException("the fake payment gateway has no disputes");
     }
 
     @Override

@@ -2,6 +2,8 @@ package com.carsharing.balances.application.service;
 
 import com.carsharing.balances.domain.model.HostEarningId;
 import com.carsharing.payments.events.TripPaymentCaptured;
+import com.carsharing.payments.events.TripPaymentDisputeClosed;
+import com.carsharing.payments.events.TripPaymentDisputed;
 import com.carsharing.payments.events.TripPaymentRefunded;
 import java.time.Instant;
 import java.util.List;
@@ -15,6 +17,12 @@ public interface IHostEarningService {
 
     /** Money went back to the renter: taken back from the fee and the host's share. */
     void tripRefunded(TripPaymentRefunded event);
+
+    /** A renter's bank disputes the trip's payment: the money is held against the host, whose payouts stop. */
+    void disputeOpened(TripPaymentDisputed event);
+
+    /** The bank decided: won, the money is back; lost, it is taken from the fee and the host's share. */
+    void disputeClosed(TripPaymentDisputeClosed event);
 
     /** The trip ended or the booking was cancelled: the dispute window starts. */
     void bookingSettled(UUID bookingId, Instant at);

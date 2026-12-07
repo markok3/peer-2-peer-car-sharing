@@ -46,6 +46,12 @@ public interface ITripPaymentService {
     /** A provider webhook said a refund changed: read it from the provider and apply it. Joins the caller's transaction. */
     void refreshRefundFromProvider(String refundReference);
 
+    /**
+     * A provider webhook said a dispute of a charge changed: read it from the provider and apply it to the payment
+     * that was charged. Joins the caller's transaction.
+     */
+    void refreshDisputeFromProvider(String disputeReference);
+
     /** Payments with refunds still on their way, asked for before {@code before}. */
     List<UUID> withPendingRefunds(Instant before);
 

@@ -66,6 +66,9 @@ public interface IPaymentGateway {
     /** The refund's current state at the provider. */
     RefundResult readRefund(GatewayReference refund);
 
+    /** The dispute's current state at the provider (a renter's bank taking back a charge). */
+    DisputeResult readDispute(GatewayReference dispute);
+
     /**
      * Checks a webhook's signature on the raw body and reads the event. Unsigned, wrongly signed or stale requests
      * are {@link InvalidWebhookException}.

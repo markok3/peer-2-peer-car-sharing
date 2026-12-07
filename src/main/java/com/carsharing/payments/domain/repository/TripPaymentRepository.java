@@ -26,6 +26,9 @@ public interface TripPaymentRepository extends Repository<TripPayment, TripPayme
 
     Optional<TripPayment> findByHold(GatewayReference hold);
 
+    /** The payment whose charged money this is (what a dispute is about). */
+    Optional<TripPayment> findByCharge(GatewayReference charge);
+
     /** The renter's payments that a booking used (newest first), for the payment history. */
     List<TripPayment> findByRenterIdAndBookingIdIsNotNullOrderByStartedAtDesc(RenterId renterId);
 
