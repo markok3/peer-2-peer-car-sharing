@@ -32,7 +32,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -116,6 +118,12 @@ public class Booking extends BaseAggregateRoot {
 
     /** Requests only: when the request expires unless the host answers. */
     private Instant responseDeadline;
+
+    /**
+     * Requests only: when the host answered (accepted, or declined themselves). {@code null} until then, for requests
+     * declined because the dates were taken, and for answers given before it was recorded.
+     */
+    private Instant answeredAt;
 
     /** Declined requests only. */
     @Enumerated(EnumType.STRING)
@@ -231,6 +239,7 @@ public class Booking extends BaseAggregateRoot {
     public void accept(UUID actor, Instant now) {
         ensureCanBeAcceptedBy(actor, now);
         this.status = BookingStatus.CONFIRMED;
+        this.answeredAt = now;
         registerConfirmed("HOST_ACCEPTED");
     }
 
@@ -238,6 +247,7 @@ public class Booking extends BaseAggregateRoot {
     public void decline(UUID actor, String message, Instant now) {
         ensureHost(actor, "decline");
         ensurePendingRequest(now);
+        this.answeredAt = now;
         markDeclined(DeclineReason.DECLINED_BY_HOST, message);
     }
 
@@ -341,6 +351,47 @@ public class Booking extends BaseAggregateRoot {
         return Objects.isNull(carSummary) ? null : carSummary.city();
     }
 
+    /** A trip: the booking holds the car's days (confirmed, under way or completed). */
+    public boolean isTrip() {
+        return status == BookingStatus.CONFIRMED || status == BookingStatus.IN_PROGRESS
+                || status == BookingStatus.COMPLETED;
+    }
+
+    /** How many of this trip's days fall inside {@code range}; 0 unless it is a trip. */
+    public long tripDaysWithin(DateRange range) {
+        if (!isTrip()) {
+            return 0;
+        }
+        LocalDate from = period.startDate().isAfter(range.startDate()) ? period.startDate() : range.startDate();
+        LocalDate to = period.endDate().isBefore(range.endDate()) ? period.endDate() : range.endDate();
+        return from.isBefore(to) ? ChronoUnit.DAYS.between(from, to) : 0;
+    }
+
+    /** It was confirmed at some point: a trip now, or cancelled (only confirmed bookings can be cancelled). */
+    public boolean wasConfirmed() {
+        return isTrip() || status == BookingStatus.CANCELLED;
+    }
+
+    /** It was a request (not an instant booking); old bookings without a mode count as requests only if answered. */
+    public boolean wasRequest() {
+        return bookingMode == BookingMode.REQUEST;
+    }
+
+    /** The host declined it themselves (not because the dates were taken). */
+    public boolean isDeclinedByHost() {
+        return status == BookingStatus.DECLINED && declineReason == DeclineReason.DECLINED_BY_HOST;
+    }
+
+    /** How long the host took to answer the request, if it was answered and both times are known. */
+    public Optional<Duration> responseTime() {
+        return Objects.isNull(answeredAt) || Objects.isNull(placedAt) ? Optional.empty()
+                : Optional.of(Duration.between(placedAt, answeredAt));
+    }
+
+    /** When it was placed; for old bookings without that time, the start of the pick-up day. */
+    public Instant placedAtOr(ZoneId zone) {
+        return Objects.requireNonNullElse(placedAt, period.startDate().atStartOfDay(zone).toInstant());
+    }
 
     public boolean involves(UUID accountId) {
         return renterId.value().equals(accountId) || hostId.value().equals(accountId);
