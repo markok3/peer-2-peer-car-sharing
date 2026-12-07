@@ -124,6 +124,18 @@ public class BookingNotificationsListener {
 
     @ApplicationModuleListener
     void notifyRenter(BookingCancelled event) {
+        if ("HOST".equals(event.party())) {
+            String hostMessage = Objects.isNull(event.message()) ? ""
+                    : "\n\nThe host wrote: \"%s\"".formatted(event.message());
+            notificationService.notify(RecipientKind.RENTER, event.renterId(),
+                    EmailTemplate.BOOKING_CANCELLED_BY_HOST_RENTER, Map.of(
+                            "carName", car(event.carName()),
+                            "startDate", day(event.startDate()),
+                            "endDate", day(event.endDate()),
+                            "reason", cancellationReason(event.reason()),
+                            "hostMessage", hostMessage));
+            return;
+        }
         notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.BOOKING_CANCELLED,
                 cancellation(event));
     }
@@ -170,6 +182,16 @@ public class BookingNotificationsListener {
                 "carName", car(event.carName()),
                 "startDate", day(event.startDate()),
                 "endDate", day(event.endDate()));
+    }
+
+    /** The reason as the renter reads it; the names are Booking's CancellationReason values. */
+    private static String cancellationReason(String reason) {
+        return switch (Objects.requireNonNullElse(reason, "OTHER")) {
+            case "CAR_UNAVAILABLE" -> "the car isn't available on these days";
+            case "CAR_NEEDS_REPAIR" -> "the car needs a repair or a service";
+            case "PERSONAL_REASONS" -> "personal reasons";
+            default -> "the host couldn't keep the booking";
+        };
     }
 
     private static Map<String, String> cancellation(BookingCancelled event) {

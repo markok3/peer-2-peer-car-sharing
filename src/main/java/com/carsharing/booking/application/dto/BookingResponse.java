@@ -12,6 +12,7 @@ import java.util.UUID;
  * @param endDate                the return day
  * @param pickupAddress          shown once the booking is confirmed
  * @param responseDeadline       requests only: when the request expires unless the host answers
+ * @param cancelledBy            cancelled bookings only: RENTER or HOST
  * @param overlapsPendingRequest hosts' lists only: another request for this car asks for some of the same days
  */
 public record BookingResponse(
@@ -36,6 +37,10 @@ public record BookingResponse(
         String city,
         String pickupAddress,
         String renterFirstName,
+        String cancelledBy,
+        Instant cancelledAt,
+        String cancelReason,
+        String cancelMessage,
         boolean overlapsPendingRequest
 ) {
 }

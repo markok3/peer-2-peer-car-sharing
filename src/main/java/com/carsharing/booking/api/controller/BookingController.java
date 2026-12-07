@@ -1,6 +1,7 @@
 package com.carsharing.booking.api.controller;
 
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.CancelBookingRequest;
 import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.application.dto.DeclineBookingRequest;
@@ -65,9 +66,12 @@ public class BookingController {
                 request == null ? new DeclineBookingRequest(null) : request);
     }
 
+    /** The renter or the host cancels a confirmed booking before pick-up; the host sends a reason. */
     @PostMapping("/{bookingId}/cancellation")
-    public BookingResponse cancel(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
-        return bookingService.cancel(actor, bookingId);
+    public BookingResponse cancel(@CurrentAccount UUID actor, @PathVariable UUID bookingId,
+                                  @Valid @RequestBody(required = false) CancelBookingRequest request) {
+        return bookingService.cancel(actor, bookingId,
+                request == null ? new CancelBookingRequest(null, null) : request);
     }
 
     /** The renter starts the trip at pick-up. */

@@ -7,7 +7,8 @@ import java.util.UUID;
 
 /**
  * A confirmed booking was cancelled before it started, by its renter or its host ({@code cancelledBy}).
- * Carries both parties' ids so listeners can tell them without asking Booking.
+ * Carries both parties' ids so listeners can tell them without asking Booking. {@code party} (RENTER, HOST),
+ * {@code reason}, {@code message} and {@code carName} are {@code null} on events from before host cancellation.
  */
 public record BookingCancelled(
         UUID eventId,
@@ -18,12 +19,17 @@ public record BookingCancelled(
         UUID hostId,
         UUID cancelledBy,
         LocalDate startDate,
-        LocalDate endDate
+        LocalDate endDate,
+        String party,
+        String reason,
+        String message,
+        String carName
 ) implements DomainEvent {
 
     public static BookingCancelled of(UUID bookingId, UUID listingId, UUID renterId, UUID hostId, UUID cancelledBy,
-                                      LocalDate startDate, LocalDate endDate) {
+                                      LocalDate startDate, LocalDate endDate, String party, String reason,
+                                      String message, String carName) {
         return new BookingCancelled(UUID.randomUUID(), Instant.now(), bookingId, listingId, renterId, hostId,
-                cancelledBy, startDate, endDate);
+                cancelledBy, startDate, endDate, party, reason, message, carName);
     }
 }
