@@ -1,0 +1,8 @@
+Subject: Support replied: {subject}
+
+Hi {firstName},
+
+{agentName} from our support team answered your request "{subject}". Read it and reply here:
+{appUrl}{casePath}
+
+The Car Sharing team
