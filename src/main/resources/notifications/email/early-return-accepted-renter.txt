@@ -1,0 +1,9 @@
+Subject: You can return the {carName} on {returnDate}
+
+Hi {firstName},
+
+the host accepted your early return. Your trip with the {carName} now ends on {returnDate}.{refundLine}{hostMessage}
+
+On {returnDate}, check out the car on the trip page and end the trip: {appUrl}/trips/{bookingId}
+
+The Car Sharing team
