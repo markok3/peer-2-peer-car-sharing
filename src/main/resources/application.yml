@@ -18,7 +18,7 @@ spring:
       org:
         hibernate:
           envers:
-            default_schema: audit # change history: audit.<table>_aud
+            # change history: <module schema>.<table>_aud, set per entity with @AuditTable; audit.revisions is shared
             audit_table_suffix: _aud
             revision_field_name: rev
             revision_type_field_name: revtype

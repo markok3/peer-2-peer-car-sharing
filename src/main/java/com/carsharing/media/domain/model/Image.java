@@ -29,6 +29,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
 
@@ -45,6 +46,7 @@ import org.hibernate.type.SqlTypes;
 @Entity
 @Table(name = "images", schema = "media")
 @Audited
+@AuditTable(value = "images_aud", schema = "media")
 @SQLDelete(sql = "UPDATE media.images SET deleted = true, deleted_at = now() WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = false")
 @Getter
