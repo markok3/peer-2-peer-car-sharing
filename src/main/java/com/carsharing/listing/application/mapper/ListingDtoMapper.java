@@ -32,7 +32,6 @@ import com.carsharing.listing.domain.model.Location;
 import com.carsharing.listing.domain.model.RentalTerms;
 import com.carsharing.listing.domain.model.SafetyStandardsAcknowledgement;
 import com.carsharing.listing.domain.repository.ListingBrowseCriteria;
-import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
@@ -116,12 +115,10 @@ public interface ListingDtoMapper {
 
     List<ListingSearchResultResponse> toSearchResponses(List<ListingMatch> matches);
 
+    /** Both dates or neither is checked by {@code ListingSearchRequest}'s validation before this runs. */
     default DateRange toPeriod(ListingSearchRequest request) {
-        if (Objects.isNull(request.startDate()) && Objects.isNull(request.endDate())) {
+        if (Objects.isNull(request.startDate())) {
             return null;
-        }
-        if (Objects.isNull(request.startDate()) || Objects.isNull(request.endDate())) {
-            throw new BusinessRuleViolationException("Give both startDate and endDate, or neither");
         }
         return DateRange.of(request.startDate(), request.endDate());
     }
