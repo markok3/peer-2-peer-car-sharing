@@ -1,0 +1,27 @@
+package com.carsharing.balances.application.service;
+
+import com.carsharing.balances.domain.model.HostEarningId;
+import com.carsharing.payments.events.TripPaymentCaptured;
+import com.carsharing.payments.events.TripPaymentRefunded;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** The host's share of each charged trip, from charge to release. Every step is idempotent. */
+public interface IHostEarningService {
+
+    /** The renter was charged: the host earns the price minus the platform fee, pending until after the trip. */
+    void tripCharged(TripPaymentCaptured event);
+
+    /** Money went back to the renter: taken back from the fee and the host's share. */
+    void tripRefunded(TripPaymentRefunded event);
+
+    /** The trip ended or the booking was cancelled: the dispute window starts. */
+    void bookingSettled(UUID bookingId, Instant at);
+
+    /** Earnings whose dispute window is over. */
+    List<HostEarningId> dueForRelease();
+
+    /** Makes the earning's remaining share available to the host, if it is due. */
+    void release(HostEarningId id);
+}
