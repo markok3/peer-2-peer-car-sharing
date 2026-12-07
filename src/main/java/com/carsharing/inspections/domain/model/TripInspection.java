@@ -42,7 +42,7 @@ import org.hibernate.type.SqlTypes;
  * Aggregate root: the renter's inspection of the car at pick-up ({@code CHECK_IN}) or at return ({@code CHECK_OUT}).
  * One per trip and stage.
  * <p>
- * Steps: the four sides of the car, two interior photos, the dashboard with the odometer and fuel level, and damage
+ * Steps: the four sides of the car, the front seats, the back seats and the trunk, the dashboard with the odometer and fuel level, and damage
  * found (photos and an optional note) or none. The renter fills them in any order and may redo one until the
  * inspection is completed; then it is the record of the car's condition and never changes. The trip starts (ends)
  * only once its check-in (check-out) is completed: Booking asks before it starts or ends the trip.
@@ -138,7 +138,7 @@ public class TripInspection extends BaseAggregateRoot {
 
     // --- Steps ----------------------------------------------------------------------------------------------------
 
-    /** Steps "Exterior" and "Interior": the photo of one side of the car or of its seats, replacing an earlier one. */
+    /** Steps "Exterior" and "Interior": the photo of one side of the car, its seats or its trunk, replacing an earlier one. */
     public void photograph(RenterId actor, PhotoSlot slot, ImageId imageId, Collection<RenterImage> knownImages) {
         ensureEditableBy(actor);
         Guard.notNull(slot, "slot");

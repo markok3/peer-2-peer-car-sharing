@@ -49,7 +49,8 @@ public class TripInspectionController {
         return inspectionService.open(actor, bookingId, stage);
     }
 
-    /** {@code slot}: {@code front}, {@code left}, {@code back}, {@code right}, {@code interior-front}, {@code interior-back}. */
+    /** {@code slot}: {@code front}, {@code left}, {@code back}, {@code right}, {@code interior-front}, {@code interior-back},
+     * {@code trunk}. */
     @PutMapping("/{stage}/photos/{slot}")
     public TripInspectionResponse photograph(@CurrentAccount UUID actor, @PathVariable UUID bookingId,
                                              @PathVariable String stage, @PathVariable String slot,
