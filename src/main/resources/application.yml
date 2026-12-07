@@ -94,6 +94,10 @@ app:
   renters:
     license-verification:
       provider: ${LICENSE_VERIFICATION_PROVIDER:fake}   # fake | veriff
+      # Local development: every renter's license counts as verified on their first login (and when a check is
+      # started), without any provider. On by default here; set LICENSE_AUTO_VERIFY=false to try the check flow,
+      # and always false in production.
+      auto-verify: ${LICENSE_AUTO_VERIFY:true}
       app-url: ${APP_URL:http://localhost:3000}
       api-url: ${API_URL:http://localhost:8080}
       veriff:

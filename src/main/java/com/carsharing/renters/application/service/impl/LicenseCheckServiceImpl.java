@@ -35,6 +35,7 @@ public class LicenseCheckServiceImpl implements ILicenseCheckService {
     private final ILicenseVerificationProvider provider;
     private final RentersProperties properties;
     private final Clock clock;
+    private final LicenseAutoVerification autoVerification;
 
     @Override
     public LicenseCheckStartResponse start(UUID me, StartLicenseCheckRequest request) {
@@ -42,6 +43,12 @@ public class LicenseCheckServiceImpl implements ILicenseCheckService {
         renter.ensureCanStartLicenseCheck(today());
         String returnUrl = properties.licenseVerification().appUrl()
                 + Objects.requireNonNullElse(request.returnPath(), VERIFICATION_PAGE);
+        if (autoVerification.enabled()) {
+            // Local development: verified at once; the renter goes straight back to the app.
+            autoVerification.approveIfEnabled(renter);
+            renters.save(renter);
+            return new LicenseCheckStartResponse(renter.getLicenseCheck().checkId(), returnUrl);
+        }
         LicenseCheckSession session = provider.startCheck(renter.getId(), renter.getName(), returnUrl);
         renter.startLicenseCheck(session.checkId(), clock.instant(), today());
         renters.save(renter);
