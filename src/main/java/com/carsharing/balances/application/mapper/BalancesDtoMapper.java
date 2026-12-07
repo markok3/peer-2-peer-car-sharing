@@ -3,12 +3,17 @@ package com.carsharing.balances.application.mapper;
 import com.carsharing.balances.application.dto.AmountResponse;
 import com.carsharing.balances.application.dto.HostBalanceResponse;
 import com.carsharing.balances.application.dto.HostEarningResponse;
+import com.carsharing.balances.application.dto.PayoutAccountResponse;
+import com.carsharing.balances.application.dto.PayoutResponse;
 import com.carsharing.balances.domain.model.HostBalance;
 import com.carsharing.balances.domain.model.HostEarning;
+import com.carsharing.balances.domain.model.Payout;
+import com.carsharing.balances.domain.model.PayoutAccount;
 import com.carsharing.shared.infrastructure.config.SharedMappingConfig;
 import java.math.BigDecimal;
 import java.util.Currency;
 import java.util.List;
+import java.util.Objects;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -32,6 +37,24 @@ public interface BalancesDtoMapper {
     HostEarningResponse toResponse(HostEarning earning);
 
     List<HostEarningResponse> toResponses(List<HostEarning> earnings);
+
+    /** A host without an account is NOT_STARTED. */
+    default PayoutAccountResponse toResponse(PayoutAccount account, String provider) {
+        if (Objects.isNull(account)) {
+            return new PayoutAccountResponse("NOT_STARTED", 0, null, provider);
+        }
+        return new PayoutAccountResponse(account.getStatus().name(), account.getRequirementsDue(),
+                account.getReadySince(), provider);
+    }
+
+    /** A payout with the trip it paid for ({@code earning} may be missing for old trips beyond the latest 100). */
+    default PayoutResponse toResponse(Payout payout, HostEarning earning) {
+        boolean known = Objects.nonNull(earning);
+        return new PayoutResponse(payout.getId().value(), payout.getBookingId().value(),
+                known ? earning.getCarName() : null, known ? earning.getTripStart() : null,
+                known ? earning.getTripEnd() : null, amount(payout.getAmountMinor(), payout.getCurrency()),
+                payout.getStatus().name(), payout.getRequestedAt(), payout.getSentAt());
+    }
 
     /** Minor units (cents) to the API's decimal amount. */
     default AmountResponse amount(long minor, String currency) {

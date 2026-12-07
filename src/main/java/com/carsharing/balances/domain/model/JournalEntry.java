@@ -78,6 +78,9 @@ public class JournalEntry extends BaseAggregateRoot {
     @Column(updatable = false)
     private UUID earningId;
 
+    @Column(updatable = false)
+    private UUID payoutId;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "postings", schema = "balances", joinColumns = @JoinColumn(name = "entry_id"))
     @OrderColumn(name = "line")
@@ -85,7 +88,7 @@ public class JournalEntry extends BaseAggregateRoot {
 
     private JournalEntry(EntryType type, String idempotencyKey, Instant occurredAt, String currency, HostId hostId,
                          BookingId bookingId, UUID tripPaymentId, UUID refundId, UUID earningId,
-                         List<Posting> postings) {
+                         UUID payoutId, List<Posting> postings) {
         this.id = JournalEntryId.newId();
         this.type = Guard.notNull(type, "type");
         this.idempotencyKey = Guard.notBlank(idempotencyKey, "idempotencyKey");
@@ -96,6 +99,7 @@ public class JournalEntry extends BaseAggregateRoot {
         this.tripPaymentId = tripPaymentId;
         this.refundId = refundId;
         this.earningId = earningId;
+        this.payoutId = payoutId;
         List<Posting> lines = postings.stream().filter(Objects::nonNull).toList();
         Guard.isTrue(lines.size() >= 2, "a ledger entry needs at least two postings");
         Guard.isTrue(lines.stream().mapToLong(Posting::amountMinor).sum() == 0,
@@ -107,7 +111,7 @@ public class JournalEntry extends BaseAggregateRoot {
     public static JournalEntry tripCharged(HostId host, BookingId booking, UUID tripPaymentId, UUID earningId,
                                            long gross, long fee, String currency, Instant at) {
         return new JournalEntry(EntryType.TRIP_CHARGED, "trip-charged:" + tripPaymentId, at, currency, host, booking,
-                tripPaymentId, null, earningId, lines(
+                tripPaymentId, null, earningId, null, lines(
                         line(LedgerAccount.PROVIDER_CLEARING, gross),
                         line(LedgerAccount.PLATFORM_FEES, -fee),
                         line(LedgerAccount.hostPending(host), -(gross - fee))));
@@ -117,7 +121,7 @@ public class JournalEntry extends BaseAggregateRoot {
     public static JournalEntry earningReleased(HostId host, BookingId booking, UUID earningId, long net,
                                                String currency, Instant at) {
         return new JournalEntry(EntryType.EARNING_RELEASED, "earning-released:" + earningId, at, currency, host,
-                booking, null, null, earningId, lines(
+                booking, null, null, earningId, null, lines(
                         line(LedgerAccount.hostPending(host), net),
                         line(LedgerAccount.hostAvailable(host), -net)));
     }
@@ -131,10 +135,19 @@ public class JournalEntry extends BaseAggregateRoot {
                                             String currency, Instant at) {
         LedgerAccount hostAccount = fromAvailable ? LedgerAccount.hostAvailable(host) : LedgerAccount.hostPending(host);
         return new JournalEntry(EntryType.TRIP_REFUNDED, "trip-refunded:" + refundId, at, currency, host, booking,
-                tripPaymentId, refundId, earningId, lines(
+                tripPaymentId, refundId, earningId, null, lines(
                         line(LedgerAccount.PLATFORM_FEES, feePart),
                         line(hostAccount, netPart),
                         line(LedgerAccount.PROVIDER_CLEARING, -(feePart + netPart))));
+    }
+
+    /** {@code amount} of the host's available balance was sent to their payout account at the provider. */
+    public static JournalEntry payoutSent(HostId host, BookingId booking, UUID payoutId, UUID earningId, long amount,
+                                          String currency, Instant at) {
+        return new JournalEntry(EntryType.PAYOUT_SENT, "payout-sent:" + payoutId, at, currency, host, booking, null,
+                null, earningId, payoutId, lines(
+                        line(LedgerAccount.hostAvailable(host), amount),
+                        line(LedgerAccount.PROVIDER_CLEARING, -amount)));
     }
 
     /** The hosts whose accounts this entry moves. */
