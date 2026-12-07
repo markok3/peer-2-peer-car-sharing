@@ -26,7 +26,7 @@ This file is the source of truth for how code in this project is structured. Fol
 ## 2. Architecture
 
 - **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
-- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
+- **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `favourites`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
 - **Layered architecture inside each module** (section 4).
@@ -44,7 +44,7 @@ This file is the source of truth for how code in this project is structured. Fol
 - Every direct sub-package of `com.carsharing` is a module. A module's **root package is its public API**; everything in its sub-packages (`api`, `application`, `domain`) is internal.
 - Exposed to other modules, and nothing else:
   - `<module>.events`: event records other modules may listen to, marked `@NamedInterface("events")` in `package-info.java`.
-  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `renters.RenterContacts`, `hosts.HostContacts`, `hosts.HostPhoneVerifier`). See section 2 for when a synchronous query is allowed.
+  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `listing.ListedCars`, `renters.RenterContacts`, `hosts.HostContacts`, `hosts.HostPhoneVerifier`). See section 2 for when a synchronous query is allowed.
 - Each module declares its allowed dependencies in `package-info.java` with `@ApplicationModule(allowedDependencies = {...})`.
 - **Dependency direction (no cycles):** `hosts` ← `listing` ← `booking`, and `renters` ← `booking`. `renters` and `hosts` never depend on each other or on anything but `shared`.
   - Listing listens to Hosts' events (`HostActivated` enrolls the host; `HostSuspended`, `HostClosed` stop listing) and ignores renters.
@@ -52,6 +52,7 @@ This file is the source of truth for how code in this project is structured. Fol
   - Booking listens to its own events: `BookingEventsListener` releases a cancelled booking's dates (`BookingCancelled`), `BookingRequestsListener` declines overlapping open requests (`BookingConfirmed`, `DatesBlocked`), and `BookingRequestExpiryJob` (`@Scheduled`, `shared.infrastructure.config.SchedulingConfig`) expires unanswered ones.
   - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `LicenseCheckNeedsRetry`, `RenterSuspended`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`) and Booking (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `TripStarted`, `BookingCancelled`, `BookingCompleted`), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (a synchronous query, section 2). Nothing depends on Notifications.
   - Trip inspections (`inspections`) depends on Booking's root (`booking.Trips`, `booking.TripInspections`), `media :: events` and `shared`; Booking never depends on it. Booking asks its own port `booking.TripInspections` (implemented in `inspections`) before a trip starts or ends; Inspections asks Booking's open host service `booking.Trips` when the renter opens an inspection (section 17).
+  - Favourites (`favourites`) depends on Listing's root (`listing.ListedCars`), `listing :: events` and `shared`; nothing depends on it. It keeps its own copy of listed cars from Listing's events and asks `listing.ListedCars` only the first time a renter saves a car it has no copy of (section 18).
   - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageProcessed`, `ImageRejected`).
   - Hosts and Listing listen to `media :: events` (`ImageProcessed`, `ImageRejected`) and keep local copies of their hosts' processed public images (`hosts.uploaded_images`, `listing.host_images`).
   - Hosts confirms phone numbers through its own port `hosts.HostPhoneVerifier`, implemented in Notifications (`notifications.infrastructure.verification.HostPhoneVerifierAdapter`, on top of `IPhoneVerification`), so Hosts never depends on Notifications (that would be a cycle).
@@ -120,7 +121,7 @@ peer-2-peer-car-sharing/
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
     │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
-    │   ├── renters | hosts | listing | booking | inspections | payments | notifications | media | vehiclecatalog
+    │   ├── renters | hosts | listing | booking | inspections | payments | favourites | notifications | media | vehiclecatalog
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -129,7 +130,7 @@ peer-2-peer-car-sharing/
     │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
-        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,media}
+        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,favourites,media}
 ```
 
 ## 6. Records
@@ -178,6 +179,8 @@ Mappers sit at the boundary between the API records and the domain. All mappers 
   - `BookingServiceImpl.book` for instant bookings: `CarCalendar` guards the no-overlap rule and the new `Booking` is created from its result, so both commit together. A request (`REQUESTED`) only reads the calendar and saves the new booking.
   - `BookingServiceImpl.accept`, for the same reason: the calendar reserves the requested dates and `Booking.accept` confirms the booking only if it could.
   - Local copies of images, updated from Media's events: Listing's `HostServiceImpl.imageProcessed` saves the `HostImage` and every `Listing` of that host that shows the photo, `HostServiceImpl.imageRejected` every such `Listing`; Hosts' `HostAccountServiceImpl.imageProcessed` saves the `UploadedImage` and the uploader's `HostAccount` (profile photo). They only copy Media's facts into local copies, are idempotent (an older or equal `specVersion` changes nothing) and decide no business rule, so a redelivered event repeats them safely and no use case waits on them.
+
+  - Favourites' `FavouriteServiceImpl.save`, only for a car listed before Favourites existed: it asks `listing.ListedCars` once and stores the `Car` copy with the new `Favourite`. The copy only repeats Listing's facts; Listing's events keep it up to date after that.
 
   Everything else that touches a second aggregate does it from an event, in its own transaction: cancelling changes only the `Booking`, and Booking's own listener `BookingEventsListener` releases the reservation on the `CarCalendar` when it hears `BookingCancelled` (until then the dates stay blocked, the safe side). Accepting a request or blocking days declines the overlapping open requests one by one, each in its own transaction (`BookingRequestsListener` → `IBookingRequestService`, `REQUIRES_NEW`); the expiry job does the same per request.
 - Concurrency is protected by optimistic locking (`version`); a conflict returns HTTP 409.
@@ -238,7 +241,7 @@ public class Booking extends BaseAggregateRoot { ... }
 ## 12. Database and Docker
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `favourites`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
 - S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
@@ -304,3 +307,13 @@ Scenarios and reasons: `docs/inspections/trip-inspection-v1-scenarios.md`, then 
 - **Photos** are Media images the renter uploads as `PUBLIC` (unguessable permanent URLs, so the host can see them too); the API shows them only to the trip's renter and host. `inspections.renter_images` is the local copy of renters' processed public images from `ImageProcessed`, used to check that a renter attaches only their own images and to fill in URLs (`RenterImageServiceImpl`: same documented exception to one aggregate per transaction as Listing's host images).
 - **API** (`TripInspectionController`): `GET /api/v1/trip-inspections/{bookingId}` (renter or host), `GET|PUT /{bookingId}/{stage}` (`check-in`/`check-out`; `PUT` opens or resumes), `PUT /{stage}/photos/{slot}` (`front`, `left`, `back`, `right`, `interior-front`, `interior-back`, `trunk`), `PUT /{stage}/dashboard`, `PUT /{stage}/damage`, `POST /{stage}/completion`. Writes are RENTER only (`SecurityConfig`).
 - Not built: an interior video (Marko chose photos only; Media handles images only), damage claims, notifying the host.
+
+## 18. Favourites (saved cars)
+
+Design and reasons: `docs/favourites/favourites-v1-saved-cars.md` (keep later iterations as new `-v2-...` files).
+
+- **Own bounded context `favourites`**, for renters only (hosts have no favourites). Like Turo's and Airbnb's heart: a renter saves a car from a card, a map popup or the car page and finds it again on `/favourites`.
+- **Aggregates.** `Favourite` (one per renter and car, `favourites.favourites`, unique `(renter_id, listing_id)`): `save` / `saveAgain` / `remove`, all idempotent; removing is a state change (`REMOVED`, `removedAt`), saving again brings the same row back. Publishes `CarFavourited` and `CarUnfavourited` (no listener yet). `Car` (`favourites.cars`, id = the listing id) is Favourites' copy of a listed car as a card shows it (`CarDetails`: name, cover thumbnail, city; daily price; `CarStatus` `LISTED` / `PAUSED` / `DELISTED`) and decides `ensureCanBeSaved` (only a listed car can be saved; a saved one stays when it is paused or delisted and is shown as not available).
+- **Local copy from Listing's events** (`application.listener.ListingEventsListener`, bean `favouritesListingEventsListener`): `CarListed` copies or relists, `ListingSummaryChanged` and `ListingPriceChanged` update a known copy, `ListingPaused` and `ListingDelisted` mark it. Cars listed before the module existed are copied on first save through the open host service `listing.ListedCars` (implemented by `listing.application.service.impl.ListedCarsImpl`), reached only through `infrastructure.listing.ListingCarDirectory` behind the port `application.port.ICarDirectory`.
+- **API** (`FavouriteController`, RENTER only in `SecurityConfig`): `GET /api/v1/favourites` (saved cars with the copy, saved last first), `GET /listing-ids` (ids only, for the hearts), `PUT /{listingId}` (save), `DELETE /{listingId}` (remove, 204).
+
