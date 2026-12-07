@@ -1,0 +1,22 @@
+package com.carsharing.inspections.domain.model;
+
+import com.carsharing.shared.domain.Guard;
+import jakarta.persistence.Embeddable;
+import java.io.Serializable;
+import java.util.UUID;
+
+/**
+ * Identifies the host whose car is inspected (Keycloak sub in the hosts realm). Trip inspections' own typed id, stored in a single UUID column.
+ */
+@Embeddable
+public record HostId(UUID value) implements Serializable {
+
+    public HostId {
+        Guard.notNull(value, "HostId");
+    }
+
+    @Override
+    public String toString() {
+        return value.toString();
+    }
+}

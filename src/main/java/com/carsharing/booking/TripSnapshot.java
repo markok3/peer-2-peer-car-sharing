@@ -1,0 +1,17 @@
+package com.carsharing.booking;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+/**
+ * Published language of {@link Trips}: plain values only, no domain types.
+ *
+ * @param startDate the pick-up day
+ * @param endDate   the return day
+ * @param status    the booking's status: {@code REQUESTED}, {@code CONFIRMED}, {@code IN_PROGRESS}, {@code COMPLETED},
+ *                  {@code CANCELLED}, {@code DECLINED} or {@code EXPIRED}
+ * @param carName   the car as the renter booked it; {@code null} on bookings before booking plan v5
+ */
+public record TripSnapshot(UUID bookingId, UUID renterId, UUID hostId, LocalDate startDate, LocalDate endDate,
+                           String status, String carName) {
+}

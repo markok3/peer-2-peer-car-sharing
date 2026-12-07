@@ -1,5 +1,6 @@
 package com.carsharing.booking.application.service.impl;
 
+import com.carsharing.booking.TripInspections;
 import com.carsharing.booking.application.config.BookingProperties;
 import com.carsharing.booking.application.dto.BookingResponse;
 import com.carsharing.booking.application.dto.CancelBookingRequest;
@@ -52,6 +53,7 @@ public class BookingServiceImpl implements IBookingService {
     private final BookingDtoMapper mapper;
     private final Clock clock;
     private final BookingProperties properties;
+    private final TripInspections tripInspections;
 
     @Override
     public BookingResponse book(UUID actor, String firstName, CreateBookingRequest request) {
@@ -112,14 +114,14 @@ public class BookingServiceImpl implements IBookingService {
     @Override
     public BookingResponse startTrip(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
-        booking.startTrip(actor, today());
+        booking.startTrip(actor, today(), tripInspections.isCheckInCompleted(id));
         return mapper.toResponse(bookings.save(booking));
     }
 
     @Override
     public BookingResponse complete(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
-        booking.complete(actor, today());
+        booking.complete(actor, today(), tripInspections.isCheckOutCompleted(id));
         return mapper.toResponse(bookings.save(booking));
     }
 
