@@ -92,6 +92,13 @@ app:
   inspections:
     zone: ${BOOKING_ZONE:Europe/Skopje}
 
+  # Reviews (docs/reviews/reviews-v1-plan.md): both sides may review a trip for this long after it ends (double-blind:
+  # published when both wrote or when the period ends); the job closes ended periods.
+  reviews:
+    period: ${REVIEWS_PERIOD:P14D}
+    period-check: ${REVIEWS_PERIOD_CHECK:PT15M}
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+
   notifications:
     app-url: ${APP_URL:http://localhost:3000}
     zone: ${BOOKING_ZONE:Europe/Skopje}     # times in emails (a request's deadline) are written in this zone
