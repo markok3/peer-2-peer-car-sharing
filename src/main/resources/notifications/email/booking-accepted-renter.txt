@@ -1,0 +1,13 @@
+Subject: Your request was accepted: {carName}
+
+Hi {firstName},
+
+good news: the host accepted your request for the {carName} in {city}. Your trip is confirmed.
+
+From: {startDate}
+Until: {endDate}
+Total: {totalPrice}
+
+See your trip and the pick-up address: {appUrl}/trips/{bookingId}
+
+The Car Sharing team

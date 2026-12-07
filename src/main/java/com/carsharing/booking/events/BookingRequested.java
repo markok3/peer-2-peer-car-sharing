@@ -1,0 +1,35 @@
+package com.carsharing.booking.events;
+
+import com.carsharing.shared.domain.DomainEvent;
+import com.carsharing.shared.domain.Money;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+/**
+ * A renter asked to book a car that the host reviews. Holds no dates. The host answers before
+ * {@code responseDeadline}, or the request expires.
+ */
+public record BookingRequested(
+        UUID eventId,
+        Instant occurredAt,
+        UUID bookingId,
+        UUID listingId,
+        UUID renterId,
+        UUID hostId,
+        LocalDate startDate,
+        LocalDate endDate,
+        Money totalPrice,
+        Instant responseDeadline,
+        String carName,
+        String city,
+        String renterFirstName
+) implements DomainEvent {
+
+    public static BookingRequested of(UUID bookingId, UUID listingId, UUID renterId, UUID hostId, LocalDate startDate,
+                                      LocalDate endDate, Money totalPrice, Instant responseDeadline, String carName,
+                                      String city, String renterFirstName) {
+        return new BookingRequested(UUID.randomUUID(), Instant.now(), bookingId, listingId, renterId, hostId,
+                startDate, endDate, totalPrice, responseDeadline, carName, city, renterFirstName);
+    }
+}

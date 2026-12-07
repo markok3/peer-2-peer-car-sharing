@@ -2,10 +2,13 @@ package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.application.config.BookingProperties;
 import com.carsharing.booking.application.dto.BookingResponse;
-import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
+import com.carsharing.booking.application.dto.DeclineBookingRequest;
+import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.mapper.BookingDtoMapper;
 import com.carsharing.booking.application.service.IBookingService;
+import com.carsharing.booking.domain.enums.BookingMode;
+import com.carsharing.booking.domain.enums.BookingStatus;
 import com.carsharing.booking.domain.exception.BookingNotFoundException;
 import com.carsharing.booking.domain.exception.CarNotBookableException;
 import com.carsharing.booking.domain.exception.RenterCannotBookException;
@@ -18,24 +21,24 @@ import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.booking.domain.repository.BookingRepository;
 import com.carsharing.booking.domain.repository.CarCalendarRepository;
 import com.carsharing.booking.domain.repository.RenterRepository;
+import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Use cases of the Booking module. Takes request records, returns response records; mapping to and from the
- * domain happens here (MapStruct), so controllers never see aggregates.
- * Orchestrates; the rules live in {@link CarCalendar} and {@link Booking}.
- * <p>
- * Booking a car changes the car's calendar and creates the booking in one transaction. This is the one deliberate
- * exception to "one aggregate per transaction": the calendar guards the no-overlap invariant and the booking is a new
- * aggregate created from its result, so both must commit together.
+ * Use cases of the Booking module (see {@link IBookingService}). Orchestrates; the rules live in {@link CarCalendar}
+ * and {@link Booking}.
  */
 @Service
 @Transactional
@@ -61,10 +64,36 @@ public class BookingServiceImpl implements IBookingService {
 
         BookingId bookingId = BookingId.newId();
         Instant now = clock.instant();
+        if (calendar.getTerms().bookingMode() == BookingMode.REQUEST) {
+            calendar.ensureBookable(period, now, properties.zone());
+            Booking pending = Booking.placeRequest(bookingId, calendar, renterId, firstName, period, now,
+                    properties.requestResponseWindow(), properties.zone());
+            return mapper.toResponse(bookings.save(pending));
+        }
         calendar.reserve(bookingId, period, now, properties.zone());
         Booking booking = Booking.placeInstant(bookingId, calendar, renterId, firstName, period, now);
-
         calendars.save(calendar);
+        return mapper.toResponse(bookings.save(booking));
+    }
+
+    @Override
+    public BookingResponse accept(UUID actor, UUID id) {
+        BookingId bookingId = mapper.toBookingId(id);
+        Booking booking = load(bookingId);
+        Instant now = clock.instant();
+        booking.ensureCanBeAcceptedBy(actor, now);
+        CarCalendar calendar = calendars.findById(booking.getListingId())
+                .orElseThrow(() -> new CarNotBookableException(booking.getListingId()));
+        calendar.reserveRequested(bookingId, booking.getPeriod());
+        booking.accept(actor, now);
+        calendars.save(calendar);
+        return mapper.toResponse(bookings.save(booking));
+    }
+
+    @Override
+    public BookingResponse decline(UUID actor, UUID id, DeclineBookingRequest request) {
+        Booking booking = load(mapper.toBookingId(id));
+        booking.decline(actor, request.message(), clock.instant());
         return mapper.toResponse(bookings.save(booking));
     }
 
@@ -92,19 +121,54 @@ public class BookingServiceImpl implements IBookingService {
     public BookingResponse getBooking(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
         booking.ensureVisibleTo(actor);
-        return mapper.toResponse(booking);
+        return mapper.toResponse(booking, booking.getHostId().value().equals(actor)
+                && overlapsAnotherRequest(booking, requestsOf(List.of(booking))));
     }
 
     /**
-     * The acting account's bookings, as renter or as host.
+     * The acting account's bookings, as renter or as host. For hosts, each request says whether another request
+     * for the same car asks for some of the same days (accepting one declines the others).
      */
     @Transactional(readOnly = true)
     @Override
-    public List<BookingResponse> bookingsOf(UUID actor, BookingRole role) {
-        List<Booking> result = role == BookingRole.HOST
+    public List<BookingResponse> bookingsOf(UUID actor, BookingRole role, String status) {
+        BookingStatus wanted = parseStatus(status);
+        List<Booking> result = (role == BookingRole.HOST
                 ? bookings.findByHostId(mapper.toHostId(actor))
-                : bookings.findByRenterId(mapper.toRenterId(actor));
-        return mapper.toResponses(result);
+                : bookings.findByRenterId(mapper.toRenterId(actor))).stream()
+                .filter(booking -> Objects.isNull(wanted) || booking.getStatus() == wanted)
+                .toList();
+        if (role != BookingRole.HOST) {
+            return mapper.toResponses(result);
+        }
+        Map<ListingId, List<Booking>> requests = requestsOf(result);
+        return result.stream().map(booking -> mapper.toResponse(booking, overlapsAnotherRequest(booking, requests)))
+                .toList();
+    }
+
+    /** The open requests of the cars of these bookings, by car. */
+    private Map<ListingId, List<Booking>> requestsOf(List<Booking> forBookings) {
+        return forBookings.stream()
+                .filter(Booking::isRequest)
+                .map(Booking::getListingId)
+                .distinct()
+                .collect(Collectors.toMap(listingId -> listingId,
+                        listingId -> bookings.findByListingIdAndStatus(listingId, BookingStatus.REQUESTED)));
+    }
+
+    private static boolean overlapsAnotherRequest(Booking booking, Map<ListingId, List<Booking>> requests) {
+        return booking.isRequest() && requests.getOrDefault(booking.getListingId(), List.of()).stream()
+                .anyMatch(booking::overlaps);
+    }
+
+    private static BookingStatus parseStatus(String status) {
+        if (Objects.isNull(status) || status.isBlank()) {
+            return null;
+        }
+        return Arrays.stream(BookingStatus.values())
+                .filter(value -> value.name().equalsIgnoreCase(status.strip()))
+                .findFirst()
+                .orElseThrow(() -> new BusinessRuleViolationException("Unknown booking status " + status));
     }
 
     private Booking load(BookingId id) {

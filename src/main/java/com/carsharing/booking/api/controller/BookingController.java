@@ -3,6 +3,7 @@ package com.carsharing.booking.api.controller;
 import com.carsharing.booking.application.dto.BookingResponse;
 import com.carsharing.booking.application.enums.BookingRole;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
+import com.carsharing.booking.application.dto.DeclineBookingRequest;
 import com.carsharing.booking.application.service.IBookingService;
 import com.carsharing.shared.security.AuthenticatedUser;
 import com.carsharing.shared.security.CurrentAccount;
@@ -46,8 +47,22 @@ public class BookingController {
 
     @GetMapping("/mine")
     public List<BookingResponse> mine(@CurrentAccount UUID actor,
-                                      @RequestParam(defaultValue = "RENTER") BookingRole role) {
-        return bookingService.bookingsOf(actor, role);
+                                      @RequestParam(defaultValue = "RENTER") BookingRole role,
+                                      @RequestParam(required = false) String status) {
+        return bookingService.bookingsOf(actor, role, status);
+    }
+
+    /** The host accepts a request; overlapping requests for the car are then declined. */
+    @PostMapping("/{bookingId}/acceptance")
+    public BookingResponse accept(@CurrentAccount UUID actor, @PathVariable UUID bookingId) {
+        return bookingService.accept(actor, bookingId);
+    }
+
+    @PostMapping("/{bookingId}/decline")
+    public BookingResponse decline(@CurrentAccount UUID actor, @PathVariable UUID bookingId,
+                                   @Valid @RequestBody(required = false) DeclineBookingRequest request) {
+        return bookingService.decline(actor, bookingId,
+                request == null ? new DeclineBookingRequest(null) : request);
     }
 
     @PostMapping("/{bookingId}/cancellation")

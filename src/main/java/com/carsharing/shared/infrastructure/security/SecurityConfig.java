@@ -76,6 +76,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/car-calendars/**").permitAll()
                         .requestMatchers("/api/v1/listings/**").hasRole(HOST)
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole(RENTER)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/acceptance", "/api/v1/bookings/*/decline")
+                        .hasRole(HOST)
                         .requestMatchers("/api/v1/bookings/**").hasAnyRole(RENTER, HOST)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.authenticationManagerResolver(issuerResolver()));
