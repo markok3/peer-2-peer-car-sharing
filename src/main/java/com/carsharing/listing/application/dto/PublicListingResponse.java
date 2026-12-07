@@ -11,6 +11,8 @@ import java.util.UUID;
  * city and the map position; the exact address comes with a booking.
  *
  * @param photos in display order, cover photo first, with their permanent URLs
+ * @param host   first name and profile photo of the host; only on the car page ({@code GET /listings/{id}}), {@code null}
+ *               in lists and search results, and until Listing has heard of the host's profile
  */
 public record PublicListingResponse(
         UUID id,
@@ -22,6 +24,12 @@ public record PublicListingResponse(
         RentalTermsDto rentalTerms,
         Set<Feature> features,
         String description,
-        List<CarPhotoDto> photos
+        List<CarPhotoDto> photos,
+        PublicHostResponse host
 ) {
+
+    public PublicListingResponse withHost(PublicHostResponse host) {
+        return new PublicListingResponse(id, car, specs, location, dailyPrice, availability, rentalTerms, features,
+                description, photos, host);
+    }
 }
