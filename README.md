@@ -303,6 +303,7 @@ listing and booking it.
 | `POST /bookings/{id}/completion` | RENTER | End the trip, from the return day |
 | `POST /bookings/{id}/cancellation` | RENTER, HOST | Cancel before the start date (renter or host) |
 | `GET /car-calendars/{listingId}/unavailable-periods?from&to` | public | Days the car can't be picked up (booked or blocked), merged |
+| `GET /host-calendars` | HOST | The host's cars that have a calendar, to pick one |
 | `GET /host-calendars/{listingId}?from&to` | HOST, own car | Month view: trips, open requests, blocks |
 | `POST /host-calendars/{listingId}/blocks` | HOST, own car | Block days, body `{ startDate, endDate, note? }` (`endDate` is free again) |
 | `POST /host-calendars/{listingId}/blocks/{blockId}/removal` | HOST, own car | Unblock (kept as history) |
