@@ -108,8 +108,10 @@ mobile number, payout) to Hosts. A listing is `IN_PROGRESS` until submitted, the
 `SUBMITTED` until the host account is activated); an active listing can be paused and resumed. `GET /listings/mine/{id}`
 returns `completedSteps` and `nextStep`, so the wizard resumes where the host stopped.
 
-Phone codes are only written to the log (no SMS provider yet). For scripts, start the backend with
-`PHONE_VERIFICATION_FIXED_CODE=000000` so every code is `000000`; `scripts/seed-demo.sh` relies on it.
+The mobile number step always asks for a code. Locally (`PHONE_VERIFICATION_PROVIDER=fake`, the default) the code
+is only written to the log, and every code is `000000` (`PHONE_VERIFICATION_FIXED_CODE`, default `000000` in
+`application.yml`; empty = random codes); `scripts/seed-demo.sh` relies on it. With Twilio Verify it is texted; see
+"Text messages and phone codes (Twilio)".
 
 ## Images (Media module)
 
@@ -178,9 +180,28 @@ Always set `NOTIFICATIONS_EMAIL_FROM` (a verified sender or domain with SendGrid
 SendGrid's SMTP relay is `smtp.sendgrid.net:587`, user `apikey`, password an API key; Keycloak's realm emails
 (verify email, reset password: Realm settings → Email) can use the same relay, so all mail comes from one provider.
 
-SMS is not sent yet. For verifying phone numbers later, Notifications offers `IPhoneVerification` (send a code,
-check a code). Its only implementation writes the code to the log (`PHONE_VERIFICATION_PROVIDER=log`); a real one
-(for example Twilio Verify) is a new class behind the same interface. Keycloak is not involved.
+### Text messages and phone codes (Twilio)
+
+Design, Twilio facts for North Macedonia and the full setup:
+[notifications v1, SMS with Twilio](docs/notifications/notifications-v1-sms-twilio.md).
+
+Hosts get texts on their verified mobile number about new requests, instant bookings, renters' cancellations and
+tomorrow's pick-ups and returns (they can turn them off in Settings → Notifications). Renters get emails only.
+Locally texts and codes are only written to the log. To send them with Twilio (an upgraded account: the free trial
+isn't offered in North Macedonia and can't send our own texts), put these in `.env.local` next to `pom.xml`
+(ignored by Git) and restart:
+
+```properties
+NOTIFICATIONS_SMS_PROVIDER=twilio          # log | twilio
+PHONE_VERIFICATION_PROVIDER=twilio         # fake | twilio
+TWILIO_ACCOUNT_SID=AC...
+TWILIO_AUTH_TOKEN=...
+TWILIO_VERIFY_SERVICE_SID=VA...            # Console → Verify → Services
+TWILIO_SMS_FROM=CarSharing                 # alphanumeric sender ID, or TWILIO_MESSAGING_SERVICE_SID=MG...
+```
+
+Allow the destination country under Messaging → Settings → Geo permissions and Verify → Settings → Geo permissions.
+Trip reminders go out from `TRIP_REMINDER_HOUR` (default 10, local time) the day before. Keycloak is not involved.
 
 ## Driver's license check (Renters module)
 
@@ -279,7 +300,7 @@ RENTER=$(curl -s -X PUT $API/renters/me -H "Authorization: Bearer $RENTER_TOKEN"
 curl -s -X POST $API/hosts/me/phone-verification -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"phoneNumber":"+38970123456"}'
 curl -s -X PUT $API/hosts/me/phone-number -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"phoneNumber":"+38970123456","code":"000000"}'   # the code from the log, or PHONE_VERIFICATION_FIXED_CODE
+  -d '{"phoneNumber":"+38970123456","code":"000000"}'   # PHONE_VERIFICATION_FIXED_CODE, or the texted code
 curl -s -X PUT $API/hosts/me/payout-account -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
   -d '{"iban":"DE89370400440532013000","accountHolder":"Ana Host"}'
 curl -s -X POST $API/hosts/me/agreement-acceptance -H "Authorization: Bearer $HOST_TOKEN" -H 'Content-Type: application/json' \
@@ -350,6 +371,7 @@ listing and booking it.
 | `PUT /hosts/me/profile-photo` | HOST | Set the profile photo (`imageId` of a public image the host uploaded) |
 | `POST /hosts/me/phone-verification` | HOST | Send a code to a mobile number (202) |
 | `PUT /hosts/me/phone-number` | HOST | Confirm the mobile number with the code |
+| `PUT /hosts/me/sms-preferences` | HOST | Which text messages the host gets (`tripUpdates`) |
 | `POST /hosts/me/activation` | HOST | Activate (needs profile photo, phone, payout account and current agreement); the host can then list |
 | `PUT /hosts/me/email-preferences` | HOST | Which optional emails the host gets (`tripUpdates`, `tipsAndOffers`) |
 | `POST /hosts/me/closure` | HOST | Close the account; the host's cars are delisted |
