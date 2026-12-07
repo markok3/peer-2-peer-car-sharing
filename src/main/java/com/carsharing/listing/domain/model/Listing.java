@@ -475,7 +475,16 @@ public class Listing extends BaseAggregateRoot {
         registerEvent(CarListed.of(id.value(), hostId.value(), dailyPrice, availability.bookingMode().name(),
                 availability.advanceNotice().duration().toHours(), availability.minTripDays(),
                 availability.maxTripDays(), summary.carName(), summary.thumbnailUrl(), summary.city(),
-                summary.pickupAddress()));
+                summary.pickupAddress(), summary.pickupLatitude(), summary.pickupLongitude(),
+                summary.pickupInstructions()));
+    }
+
+    /**
+     * Where anyone may see the car before booking: an area around the pick-up spot, the same on every visit
+     * ({@link Location#approximate}); {@code null} before step CAR.
+     */
+    public ApproximateLocation approximateLocation() {
+        return Objects.isNull(location) ? null : location.approximate(id.value());
     }
 
     /** The car's name ("Volkswagen Golf 2019"), for Booking's trip pages and emails; {@code null} before step CAR. */
@@ -492,13 +501,20 @@ public class Listing extends BaseAggregateRoot {
         return cover.processed() ? cover.urls().thumbnailUrl() : null;
     }
 
-    /** What Booking copies to show the car on trips: name, cover thumbnail, city and pick-up address. */
-    private record Summary(String carName, String thumbnailUrl, String city, String pickupAddress) {
+    /**
+     * What Booking copies to show the car on trips: name, cover thumbnail, city and the pick-up spot (address, the
+     * host's pin and instructions).
+     */
+    private record Summary(String carName, String thumbnailUrl, String city, String pickupAddress,
+                           Double pickupLatitude, Double pickupLongitude, String pickupInstructions) {
     }
 
     private Summary summary() {
-        return new Summary(carName(), thumbnailUrl(), Objects.isNull(location) ? null : location.city(),
-                Objects.isNull(location) ? null : location.address());
+        if (Objects.isNull(location)) {
+            return new Summary(carName(), thumbnailUrl(), null, null, null, null, null);
+        }
+        return new Summary(carName(), thumbnailUrl(), location.city(), location.address(), location.latitude(),
+                location.longitude(), location.pickupInstructions());
     }
 
     /** Tells Booking when an active car's summary changed. */
@@ -506,7 +522,7 @@ public class Listing extends BaseAggregateRoot {
         Summary now = summary();
         if (status == ListingStatus.ACTIVE && !now.equals(before)) {
             registerEvent(ListingSummaryChanged.of(id.value(), now.carName(), now.thumbnailUrl(), now.city(),
-                    now.pickupAddress()));
+                    now.pickupAddress(), now.pickupLatitude(), now.pickupLongitude(), now.pickupInstructions()));
         }
     }
 

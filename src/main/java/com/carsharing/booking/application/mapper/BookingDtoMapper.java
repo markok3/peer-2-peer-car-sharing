@@ -1,6 +1,7 @@
 package com.carsharing.booking.application.mapper;
 
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.PickupSpotResponse;
 import com.carsharing.booking.application.dto.CalendarBlockResponse;
 import com.carsharing.booking.application.dto.HostCalendarResponse;
 import com.carsharing.booking.application.dto.HostCarResponse;
@@ -55,6 +56,7 @@ public interface BookingDtoMapper {
     @Mapping(target = "thumbnailUrl", source = "booking.carSummary.thumbnailUrl")
     @Mapping(target = "city", source = "booking.carSummary.city")
     @Mapping(target = "pickupAddress", expression = "java(booking.visiblePickupAddress())")
+    @Mapping(target = "pickupSpot", expression = "java(toPickupSpot(booking))")
     @Mapping(target = "overlapsPendingRequest", source = "overlapsPendingRequest")
     @Mapping(target = "hostFirstName", ignore = true)
     @Mapping(target = "hostPhotoUrl", ignore = true)
@@ -73,6 +75,14 @@ public interface BookingDtoMapper {
     @Mapping(target = "refundAmount", source = "earlyReturn.refundAmount")
     @Mapping(target = "maxRefundAmount", source = "maxRefund")
     EarlyReturnResponse toEarlyReturnResponse(EarlyReturn earlyReturn, BigDecimal refundPerDay, BigDecimal maxRefund);
+
+    /** The host's pin and instructions, once the trip is confirmed and Booking has the pin. */
+    default PickupSpotResponse toPickupSpot(Booking booking) {
+        return booking.visiblePickupSpot()
+                .map(spot -> new PickupSpotResponse(spot.pickupLatitude(), spot.pickupLongitude(),
+                        spot.pickupInstructions()))
+                .orElse(null);
+    }
 
     /** The booking's early return, with the most the host may give back while it is open. */
     default EarlyReturnResponse toEarlyReturn(Booking booking) {

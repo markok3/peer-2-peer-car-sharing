@@ -31,7 +31,8 @@ public class ListingEventsListener {
     void on(CarListed event) {
         calendarService.carListed(new ListingId(event.listingId()), new HostId(event.hostId()), event.dailyPrice(),
                 terms(event.bookingMode(), event.advanceNoticeHours(), event.minTripDays(), event.maxTripDays()),
-                new CarSummary(event.carName(), event.thumbnailUrl(), event.city(), event.pickupAddress()));
+                new CarSummary(event.carName(), event.thumbnailUrl(), event.city(), event.pickupAddress(),
+                        event.pickupLatitude(), event.pickupLongitude(), event.pickupInstructions()));
     }
 
     @ApplicationModuleListener
@@ -48,7 +49,8 @@ public class ListingEventsListener {
     @ApplicationModuleListener
     void on(ListingSummaryChanged event) {
         calendarService.summaryChanged(new ListingId(event.listingId()),
-                new CarSummary(event.carName(), event.thumbnailUrl(), event.city(), event.pickupAddress()));
+                new CarSummary(event.carName(), event.thumbnailUrl(), event.city(), event.pickupAddress(),
+                        event.pickupLatitude(), event.pickupLongitude(), event.pickupInstructions()));
     }
 
     @ApplicationModuleListener
