@@ -69,7 +69,7 @@ edge at most 2560 px, JPEG), so 12-48 MP phone photos upload fast on mobile data
 
 `TripInspectionResponse` gains `listingId`, `stillThereIds` and `newDamages`.
 
-## 7. Database (Flyway `V29__inspections_damage_register.sql`)
+## 7. Database (Flyway `V42__inspections_damage_register.sql`)
 
 - `inspections.car_damages` and `car_damages_aud`.
 - `inspections.trip_inspections`: `listing_id`, `still_there_damage_ids` (JSONB), `new_damages` (JSONB); the v1 column
