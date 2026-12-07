@@ -6,6 +6,9 @@ import com.carsharing.listing.application.dto.ChangePriceRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
 import com.carsharing.listing.application.dto.DescribeVehicleRequest;
+import com.carsharing.listing.application.dto.ListingBrowseRequest;
+import com.carsharing.listing.application.dto.ListingCitiesRequest;
+import com.carsharing.listing.application.dto.ListingCityResponse;
 import com.carsharing.listing.application.dto.ListingResponse;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
@@ -71,4 +74,10 @@ public interface IListingService {
     List<ListingResponse> listingsOf(UUID hostId);
 
     List<ListingSearchResultResponse> search(ListingSearchRequest request);
+
+    /** Public: active listings without a location (home page rows), filtered and ordered. */
+    List<ListingResponse> browse(ListingBrowseRequest request);
+
+    /** Public: the cities with matching active listings, most listings first. */
+    List<ListingCityResponse> cities(ListingCitiesRequest request);
 }

@@ -4,6 +4,7 @@ import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.enums.ListingStatus;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -38,6 +39,25 @@ final class ListingSpecifications {
         if (Objects.nonNull(c.maxDailyPrice())) {
             specs.add((root, query, cb) -> cb.lessThanOrEqualTo(root.get("dailyPrice").get("amount"),
                     c.maxDailyPrice()));
+        }
+        return Specification.allOf(specs);
+    }
+
+    static Specification<Listing> browsing(ListingBrowseCriteria c) {
+        List<Specification<Listing>> specs = new ArrayList<>();
+        specs.add((root, query, cb) -> cb.equal(root.get("status"), ListingStatus.ACTIVE));
+        if (Objects.nonNull(c.city()) && !c.city().isBlank()) {
+            String city = c.city().strip().toLowerCase(Locale.ROOT);
+            specs.add((root, query, cb) -> cb.equal(cb.lower(cb.trim(root.get("location").<String>get("city"))), city));
+        }
+        if (Objects.nonNull(c.bodyTypes()) && !c.bodyTypes().isEmpty()) {
+            specs.add((root, query, cb) -> root.get("specs").get("bodyType").in(c.bodyTypes()));
+        }
+        if (Objects.nonNull(c.fuelTypes()) && !c.fuelTypes().isEmpty()) {
+            specs.add((root, query, cb) -> root.get("specs").get("fuelType").in(c.fuelTypes()));
+        }
+        if (Objects.nonNull(c.minSeats())) {
+            specs.add((root, query, cb) -> cb.greaterThanOrEqualTo(root.get("specs").get("seats"), c.minSeats()));
         }
         return Specification.allOf(specs);
     }
