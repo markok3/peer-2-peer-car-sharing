@@ -21,7 +21,7 @@ public interface ITripInspectionService {
     /** The renter opens the inspection; opening it again returns the one already open (to resume). */
     TripInspectionResponse open(UUID actor, UUID bookingId, String stage);
 
-    /** {@code slot}: {@code front}, {@code left}, {@code back}, {@code right}, {@code interior-front} or {@code interior-back}. */
+    /** {@code slot}: {@code front}, {@code left}, {@code back}, {@code right}, {@code interior-front}, {@code interior-back} or {@code trunk}. */
     TripInspectionResponse photograph(UUID actor, UUID bookingId, String stage, String slot,
                                       AttachPhotoRequest request);
 

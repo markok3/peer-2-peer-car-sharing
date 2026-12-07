@@ -6,8 +6,8 @@ import java.util.Set;
 public enum InspectionStep {
     /** The four sides of the car. */
     EXTERIOR(Set.of(PhotoSlot.FRONT, PhotoSlot.LEFT, PhotoSlot.BACK, PhotoSlot.RIGHT)),
-    /** Front and back seats. */
-    INTERIOR(Set.of(PhotoSlot.INTERIOR_FRONT, PhotoSlot.INTERIOR_BACK)),
+    /** Front seats, back seats and the trunk. */
+    INTERIOR(Set.of(PhotoSlot.INTERIOR_FRONT, PhotoSlot.INTERIOR_BACK, PhotoSlot.TRUNK)),
     /** The dashboard photo with the odometer reading and fuel level. */
     DASHBOARD(Set.of(PhotoSlot.DASHBOARD)),
     /** Damage found (with photos and an optional note) or none. */
