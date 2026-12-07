@@ -122,9 +122,10 @@ public class ListingServiceImpl implements IListingService {
         HostId hostId = mapper.toHostId(actor);
         Host host = loadHost(hostId);
         ListingDetails details = mapper.toDetails(request);
+        List<ImageId> photoIds = mapper.toImageIds(request.photoIds());
         Listing listing = Listing.draft(host, details.car(), details.specs(), details.features(),
-                details.rentalTerms(), details.location(), mapper.toMoney(request.dailyPrice()), details.photoUrls(),
-                Year.now(clock).getValue());
+                details.rentalTerms(), details.location(), mapper.toMoney(request.dailyPrice()), photoIds,
+                hostImages.findAllByIdIn(photoIds), Year.now(clock).getValue());
         return mapper.toResponse(listings.save(listing));
     }
 
