@@ -1,6 +1,9 @@
 package com.carsharing.booking.application.service;
 
+import com.carsharing.booking.application.dto.AcceptEarlyReturnRequest;
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.DeclineEarlyReturnRequest;
+import com.carsharing.booking.application.dto.RequestEarlyReturnRequest;
 import com.carsharing.booking.application.dto.CancelBookingRequest;
 import com.carsharing.booking.application.dto.CreateBookingRequest;
 import com.carsharing.booking.application.dto.DeclineBookingRequest;
@@ -39,6 +42,21 @@ public interface IBookingService {
 
     /** The renter returns the car and ends the trip. */
     BookingResponse complete(UUID actor, UUID id);
+
+    /** The renter of a trip under way asks to return the car on an earlier day. */
+    BookingResponse requestEarlyReturn(UUID actor, UUID id, RequestEarlyReturnRequest request);
+
+    /** The renter withdraws their open request to return early. */
+    BookingResponse withdrawEarlyReturn(UUID actor, UUID id);
+
+    /**
+     * The host accepts the early return, optionally giving back part of the unused days' price. Changes only the
+     * booking; its event frees the days on the car's calendar and has Payments refund the renter.
+     */
+    BookingResponse acceptEarlyReturn(UUID actor, UUID id, AcceptEarlyReturnRequest request);
+
+    /** The host keeps the booked return day. */
+    BookingResponse declineEarlyReturn(UUID actor, UUID id, DeclineEarlyReturnRequest request);
 
     BookingResponse getBooking(UUID actor, UUID id);
 

@@ -90,6 +90,12 @@ public class SecurityConfig {
                         .hasRole(HOST)
                         .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/trip-start", "/api/v1/bookings/*/completion")
                         .hasRole(RENTER)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/early-return/acceptance",
+                                "/api/v1/bookings/*/early-return/decline")
+                        .hasRole(HOST)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/early-return",
+                                "/api/v1/bookings/*/early-return/withdrawal")
+                        .hasRole(RENTER)
                         .requestMatchers("/api/v1/bookings/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers("/api/v1/favourites", "/api/v1/favourites/**").hasRole(RENTER)
                         .requestMatchers(HttpMethod.GET, "/api/v1/car-damages/history").hasRole(HOST)
