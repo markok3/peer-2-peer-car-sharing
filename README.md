@@ -142,7 +142,7 @@ is swapped for a REST client.
 | `BookingDeclined` | the renter (declined by the host, with their message, or dates taken) |
 | `BookingRequestExpired` | the renter and the host |
 | `TripStarted` | the host |
-| `BookingCancelled` | the renter and the host, with who cancelled |
+| `BookingCancelled` | the renter and the host, with who cancelled; when the host cancels, the renter gets the host's reason and message |
 | `BookingCompleted` | the renter and the host |
 
 The texts are plain-text templates in `src/main/resources/notifications/email/` (first line `Subject: ...`,
@@ -314,7 +314,7 @@ listing and booking it.
 | `POST /bookings/{id}/decline` | HOST | Decline a request, body `{ "message": "..." }` (optional) |
 | `POST /bookings/{id}/trip-start` | RENTER | Start the trip, from the pick-up day |
 | `POST /bookings/{id}/completion` | RENTER | End the trip, from the return day |
-| `POST /bookings/{id}/cancellation` | RENTER, HOST | Cancel before the start date (renter or host) |
+| `POST /bookings/{id}/cancellation` | RENTER, HOST | Cancel a confirmed booking before the start date, body `{ reason?, message? }`; the host must send a `reason` (`CAR_UNAVAILABLE`, `CAR_NEEDS_REPAIR`, `PERSONAL_REASONS`, `PLANS_CHANGED`, `OTHER`). The dates are freed. |
 | `GET /car-calendars/{listingId}/unavailable-periods?from&to` | public | Days the car can't be picked up (booked or blocked), merged |
 | `GET /host-calendars` | HOST | The host's cars that have a calendar, to pick one |
 | `GET /host-calendars/{listingId}?from&to` | HOST, own car | Month view: trips, open requests, blocks |
