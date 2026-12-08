@@ -159,6 +159,33 @@ public class JournalEntry extends BaseAggregateRoot {
                         line(LedgerAccount.PROTECTION_FUND, -amount)));
     }
 
+    /** A renter's security deposit was taken for a damage claim: held for the renter until the claim is settled. */
+    public static JournalEntry depositCaptured(HostId host, BookingId booking, long amount, String currency,
+                                               String charge, Instant at) {
+        return new JournalEntry(EntryType.DEPOSIT_CAPTURED, "deposit-captured:" + booking.value(), at, currency, host,
+                booking, null, null, null, null, charge, lines(
+                        line(LedgerAccount.PROVIDER_CLEARING, amount),
+                        line(LedgerAccount.RENTER_DEPOSITS, -amount)));
+    }
+
+    /** {@code amount} of a taken deposit paid the damage claim: the host's, pending like a trip's share. */
+    public static JournalEntry depositApplied(HostId host, BookingId booking, UUID earningId, long amount,
+                                              String currency, Instant at) {
+        return new JournalEntry(EntryType.DEPOSIT_APPLIED, "deposit-applied:" + booking.value(), at, currency, host,
+                booking, null, null, earningId, null, null, lines(
+                        line(LedgerAccount.RENTER_DEPOSITS, amount),
+                        line(LedgerAccount.hostPending(host), -amount)));
+    }
+
+    /** What the claim didn't need of a taken deposit went back to the renter. */
+    public static JournalEntry depositRefunded(HostId host, BookingId booking, long amount, String currency,
+                                               String refund, Instant at) {
+        return new JournalEntry(EntryType.DEPOSIT_REFUNDED, "deposit-refunded:" + booking.value(), at, currency, host,
+                booking, null, null, null, null, refund, lines(
+                        line(LedgerAccount.RENTER_DEPOSITS, amount),
+                        line(LedgerAccount.PROVIDER_CLEARING, -amount)));
+    }
+
     /** The host's share {@code net} of a trip became available. */
     public static JournalEntry earningReleased(HostId host, BookingId booking, UUID earningId, long net,
                                                String currency, Instant at) {

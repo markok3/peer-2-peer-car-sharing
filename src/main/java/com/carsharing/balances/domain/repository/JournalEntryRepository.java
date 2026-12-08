@@ -56,7 +56,8 @@ public interface JournalEntryRepository extends Repository<JournalEntry, Journal
     @Query(value = """
             select distinct e.provider_ref from balances.journal_entries e
             where e.provider_ref is not null and e.type in ('TRIP_CHARGED', 'TRIP_REFUNDED', 'GOODWILL_REFUNDED', 'PAYOUT_SENT',
-                                                       'CLAIM_PAID', 'CLAIM_RECOVERED')
+                                                       'CLAIM_PAID', 'CLAIM_RECOVERED', 'DEPOSIT_CAPTURED',
+                                                       'DEPOSIT_REFUNDED')
               and e.occurred_at >= :from and e.occurred_at < :to
             """, nativeQuery = true)
     List<String> providerObjectsBooked(Instant from, Instant to);
