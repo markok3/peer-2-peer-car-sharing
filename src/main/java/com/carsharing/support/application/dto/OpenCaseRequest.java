@@ -6,10 +6,14 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 
-/** A renter or host asks for help. {@code bookingId}: the trip it is about, if any. */
+/**
+ * A renter or host asks for help. {@code bookingId}: the trip it is about, if any. {@code listingId}: hosts only, one of
+ * their cars it is about (support v6).
+ */
 public record OpenCaseRequest(
         @NotNull CaseTopic topic,
         @NotBlank @Size(min = 3, max = 120) String subject,
         UUID bookingId,
-        @NotBlank @Size(max = 5000) String message) {
+        @NotBlank @Size(max = 5000) String message,
+        UUID listingId) {
 }

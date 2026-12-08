@@ -20,6 +20,10 @@ import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
 import com.carsharing.listing.application.dto.DescribeVehicleRequest;
 import com.carsharing.listing.application.dto.ListingResponse;
+import com.carsharing.listing.application.dto.StaffListingRemovalResponse;
+import com.carsharing.listing.application.dto.StaffListingResponse;
+import com.carsharing.listing.application.dto.StaffListingSummaryResponse;
+import com.carsharing.listing.domain.model.ListingRemoval;
 import com.carsharing.listing.application.dto.ListingSearchRequest;
 import com.carsharing.listing.application.dto.ListingSearchResultResponse;
 import com.carsharing.listing.application.dto.LocationDto;
@@ -176,6 +180,21 @@ public interface ListingDtoMapper {
     ListingResponse toResponse(Listing listing);
 
     List<ListingResponse> toResponses(List<Listing> listings);
+
+    // --- Staff (support v6) -------------------------------------------------------------------------------------
+
+    @Mapping(target = "listing", expression = "java(toResponse(listing))")
+    @Mapping(target = "removal", source = "removal")
+    StaffListingResponse toStaffResponse(Listing listing);
+
+    StaffListingRemovalResponse toStaffRemoval(ListingRemoval removal);
+
+    @Mapping(target = "id", source = "id.value")
+    @Mapping(target = "hostId", source = "hostId.value")
+    @Mapping(target = "carName", expression = "java(listing.carName())")
+    @Mapping(target = "city", source = "location.city")
+    @Mapping(target = "thumbnailUrl", expression = "java(listing.thumbnailUrl())")
+    StaffListingSummaryResponse toStaffSummary(Listing listing);
 
     /**
      * What anyone may see of an active listing: no host id, plate, VIN, street address, exact pick-up spot or listing

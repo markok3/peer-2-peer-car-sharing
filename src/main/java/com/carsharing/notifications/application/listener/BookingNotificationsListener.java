@@ -130,6 +130,11 @@ public class BookingNotificationsListener {
 
     @ApplicationModuleListener
     void notifyRenter(BookingCancelled event) {
+        if ("SUPPORT".equals(event.party())) {
+            notificationService.notify(RecipientKind.RENTER, event.renterId(),
+                    EmailTemplate.BOOKING_CANCELLED_BY_SUPPORT_RENTER, cancellationBySupport(event));
+            return;
+        }
         if ("HOST".equals(event.party())) {
             String hostMessage = Objects.isNull(event.message()) ? ""
                     : "\n\nThe host wrote: \"%s\"".formatted(event.message());
@@ -148,6 +153,11 @@ public class BookingNotificationsListener {
 
     @ApplicationModuleListener
     void notifyHost(BookingCancelled event) {
+        if ("SUPPORT".equals(event.party())) {
+            notificationService.notify(RecipientKind.HOST, event.hostId(),
+                    EmailTemplate.BOOKING_CANCELLED_BY_SUPPORT_HOST, cancellationBySupport(event));
+            return;
+        }
         notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.BOOKING_CANCELLED,
                 cancellation(event));
     }
@@ -270,6 +280,25 @@ public class BookingNotificationsListener {
             case "PERSONAL_REASONS" -> "personal reasons";
             default -> "the host couldn't keep the booking";
         };
+    }
+
+    /** Our team's reason and words, for both sides (support v6). */
+    private static Map<String, String> cancellationBySupport(BookingCancelled event) {
+        String reason = switch (Objects.requireNonNullElse(event.reason(), "OTHER")) {
+            case "SAFETY_CONCERN" -> "a safety concern";
+            case "LISTING_REMOVED" -> "the car was removed from the platform";
+            case "ACCOUNT_RESTRICTED" -> "an account involved in the trip was restricted";
+            case "CAR_UNAVAILABLE" -> "the car isn't available on these days";
+            case "CAR_NEEDS_REPAIR" -> "the car needs a repair or a service";
+            default -> "the trip couldn't go ahead";
+        };
+        return Map.of(
+                "carName", car(event.carName()),
+                "startDate", day(event.startDate()),
+                "endDate", day(event.endDate()),
+                "reason", reason,
+                "supportMessage", Objects.isNull(event.message()) ? ""
+                        : "\n\nOur team wrote: \"%s\"".formatted(event.message()));
     }
 
     private static Map<String, String> cancellation(BookingCancelled event) {

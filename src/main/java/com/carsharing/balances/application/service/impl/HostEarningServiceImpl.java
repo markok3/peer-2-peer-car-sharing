@@ -35,6 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class HostEarningServiceImpl implements IHostEarningService {
 
+    /** Payments' refund reason for goodwill from our support team (support v6). */
+    private static final String GOODWILL = "GOODWILL";
+
     private final HostEarningRepository earnings;
     private final ILedgerService ledger;
     private final BalancesProperties properties;
@@ -65,17 +68,42 @@ public class HostEarningServiceImpl implements IHostEarningService {
     @Override
     @Transactional
     public void tripRefunded(TripPaymentRefunded event) {
+        if (GOODWILL.equals(event.reason())) {
+            goodwillRefunded(event);
+            return;
+        }
         if (ledger.isRecorded("trip-refunded:" + event.refundId())) {
             return;
         }
         // Not there yet: the charge is still being booked. Failing lets the event be delivered again.
         HostEarning earning = earnings.findByTripPaymentId(event.tripPaymentId()).orElseThrow(() ->
                 new IllegalStateException("No earning yet for trip payment " + event.tripPaymentId()));
+        long left = earning.getGrossMinor() - earning.getRefundedGrossMinor();
+        if (event.refundedTotalMinor() >= event.chargedMinor() && left > event.amountMinor()) {
+            // Everything is back with the renter, part of it as goodwill (support v6): the trip earned nothing.
+            HostEarning.RefundShare share = earning.refund(left);
+            earnings.save(earning);
+            ledger.record(JournalEntry.tripRefundedAfterGoodwill(earning.getHostId(), earning.getBookingId(),
+                    event.tripPaymentId(), event.refundId(), earning.getId().value(), share.feePart(),
+                    share.netPart(), share.fromAvailable(), event.amountMinor(), earning.getCurrency(),
+                    event.refundReference(), event.refundedAt()));
+            return;
+        }
         HostEarning.RefundShare share = earning.refund(event.amountMinor());
         earnings.save(earning);
         ledger.record(JournalEntry.tripRefunded(earning.getHostId(), earning.getBookingId(), event.tripPaymentId(),
                 event.refundId(), earning.getId().value(), share.feePart(), share.netPart(), share.fromAvailable(),
                 earning.getCurrency(), event.refundReference(), event.refundedAt()));
+    }
+
+    /** Goodwill (support v6) is the platform's: booked against its losses, the host's earning stays as it is. */
+    private void goodwillRefunded(TripPaymentRefunded event) {
+        if (ledger.isRecorded("goodwill-refunded:" + event.refundId())) {
+            return;
+        }
+        ledger.record(JournalEntry.goodwillRefunded(new HostId(event.hostId()), new BookingId(event.bookingId()),
+                event.tripPaymentId(), event.refundId(), event.amountMinor(), event.currency(),
+                event.refundReference(), event.refundedAt()));
     }
 
     @Override

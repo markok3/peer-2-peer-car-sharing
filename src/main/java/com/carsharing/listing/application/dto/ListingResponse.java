@@ -12,12 +12,14 @@ import java.util.UUID;
 /**
  * A listing in any status. While it is in progress, the parts of the steps not done yet are {@code null}.
  *
- * @param status                        IN_PROGRESS, SUBMITTED, ACTIVE, PAUSED or DELISTED
+ * @param status                        IN_PROGRESS, SUBMITTED, ACTIVE, PAUSED, DELISTED or REMOVED
  * @param completedSteps                the listing's steps the host has done
  * @param nextStep                      where to resume: the first step not done yet, {@code null} when all are done
  * @param delivery                      how the host delivers the car (delivery v1); never {@code null}
  * @param photos                        in display order, cover photo first, with their permanent URLs
  * @param requiredSafetyStandardsVersion the safety and quality standards version to acknowledge
+ * @param removal                       why our team removed the listing (status REMOVED, support v6); {@code null}
+ *                                      otherwise
  */
 public record ListingResponse(
         UUID id,
@@ -40,6 +42,7 @@ public record ListingResponse(
         SafetyStandardsResponse safetyStandards,
         Set<ListingStep> completedSteps,
         ListingStep nextStep,
-        String requiredSafetyStandardsVersion
+        String requiredSafetyStandardsVersion,
+        ListingRemovalResponse removal
 ) {
 }

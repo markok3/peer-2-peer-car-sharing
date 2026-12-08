@@ -12,14 +12,16 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.repository.Repository;
 
 /**
  * Bookings are never deleted; they are cancelled or completed.
  * <p>
- * Spring Data repository of the {@link Booking} aggregate. Saving publishes the booking's domain events.
+ * Spring Data repository of the {@link Booking} aggregate. Saving publishes the booking's domain events. Staff
+ * searches use {@link BookingStaffSpecifications} (support v6).
  */
-public interface BookingRepository extends Repository<Booking, BookingId> {
+public interface BookingRepository extends Repository<Booking, BookingId>, JpaSpecificationExecutor<Booking> {
 
     Booking save(Booking booking);
 

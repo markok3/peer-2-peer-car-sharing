@@ -17,6 +17,7 @@ import com.carsharing.support.application.dto.SupportStatsResponse;
 import com.carsharing.support.application.enums.CaseQueue;
 import com.carsharing.support.application.mapper.SupportDtoMapper;
 import com.carsharing.support.application.port.IRequesterDirectory;
+import com.carsharing.support.application.port.ICarDirectory;
 import com.carsharing.support.application.port.ITripDirectory;
 import com.carsharing.support.application.service.IStaffCaseService;
 import com.carsharing.support.domain.enums.CasePriority;
@@ -25,6 +26,7 @@ import com.carsharing.support.domain.enums.RequesterKind;
 import com.carsharing.support.domain.exception.RequesterNotFoundException;
 import com.carsharing.support.domain.exception.SupportAgentNotFoundException;
 import com.carsharing.support.domain.exception.SupportCaseNotFoundException;
+import com.carsharing.support.domain.exception.CarNotFoundException;
 import com.carsharing.support.domain.exception.TripNotFoundException;
 import com.carsharing.support.domain.model.Assignee;
 import com.carsharing.support.domain.model.CaseEntry;
@@ -80,6 +82,7 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
     private final CaseEntryRepository entries;
     private final SupportAgentRepository agents;
     private final ITripDirectory trips;
+    private final ICarDirectory cars;
     private final IRequesterDirectory requesters;
     private final SupportDtoMapper mapper;
     private final SlaPolicy sla;
@@ -90,8 +93,13 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
     @Override
     @Transactional(readOnly = true)
     public List<StaffCaseSummaryResponse> queue(AuthenticatedUser agent, CaseQueue queue, RequesterKind requesterKind,
-                                                UUID requesterId) {
+                                                UUID requesterId, UUID listingId, UUID bookingId) {
         Instant now = clock.instant();
+        if (Objects.nonNull(listingId) || Objects.nonNull(bookingId)) {
+            Specification<SupportCase> about = Specification.allOf(SupportCaseSpecifications.aboutCar(listingId),
+                    SupportCaseSpecifications.aboutTrip(bookingId));
+            return mapper.toSummaries(cases.findMatching(about, BY_ACTIVITY, properties.queueLimit()), now);
+        }
         if (Objects.nonNull(requesterKind) && Objects.nonNull(requesterId)) {
             return mapper.toSummaries(cases.findMatching(SupportCaseSpecifications.requester(requesterKind, requesterId),
                     BY_ACTIVITY, properties.queueLimit()), now);
@@ -125,6 +133,9 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
                 request.topic(), request.subject(), trip, me, request.message(),
                 standings.findById(StandingId.of(request.requesterKind(), request.requesterId())), now,
                 LocalDate.ofInstant(now, properties.zone()));
+        Optional.ofNullable(request.listingId())
+                .map(listingId -> cars.carOf(listingId).orElseThrow(() -> new CarNotFoundException(listingId)))
+                .ifPresent(opening.supportCase()::aboutCar);
         SupportCase saved = cases.save(opening.supportCase());
         entries.save(opening.firstEntry());
         return respond(saved, now);

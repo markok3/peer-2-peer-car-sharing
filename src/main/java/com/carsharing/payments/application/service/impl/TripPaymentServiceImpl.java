@@ -210,7 +210,11 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
             release(authorizationId, "BOOKING_CANCELLED");
             return;
         }
-        CancellingSide side = "HOST".equals(party) ? CancellingSide.HOST : CancellingSide.RENTER;
+        CancellingSide side = switch (Objects.requireNonNullElse(party, "")) {
+            case "HOST" -> CancellingSide.HOST;
+            case "SUPPORT" -> CancellingSide.SUPPORT;
+            default -> CancellingSide.RENTER;
+        };
         TripPayment asked = withRetry(() -> {
             TripPayment charged = load(id);
             charged.refundCancellation(RefundId.newId(), side, pickUpStarts(charged), cancelledAt);

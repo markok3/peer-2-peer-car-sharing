@@ -1,0 +1,11 @@
+Subject: Our team cancelled a trip with your {carName}
+
+Hi {firstName},
+
+our support team cancelled the trip with your {carName} from {startDate} to {endDate}.
+
+Reason: {reason}{supportMessage}
+
+This cancellation doesn't count against your reliability. Questions? Reply to our support team: {appUrl}/host/support
+
+The Car Sharing team

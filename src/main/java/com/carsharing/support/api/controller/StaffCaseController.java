@@ -39,13 +39,18 @@ public class StaffCaseController {
 
     private final IStaffCaseService staffCaseService;
 
-    /** A queue, or every case of one requester ({@code requesterKind} and {@code requesterId}). */
+    /**
+     * A queue; or every case about a car or a trip ({@code listingId}, {@code bookingId}, support v6); or every case
+     * of one requester ({@code requesterKind} and {@code requesterId}).
+     */
     @GetMapping("/cases")
     public List<StaffCaseSummaryResponse> queue(@CurrentAccount AuthenticatedUser agent,
                                                 @RequestParam(defaultValue = "OPEN") CaseQueue queue,
                                                 @RequestParam(required = false) RequesterKind requesterKind,
-                                                @RequestParam(required = false) UUID requesterId) {
-        return staffCaseService.queue(agent, queue, requesterKind, requesterId);
+                                                @RequestParam(required = false) UUID requesterId,
+                                                @RequestParam(required = false) UUID listingId,
+                                                @RequestParam(required = false) UUID bookingId) {
+        return staffCaseService.queue(agent, queue, requesterKind, requesterId, listingId, bookingId);
     }
 
     /** Staff open a case on behalf of a renter or host (a phone call, an email). */
