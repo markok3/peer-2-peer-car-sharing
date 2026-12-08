@@ -20,6 +20,7 @@ This file is the source of truth for how code in this project is structured. Fol
 | Security | Spring Security OAuth2 resource server; Keycloak 26.8 in Docker (realms `renters`, `hosts`, `staff`) |
 | Object storage | Amazon S3 through the AWS SDK for Java v2 (`software.amazon.awssdk:s3`, BOM); locally S3Mock in Docker |
 | Image processing | Thumbnailator (resize, EXIF orientation), TwelveMonkeys `imageio-jpeg`, `webp-imageio` (libwebp, WebP read/write) |
+| Messaging | Spring Modulith `spring-modulith-events-kafka`; Kafka 4.4 (one KRaft node) and kafbat kafka-ui in Docker (section 28) |
 | API docs | springdoc-openapi (Swagger UI at `/swagger-ui.html`, "Authorize" with a bearer token) |
 | Tests | **None.** This project does not have tests; do not add test code or test dependencies. |
 
@@ -128,7 +129,7 @@ peer-2-peer-car-sharing/
     │   │   ├── api                           GlobalExceptionHandler, ErrorResponse
     │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
     │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
-    │   │   └── infrastructure/{config,security}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties
+    │   │   └── infrastructure/{config,security,messaging}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties; Kafka externalization
     │   ├── renters | hosts | listing | booking | inspections | payments | balances | favourites | messaging | reviews | support | claims | notifications | media | vehiclecatalog
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
@@ -219,6 +220,7 @@ The aggregates are both the domain model and the JPA model, mapped with plain JP
 - The **Event Publication Registry** (`spring-modulith-starter-jdbc`, table `public.event_publication`) is the outbox: each publication is stored with the business transaction, marked complete when the listener succeeds, and republished on restart if it was not.
 - Listeners must be idempotent: an event can be delivered more than once.
 - Published events are a contract: never break them silently. When a module is extracted into its own service, its events are externalized to a broker without changing their shape.
+- **Externalized events (section 28):** an event that a module in another future service listens to is annotated `@Externalized("carsharing.<module>.<aggregate>::#{<aggregateId>()}")` and mirrored to Kafka. When you add a listener in another future service (`docs/architecture/microservices-grouping-v2-review-media-first.md`) to an event that is not annotated yet, annotate it. Its JSON shape may only grow (section 28).
 
 ## 10. No hard deletes, auditing and change history
 
@@ -255,7 +257,8 @@ public class Booking extends BaseAggregateRoot { ... }
 
 - One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
 - **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `claims`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
-- S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
+- Kafka (`apache/kafka`, one KRaft node, `localhost:9092`, auto-creation off) and kafbat kafka-ui (http://localhost:8085) carry the externalized events (section 28).
+S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
 
@@ -665,3 +668,32 @@ Getaround's deposits: a hold on the renter's card during the trip, never a charg
   (`/host/vehicles/{id}/deposit`), the car page and checkout, the trip page's deposit card (both sides), the staff
   console's trip page.
 - Not built: deposits taken for unpaid trip extras (fuel, tolls), a deposit waived for trusted renters.
+
+## 28. Kafka (microservices step 0)
+
+Decisions and reasons: `docs/architecture/kafka-step0-v1.md` (keep later iterations as new `-v2-...` files). Nothing is
+extracted and nothing reads the topics yet: Kafka only mirrors events, so later services can start from them.
+
+- **Selection rule:** an event is `@Externalized` when a module in another of the eight future services (grouping v1/v2)
+  listens to it: 77 event types today. Events listened to only inside the same future service (`DatesBlocked`,
+  `TripPaymentAuthorized`, ...) or by nobody stay in-process.
+- **Topics:** one per publishing module and aggregate, `carsharing.<module>.<aggregate-plural>` (14 today, for example
+  `carsharing.booking.bookings`, `carsharing.renters.renter-accounts`); **key = the aggregate's id** (`bookingId`,
+  `renterId`, ...), so all events of one aggregate share a partition. The `...EmailChangeRequested` events carry the
+  confirmation token and go to their own topics `carsharing.renters|hosts.email-change-requests` with 1 day retention.
+  The topic is named only in the annotation: `shared.infrastructure.messaging.ExternalizedEventTypes` scans them and
+  creates the topics (`app.event-topics.*`: 3 partitions, replication 1 locally).
+- **Message:** JSON of the event record (the application's Jackson mapper; `Money` as `{amount, currency}` only), headers
+  `event-type` (the record's simple name, unique), `event-id` (its `eventId`) and Spring's `__TypeId__` set to the same
+  simple name, never a Java package.
+- **Contract changes (D6):** add fields only (optional, consumers ignore unknown fields); never rename, remove or change
+  the type or meaning of a field or the record's name. A breaking change is a new event type (`BookingConfirmedV2`)
+  published next to the old one until no consumer reads the old one; a new key or partitioning is a new topic.
+- **Outbox and failures:** the Kafka externalizer is one more listener of the event publication registry, so the send is
+  recorded with the business transaction and in-process listeners never wait for Kafka. If Kafka is down the API
+  starts anyway (topics created later), a send fails after `max.block.ms` (2 s), the entry stays incomplete and
+  `ExternalizationResendJob` (`app.event-topics.resend-every`, 1 minute) creates missing topics and resends only the
+  externalizer's entries. Order on a topic is not guaranteed (async sends, resends): consumers use `occurredAt`,
+  `event-id` and forward-only rules, as in-process listeners already do. `EVENTS_EXTERNALIZATION_ENABLED=false` turns
+  it off.
+

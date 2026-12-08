@@ -5,6 +5,7 @@ import com.carsharing.shared.domain.Money;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * A booking is confirmed: booked instantly ({@code confirmation = "INSTANT"}) or a request the host accepted
@@ -20,6 +21,7 @@ import java.util.UUID;
  * {@code securityDeposit}: what the renter leaves on their card during the trip (security deposit v1); {@code null}
  * when the car asks for none and on bookings placed before.
  */
+@Externalized("carsharing.booking.bookings::#{bookingId()}")
 public record BookingConfirmed(
         UUID eventId,
         Instant occurredAt,
