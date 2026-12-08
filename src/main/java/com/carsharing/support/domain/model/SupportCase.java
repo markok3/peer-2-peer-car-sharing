@@ -8,6 +8,7 @@ import com.carsharing.support.domain.enums.CaseOrigin;
 import com.carsharing.support.domain.enums.CasePriority;
 import com.carsharing.support.domain.enums.CaseStatus;
 import com.carsharing.support.domain.enums.CaseTopic;
+import com.carsharing.support.domain.enums.ClaimCaseStage;
 import com.carsharing.support.domain.enums.EntryAuthor;
 import com.carsharing.support.domain.enums.EntryVisibility;
 import com.carsharing.support.domain.enums.RequesterAccountState;
@@ -192,6 +193,9 @@ public class SupportCase extends BaseAggregateRoot {
      */
     private UUID restrictedBy;
 
+    /** The damage claim this internal case follows (claims v2); {@code null} for other cases. */
+    private UUID claimId;
+
     private SupportCase(SupportCaseId id, Requester requester, CaseTopic topic, String subject, Optional<Trip> trip,
                         CaseOrigin origin, boolean internal, CasePriority priority, Instant now) {
         this.id = Guard.notNull(id, "id");
@@ -274,6 +278,65 @@ public class SupportCase extends BaseAggregateRoot {
         opened.recordOpened(now);
         return new CaseOpening(opened, CaseEntry.bySystem(entryId, id, sequence, EntryVisibility.INTERNAL,
                 description, now));
+    }
+
+    /**
+     * A host filed a damage claim (claims v2): the system opens a staff-only case about the host that follows the
+     * claim from the start, so the claim is in the support queue and its history in one place. It waits on hold while
+     * the renter may answer.
+     */
+    public static CaseOpening openForClaim(SupportCaseId id, CaseEntryId entryId, Requester host, UUID claimId,
+                                           String subject, Optional<Trip> trip, String description,
+                                           UUID sourceEventId, Instant now) {
+        Guard.notNull(trip, "trip");
+        SupportCase opened = new SupportCase(id, host, CaseTopic.DAMAGE, subject, trip, CaseOrigin.SYSTEM, true,
+                CasePriority.NORMAL, now);
+        opened.sourceEventId = Guard.notNull(sourceEventId, "sourceEventId");
+        opened.claimId = Guard.notNull(claimId, "claimId");
+        long sequence = opened.next(EntryVisibility.INTERNAL, EntryAuthor.SYSTEM, description, now);
+        opened.changeStatus(CaseStatus.ON_HOLD, now);
+        opened.recordOpened(now);
+        return new CaseOpening(opened, CaseEntry.bySystemFor(sourceEventId, entryId, id, sequence, description, now));
+    }
+
+    /**
+     * The claim this case follows moved on (claims v2): a system line for staff, and the case follows the claim:
+     * on hold while nothing is to do, open with the reply clock running while staff must decide (a solved case opens
+     * again), solved once the claim is settled (internal: no email). A closed case never changes.
+     *
+     * @return the system line, or empty when the case is closed
+     */
+    public Optional<CaseEntry> claimProgressed(UUID sourceEventId, CaseEntryId entryId, String line,
+                                               ClaimCaseStage stage, SlaPolicy sla, Instant now) {
+        Guard.notNull(stage, "stage");
+        if (Objects.isNull(claimId)) {
+            throw new BusinessRuleViolationException("This case doesn't follow a damage claim");
+        }
+        if (status == CaseStatus.CLOSED) {
+            return Optional.empty();
+        }
+        switch (stage) {
+            case WAITING -> {
+                stopWaiting();
+                this.solvedAt = null;
+                changeStatus(CaseStatus.ON_HOLD, now);
+            }
+            case NEEDS_DECISION -> {
+                this.solvedAt = null;
+                changeStatus(CaseStatus.OPEN, now);
+                if (Objects.isNull(awaitingReplySince)) {
+                    startWaiting(sla, now);
+                }
+            }
+            case SETTLED -> {
+                stopWaiting();
+                if (status != CaseStatus.SOLVED) {
+                    solve(EntryAuthor.SYSTEM, now, false);
+                }
+            }
+        }
+        long sequence = next(EntryVisibility.INTERNAL, EntryAuthor.SYSTEM, line, now);
+        return Optional.of(CaseEntry.bySystemFor(sourceEventId, entryId, id, sequence, line, now));
     }
 
     /**

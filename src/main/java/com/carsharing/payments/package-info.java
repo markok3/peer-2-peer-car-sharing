@@ -11,7 +11,8 @@
  * price (through its own port {@code ITripQuotes}), implements Booking's port
  * {@link com.carsharing.booking.PaymentAuthorizations}, and charges or releases holds on Booking's events.
  */
-@ApplicationModule(displayName = "Payments", allowedDependencies = {"shared", "booking", "booking :: events"})
+@ApplicationModule(displayName = "Payments",
+        allowedDependencies = {"shared", "booking", "booking :: events", "claims", "claims :: events"})
 package com.carsharing.payments;
 
 import org.springframework.modulith.ApplicationModule;

@@ -13,6 +13,7 @@ import com.carsharing.payments.application.port.InvalidWebhookException;
 import com.carsharing.payments.application.port.RefundResult;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.CardDetails;
+import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
@@ -110,6 +111,21 @@ public class FakePaymentGateway implements IPaymentGateway {
         return result(hold.value());
     }
 
+    /** Every claim charge is paid at once (claims v2). */
+    @Override
+    public HoldResult chargeClaim(ClaimChargeId claim, String idempotencyKey, GatewayReference payer,
+                                  GatewayReference card, Amount amount) {
+        String intent = "fake_claim_" + idempotencyKey.replace(':', '_');
+        holds.putIfAbsent(intent, HoldStatus.CAPTURED);
+        return result(intent);
+    }
+
+    @Override
+    public HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent) {
+        holds.compute(intent.value(), (id, status) -> status == HoldStatus.CAPTURED ? status : HoldStatus.CANCELED);
+        return result(intent.value());
+    }
+
     /** Every refund succeeds at once. */
     @Override
     public RefundResult refund(RefundId refund, TripPaymentId payment, GatewayReference hold, Amount amount) {
@@ -122,7 +138,9 @@ public class FakePaymentGateway implements IPaymentGateway {
     }
 
     private HoldResult result(String hold) {
-        HoldStatus status = holds.getOrDefault(hold, HoldStatus.AUTHORIZED);
+        // A restart forgets the holds; a claim charge is always paid at once.
+        HoldStatus status = holds.getOrDefault(hold,
+                hold.startsWith("fake_claim_") ? HoldStatus.CAPTURED : HoldStatus.AUTHORIZED);
         Instant expiresAt = status == HoldStatus.AUTHORIZED ? Instant.now().plus(Duration.ofDays(7)) : null;
         GatewayReference charge = status == HoldStatus.CAPTURED ? new GatewayReference("fake_charge_" + hold) : null;
         return new HoldResult(new GatewayReference(hold), status, null, expiresAt, null, charge);

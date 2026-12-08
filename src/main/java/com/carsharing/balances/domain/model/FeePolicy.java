@@ -15,6 +15,9 @@ public record FeePolicy(int version, int basisPoints) {
 
     public static final FeePolicy CURRENT = V1;
 
+    /** Damage claims (claims v2): repair money is all the host's, the platform takes no fee. */
+    public static final FeePolicy DAMAGE_CLAIMS = new FeePolicy(1, 0);
+
     public FeePolicy {
         Guard.isTrue(version > 0, "version must be positive");
         Guard.isTrue(basisPoints >= 0 && basisPoints <= 10_000, "basisPoints must be 0 to 10000");

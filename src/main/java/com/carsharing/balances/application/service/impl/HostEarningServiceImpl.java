@@ -3,6 +3,7 @@ package com.carsharing.balances.application.service.impl;
 import com.carsharing.balances.application.config.BalancesProperties;
 import com.carsharing.balances.application.service.IHostEarningService;
 import com.carsharing.balances.application.service.ILedgerService;
+import com.carsharing.balances.domain.enums.EarningKind;
 import com.carsharing.balances.domain.enums.EarningStatus;
 import com.carsharing.balances.domain.model.BookingId;
 import com.carsharing.balances.domain.model.FeePolicy;
@@ -12,6 +13,7 @@ import com.carsharing.balances.domain.model.HostEarningId;
 import com.carsharing.balances.domain.model.HostId;
 import com.carsharing.balances.domain.model.JournalEntry;
 import com.carsharing.balances.domain.repository.HostEarningRepository;
+import com.carsharing.payments.events.ClaimChargePaid;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentDisputeClosed;
 import com.carsharing.payments.events.TripPaymentDisputed;
@@ -63,6 +65,23 @@ public class HostEarningServiceImpl implements IHostEarningService {
         ledger.record(JournalEntry.tripCharged(host, booking, event.tripPaymentId(), earning.getId().value(),
                 earning.getGrossMinor(), earning.getFeeMinor(), earning.getCurrency(), event.chargeReference(),
                 event.capturedAt()));
+    }
+
+    @Override
+    @Transactional
+    public void claimPaid(ClaimChargePaid event) {
+        if (earnings.findByClaimId(event.claimId()).isPresent()) {
+            return;
+        }
+        HostId host = new HostId(event.hostId());
+        BookingId booking = new BookingId(event.bookingId());
+        HostEarning earning = HostEarning.recordClaim(HostEarningId.newId(), host, booking, event.claimId(),
+                event.carName(), event.amountMinor(), event.currency(), event.paidAt(),
+                Objects.isNull(event.chargeReference()) ? null : new GatewayReference(event.chargeReference()),
+                properties.releaseAfter());
+        earnings.save(earning);
+        ledger.record(JournalEntry.claimPaid(host, booking, event.claimId(), earning.getId().value(),
+                earning.getGrossMinor(), earning.getCurrency(), event.chargeReference(), event.paidAt()));
     }
 
     @Override
@@ -160,7 +179,7 @@ public class HostEarningServiceImpl implements IHostEarningService {
     @Override
     @Transactional
     public void bookingSettled(UUID bookingId, Instant at) {
-        earnings.findByBookingId(new BookingId(bookingId)).ifPresent(earning -> {
+        earnings.findByBookingIdAndKind(new BookingId(bookingId), EarningKind.TRIP).ifPresent(earning -> {
             earning.settle(at, properties.releaseAfter());
             earnings.save(earning);
         });

@@ -34,6 +34,10 @@ public interface SupportCaseRepository extends Repository<SupportCase, SupportCa
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<SupportCase> findForPostingById(SupportCaseId id);
 
+    /** The case that follows a damage claim (claims v2), its row locked like {@link #findForPostingById}. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<SupportCase> findForPostingByClaimId(UUID claimId);
+
     /** A requester's own cases (internal ones excluded), latest activity first. */
     List<SupportCase> findByRequester_KindAndRequester_AccountIdAndInternalFalseOrderByLastActivityAtDesc(
             RequesterKind kind, UUID accountId);

@@ -1,6 +1,7 @@
 package com.carsharing.payments.application.port;
 
 import com.carsharing.payments.domain.model.Amount;
+import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
@@ -61,6 +62,17 @@ public interface IPaymentGateway {
      * Pays {@code amount} of a charged hold back to the renter's card. Idempotent per refund: asking again returns the
      * same refund.
      */
+    /**
+     * Charges {@code amount} on the renter's saved card at once, for a damage claim the renter owes (claims v2):
+     * {@code CAPTURED} (paid, with the charge), {@code ACTION_REQUIRED} (3-D Secure), {@code PROCESSING} or
+     * {@code FAILED}. The same {@code idempotencyKey} is the same charge.
+     */
+    HoldResult chargeClaim(ClaimChargeId claim, String idempotencyKey, GatewayReference payer, GatewayReference card,
+                           Amount amount);
+
+    /** Cancels a claim charge still waiting for the renter (3-D Secure); a paid one is only read back. */
+    HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent);
+
     RefundResult refund(RefundId refund, TripPaymentId payment, GatewayReference hold, Amount amount);
 
     /** The refund's current state at the provider. */

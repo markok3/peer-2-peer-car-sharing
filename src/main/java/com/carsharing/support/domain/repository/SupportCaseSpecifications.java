@@ -46,6 +46,11 @@ public final class SupportCaseSpecifications {
                 : cb.equal(root.get("listing").get("listingId"), listingId);
     }
 
+    /** The case that follows a damage claim (claims v2); every case when {@code claimId} is empty. */
+    public static Specification<SupportCase> followingClaim(UUID claimId) {
+        return (root, query, cb) -> Objects.isNull(claimId) ? null : cb.equal(root.get("claimId"), claimId);
+    }
+
     /** Cases about a trip (support v6); every case when {@code bookingId} is empty. */
     public static Specification<SupportCase> aboutTrip(UUID bookingId) {
         return (root, query, cb) -> Objects.isNull(bookingId) ? null

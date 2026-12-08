@@ -32,7 +32,6 @@ import com.stripe.param.v2.core.AccountRetrieveParams;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -161,12 +160,12 @@ public class StripePayoutGateway implements IPayoutGateway {
 
     @Override
     public TransferResult transfer(PayoutId payout, String idempotencyKey, GatewayReference account, long amountMinor,
-                                   String currency, GatewayReference source, UUID tripPayment) {
+                                   String currency, GatewayReference source, String transferGroup) {
         TransferCreateParams.Builder params = TransferCreateParams.builder()
                 .setAmount(amountMinor)
                 .setCurrency(currency.toLowerCase(Locale.ROOT))
                 .setDestination(account.value())
-                .setTransferGroup("trip_payment_" + tripPayment)   // the same group as the renter's payment
+                .setTransferGroup(transferGroup)   // the same group as the renter's payment
                 .putMetadata("payout_id", payout.toString());
         if (Objects.nonNull(source)) {
             params.setSourceTransaction(source.value());

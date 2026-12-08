@@ -93,11 +93,11 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
     @Override
     @Transactional(readOnly = true)
     public List<StaffCaseSummaryResponse> queue(AuthenticatedUser agent, CaseQueue queue, RequesterKind requesterKind,
-                                                UUID requesterId, UUID listingId, UUID bookingId) {
+                                                UUID requesterId, UUID listingId, UUID bookingId, UUID claimId) {
         Instant now = clock.instant();
-        if (Objects.nonNull(listingId) || Objects.nonNull(bookingId)) {
+        if (Objects.nonNull(listingId) || Objects.nonNull(bookingId) || Objects.nonNull(claimId)) {
             Specification<SupportCase> about = Specification.allOf(SupportCaseSpecifications.aboutCar(listingId),
-                    SupportCaseSpecifications.aboutTrip(bookingId));
+                    SupportCaseSpecifications.aboutTrip(bookingId), SupportCaseSpecifications.followingClaim(claimId));
             return mapper.toSummaries(cases.findMatching(about, BY_ACTIVITY, properties.queueLimit()), now);
         }
         if (Objects.nonNull(requesterKind) && Objects.nonNull(requesterId)) {
