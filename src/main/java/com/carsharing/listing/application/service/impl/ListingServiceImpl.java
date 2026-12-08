@@ -41,6 +41,7 @@ import com.carsharing.listing.domain.model.Host;
 import com.carsharing.listing.domain.model.HostId;
 import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.model.ListingId;
+import com.carsharing.listing.domain.model.DeliveryOffer;
 import com.carsharing.listing.domain.model.SearchArea;
 import com.carsharing.listing.domain.repository.HostRepository;
 import com.carsharing.listing.domain.repository.ListingRepository;
@@ -226,9 +227,12 @@ public class ListingServiceImpl implements IListingService {
     }
 
     /**
-     * Active listings within the search area, optionally free for the whole period, nearest first. The area and its
-     * rules are the domain's ({@link SearchArea}); free dates are Booking's answer, asked through
-     * {@link ListingAvailability} (a query port that Listing owns and Booking implements; one hop, no chain).
+     * Active listings for a searched area, optionally free for the whole period, nearest pick-up first: the cars
+     * located in the area, plus the cars that come to it (delivery v1 and v2): cars whose host delivers to the
+     * searched point from outside the area, and cars handed over at an airport in the area. Every car keeps its own
+     * public area as its location; the match says how it comes (`airport`, `delivery`). The area and its rules are
+     * the domain's ({@link SearchArea}); free dates are Booking's answer, asked through {@link ListingAvailability}
+     * (a query port that Listing owns and Booking implements; one hop, no chain).
      */
     private List<ListingMatch> search(ListingSearch search) {
         SearchArea area = new SearchArea(search.latitude(), search.longitude(), search.radiusKm());
@@ -238,25 +242,30 @@ public class ListingServiceImpl implements IListingService {
 
         Map<ListingId, ListingMatch> found = new LinkedHashMap<>();
         listings.searchActive(criteria).stream()
-                .map(listing -> new ListingMatch(listing, area.distanceKmTo(listing.approximateLocation()),
-                        nearestAirportOf(listing, airports, area)))
+                .map(listing -> matchOf(listing, airports, area))
                 .filter(match -> area.covers(match.distanceKm()))
-                .filter(match -> !search.deliveryOnly() || Objects.nonNull(match.airport())
-                        || match.listing().deliversTo(search.latitude(), search.longitude()))
                 .forEach(match -> found.put(match.listing().getId(), match));
-        // Cars from elsewhere that the host hands over at an airport in the area show at that airport (delivery v1).
+        // Cars from outside the area whose host delivers to the searched point (no radius is over 50 km).
+        SearchArea reach = new SearchArea(area.latitude(), area.longitude(),
+                Math.min(area.radiusKm() + DeliveryOffer.MAX_RADIUS_KM, SearchArea.MAX_RADIUS_KM));
+        listings.searchActive(criteria.deliveringAddressesWithin(reach)).stream()
+                .filter(listing -> !found.containsKey(listing.getId()))
+                .map(listing -> matchOf(listing, airports, area))
+                .filter(match -> Objects.nonNull(match.delivery()))
+                .forEach(match -> found.put(match.listing().getId(), match));
+        // Cars from elsewhere that the host hands over at an airport in the area.
         if (!airports.isEmpty()) {
             listings.searchActive(criteria.deliveringToAnyOf(airports)).stream()
                     .filter(listing -> !found.containsKey(listing.getId()))
-                    .forEach(listing -> {
-                        Airport airport = nearestAirportOf(listing, airports, area);
-                        if (Objects.nonNull(airport)) {
-                            found.put(listing.getId(), new ListingMatch(listing, area.distanceKmTo(airport), airport));
-                        }
-                    });
+                    .map(listing -> matchOf(listing, airports, area))
+                    .filter(match -> Objects.nonNull(match.airport()))
+                    .forEach(match -> found.put(match.listing().getId(), match));
         }
         List<ListingMatch> matches = found.values().stream()
-                .sorted(Comparator.comparingDouble(ListingMatch::distanceKm))
+                .filter(match -> !search.deliveryOnly()
+                        || Objects.nonNull(match.airport()) || Objects.nonNull(match.delivery()))
+                .sorted(Comparator.comparingDouble(match -> match.reachKm(
+                        Objects.isNull(match.airport()) ? 0 : area.distanceKmTo(match.airport()))))
                 .toList();
 
         if (Objects.isNull(search.period()) || matches.isEmpty()) {
@@ -266,6 +275,13 @@ public class ListingServiceImpl implements IListingService {
                 matches.stream().map(match -> match.listing().getId().value()).toList(),
                 search.period().startDate(), search.period().endDate());
         return matches.stream().filter(match -> !taken.contains(match.listing().getId().value())).toList();
+    }
+
+    /** How a listing answers this search: its distance, an airport in the area, and delivery to the centre. */
+    private static ListingMatch matchOf(Listing listing, List<Airport> airports, SearchArea area) {
+        return new ListingMatch(listing, area.distanceKmTo(listing.approximateLocation()),
+                nearestAirportOf(listing, airports, area),
+                listing.deliveryEstimateTo(area.latitude(), area.longitude()).orElse(null));
     }
 
     /** The airport in the area nearest to its centre that the host hands this car over at, or {@code null}. */
