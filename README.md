@@ -46,6 +46,10 @@ password, see [docs/accounts](docs/accounts/account-settings-v1-in-app-identity-
 - Health: http://localhost:8080/actuator/health
 - Keycloak admin console: http://localhost:8180/auth/admin (admin / admin)
 - Emails (smtp4dev): http://localhost:5080
+- Kafka: `localhost:9092`, web UI (kafbat kafka-ui): http://localhost:8085. The API mirrors the events other
+  services will need onto topics `carsharing.<module>.<aggregate>` (microservices step 0,
+  [docs/architecture/kafka-step0-v1.md](docs/architecture/kafka-step0-v1.md)). The API also runs without Kafka:
+  the events wait in the outbox and are sent once it is up (`EVENTS_EXTERNALIZATION_ENABLED=false` turns it off).
 - Keycloak for the browser: http://localhost:3000/auth (the frontend forwards `/auth` to Keycloak, so the login
   pages share the app's URL and cookies). The tokens' issuer is therefore `http://localhost:3000/auth/realms/<realm>`,
   even for tokens fetched from 8180 directly. The API checks that issuer and fetches the signing keys from
