@@ -58,6 +58,11 @@ public class Renter extends BaseAggregateRoot {
         this.licenseValidUntil = Guard.notNull(validUntil, "licenseValidUntil");
     }
 
+    /** Staff reinstated the renter account (support v6). Idempotent. */
+    public void reactivate() {
+        this.active = true;
+    }
+
     public void deactivate() {
         this.active = false;
     }

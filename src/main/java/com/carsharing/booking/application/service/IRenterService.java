@@ -11,4 +11,7 @@ public interface IRenterService {
     void licenseVerified(RenterId renterId, LocalDate validUntil);
 
     void deactivated(RenterId renterId);
+
+    /** Staff reinstated the account (support v6): it may book again if its license is still valid. */
+    void reactivated(RenterId renterId);
 }

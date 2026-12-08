@@ -9,7 +9,11 @@ import com.carsharing.hosts.events.HostEmailChanged;
 import com.carsharing.hosts.events.HostPasswordChanged;
 import com.carsharing.hosts.events.HostPublicProfileChanged;
 import com.carsharing.hosts.events.HostRegistered;
+import com.carsharing.hosts.events.HostReinstated;
 import com.carsharing.hosts.events.HostSuspended;
+import com.carsharing.hosts.events.HostTerminated;
+import com.carsharing.hosts.domain.enums.RestrictionKind;
+import com.carsharing.hosts.domain.enums.RestrictionReason;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.Email;
@@ -30,6 +34,7 @@ import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -64,6 +69,9 @@ import org.hibernate.envers.Audited;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED) // for JPA only
 public class HostAccount extends BaseAggregateRoot {
+
+    /** The longest note staff may give when they reinstate an account. */
+    public static final int MAX_REINSTATEMENT_NOTE = 1000;
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -111,6 +119,23 @@ public class HostAccount extends BaseAggregateRoot {
 
     @Enumerated(EnumType.STRING)
     private HostStatus status;
+
+    /**
+     * Staff's current suspension or termination with its statement of reasons (support v6); {@code null} while the
+     * account is not restricted. Earlier ones are in the change history.
+     */
+    @Embedded
+    @AttributeOverride(name = "kind", column = @Column(name = "restriction_kind"))
+    @AttributeOverride(name = "reason", column = @Column(name = "restriction_reason"))
+    @AttributeOverride(name = "statement", column = @Column(name = "restriction_statement"))
+    @AttributeOverride(name = "decidedBy", column = @Column(name = "restriction_decided_by"))
+    @AttributeOverride(name = "decidedAt", column = @Column(name = "restriction_decided_at"))
+    @AttributeOverride(name = "appealUntil", column = @Column(name = "restriction_appeal_until"))
+    private AccountRestriction restriction;
+
+    /** Where a reinstated account goes back to: {@code ONBOARDING} or {@code ACTIVE}; {@code null} when not restricted. */
+    @Enumerated(EnumType.STRING)
+    private HostStatus statusBeforeRestriction;
 
     /**
      * When the public profile (first name, photo thumbnail) was last published as {@link HostPublicProfileChanged};
@@ -245,11 +270,63 @@ public class HostAccount extends BaseAggregateRoot {
         return missing;
     }
 
-    /** Staff blocks the account. Listing delists the host's cars. */
-    public void suspend() {
+    /**
+     * Staff suspend the account with a statement of reasons (support v6). Listing delists the host's cars; the host is
+     * told why and how to appeal.
+     */
+    public void suspend(RestrictionReason reason, String statement, UUID staffId, Instant now) {
         ensureOpen();
-        this.status = HostStatus.SUSPENDED;
-        registerEvent(HostSuspended.of(id.value()));
+        restrict(AccountRestriction.decided(RestrictionKind.SUSPENSION, reason, statement, staffId, now),
+                HostStatus.SUSPENDED);
+        registerEvent(HostSuspended.of(id.value(), reason.name(), restriction.statement(), staffId,
+                restriction.appealUntil()));
+    }
+
+    /**
+     * Staff terminate the account (support v6): an open or suspended account is removed from the platform. Not final:
+     * an appeal can reinstate it ({@link #reinstate}).
+     */
+    public void terminate(RestrictionReason reason, String statement, UUID staffId, Instant now) {
+        if (status != HostStatus.ONBOARDING && status != HostStatus.ACTIVE && status != HostStatus.SUSPENDED) {
+            throw new BusinessRuleViolationException("Only an open or suspended account can be terminated; "
+                    + "host account %s is %s".formatted(id, status.name().toLowerCase()));
+        }
+        restrict(AccountRestriction.decided(RestrictionKind.TERMINATION, reason, statement, staffId, now),
+                HostStatus.TERMINATED);
+        registerEvent(HostTerminated.of(id.value(), reason.name(), restriction.statement(), staffId,
+                restriction.appealUntil()));
+    }
+
+    /**
+     * Staff lift the suspension or termination (support v6), usually after an appeal: the account is back where it
+     * was (onboarding or active). Cars Listing delisted stay delisted until the host lists them again.
+     */
+    public void reinstate(UUID staffId, String note) {
+        if (!isRestricted()) {
+            throw new BusinessRuleViolationException("Host account %s is %s, not suspended or terminated"
+                    .formatted(id, status.name().toLowerCase()));
+        }
+        Guard.notNull(staffId, "staffId");
+        Guard.isTrue(Objects.isNull(note) || note.strip().length() <= MAX_REINSTATEMENT_NOTE,
+                "The note may have at most %d characters".formatted(MAX_REINSTATEMENT_NOTE));
+        this.status = Objects.requireNonNullElse(statusBeforeRestriction, HostStatus.ACTIVE);
+        this.statusBeforeRestriction = null;
+        this.restriction = null;
+        registerEvent(HostReinstated.of(id.value(), staffId, Objects.isNull(note) || note.isBlank() ? null
+                : note.strip()));
+    }
+
+    /** Suspended or terminated by staff. */
+    public boolean isRestricted() {
+        return status == HostStatus.SUSPENDED || status == HostStatus.TERMINATED;
+    }
+
+    private void restrict(AccountRestriction decision, HostStatus newStatus) {
+        if (!isRestricted()) {
+            this.statusBeforeRestriction = status;
+        }
+        this.restriction = decision;
+        this.status = newStatus;
     }
 
     /** The host closes their own account. Listing delists the host's cars. */

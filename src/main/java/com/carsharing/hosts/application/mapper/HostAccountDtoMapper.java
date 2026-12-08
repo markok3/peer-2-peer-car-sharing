@@ -2,6 +2,9 @@ package com.carsharing.hosts.application.mapper;
 
 import com.carsharing.hosts.application.dto.HostAccountResponse;
 import com.carsharing.hosts.application.dto.ProfilePhotoResponse;
+import com.carsharing.hosts.application.dto.AccountRestrictionResponse;
+import com.carsharing.hosts.application.dto.HostSummaryResponse;
+import com.carsharing.hosts.domain.model.AccountRestriction;
 import com.carsharing.hosts.domain.model.ContractorAgreement;
 import com.carsharing.hosts.domain.model.HostAccount;
 import com.carsharing.hosts.domain.model.HostId;
@@ -48,6 +51,13 @@ public interface HostAccountDtoMapper {
             + ".map(Enum::name).collect(java.util.stream.Collectors.toSet()))")
     @Mapping(target = "requiredAgreementVersion", expression = "java(ContractorAgreement.CURRENT_VERSION)")
     HostAccountResponse toResponse(HostAccount account, boolean payoutAccountReady);
+
+    AccountRestrictionResponse toResponse(AccountRestriction restriction);
+
+    @Mapping(target = "firstName", source = "name.firstName")
+    @Mapping(target = "lastName", source = "name.lastName")
+    @Mapping(target = "email", source = "email.value")
+    HostSummaryResponse toSummary(HostAccount account);
 
     @Mapping(target = "imageId", source = "imageId.value")
     @Mapping(target = "thumbnailUrl", source = "urls.thumbnailUrl")
