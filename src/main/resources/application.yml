@@ -144,20 +144,26 @@ app:
       provider: ${NOTIFICATIONS_SMS_PROVIDER:log}       # log | twilio
       from: ${TWILIO_SMS_FROM:}
       messaging-service-sid: ${TWILIO_MESSAGING_SERVICE_SID:}
-    # IPhoneVerification (hosts' mobile number step). "fake" writes the code to the log and keeps it in memory;
-    # "twilio" uses Twilio Verify (needs TWILIO_VERIFY_SERVICE_SID).
+    # Twilio account for the "twilio" providers. Secrets only from the environment (locally .env.local, ignored by
+    # Git); no defaults on purpose.
+    twilio:
+      account-sid: ${TWILIO_ACCOUNT_SID:}
+      auth-token: ${TWILIO_AUTH_TOKEN:}
+
+  # Hosts module: proving that a host controls a mobile number (context map decisions v1: Hosts' own adapters, no
+  # longer in Notifications). "fake" writes the code to the log and keeps it in memory; "twilio" uses Twilio Verify
+  # (the same Twilio account as Notifications' SMS, plus TWILIO_VERIFY_SERVICE_SID).
+  hosts:
     phone-verification:
       provider: ${PHONE_VERIFICATION_PROVIDER:fake}     # fake | twilio
       # Local development only ("fake"): every code is this value (scripts/seed-demo.sh uses 000000). Empty =
       # random codes, written to the log.
       fixed-code: ${PHONE_VERIFICATION_FIXED_CODE:000000}
       locale: ${PHONE_VERIFICATION_LOCALE:en}           # language of the Twilio Verify text
-    # Twilio account for the "twilio" providers. Secrets only from the environment (locally .env.local, ignored by
-    # Git); no defaults on purpose.
-    twilio:
-      account-sid: ${TWILIO_ACCOUNT_SID:}
-      auth-token: ${TWILIO_AUTH_TOKEN:}
-      verify-service-sid: ${TWILIO_VERIFY_SERVICE_SID:}
+      twilio:
+        account-sid: ${TWILIO_ACCOUNT_SID:}
+        auth-token: ${TWILIO_AUTH_TOKEN:}
+        verify-service-sid: ${TWILIO_VERIFY_SERVICE_SID:}
 
   # Media module: images in S3. Locally S3Mock from docker-compose (any credentials, path-style URLs). In AWS leave
   # MEDIA_S3_ENDPOINT, MEDIA_S3_PUBLIC_ENDPOINT and the keys empty (the IAM role is used), set MEDIA_S3_PATH_STYLE=false
