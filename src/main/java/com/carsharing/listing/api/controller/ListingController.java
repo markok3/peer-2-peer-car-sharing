@@ -5,6 +5,7 @@ import com.carsharing.listing.application.dto.ArrangePhotosRequest;
 import com.carsharing.listing.application.dto.AirportResponse;
 import com.carsharing.listing.application.dto.ChangeDeliveryRequest;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
+import com.carsharing.listing.application.dto.ChangeSecurityDepositRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
 import com.carsharing.listing.application.dto.DescribeVehicleRequest;
@@ -120,6 +121,13 @@ public class ListingController {
     public ListingResponse changeDelivery(@CurrentAccount UUID actor, @PathVariable UUID listingId,
                                           @Valid @RequestBody ChangeDeliveryRequest request) {
         return listingService.changeDelivery(actor, listingId, request);
+    }
+
+    /** Security deposit v1: what renters leave on their card for this car ({@code amount: null} for none). */
+    @PutMapping("/{listingId}/security-deposit")
+    public ListingResponse changeSecurityDeposit(@CurrentAccount UUID actor, @PathVariable UUID listingId,
+                                                 @Valid @RequestBody ChangeSecurityDepositRequest request) {
+        return listingService.changeSecurityDeposit(actor, listingId, request);
     }
 
     /** The airports hosts may hand cars over at (public). */
