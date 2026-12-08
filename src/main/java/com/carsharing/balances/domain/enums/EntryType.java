@@ -20,6 +20,8 @@ public enum EntryType {
     PROVIDER_FEE,
     /** Our support team gave money back as a gesture (support v6): the platform bears it, the host's share stays. */
     GOODWILL_REFUNDED,
+    /** A renter paid for a damage claim (claims v2): all of it is the host's, pending like a trip's share. */
+    CLAIM_PAID,
     /** A correction by staff (staff tools come later). */
     ADJUSTMENT
 }

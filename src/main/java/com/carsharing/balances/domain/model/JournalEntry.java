@@ -126,6 +126,18 @@ public class JournalEntry extends BaseAggregateRoot {
                         line(LedgerAccount.hostPending(host), -(gross - fee))));
     }
 
+    /**
+     * A renter paid {@code amount} for a damage claim about the host's car (claims v2): the money is ours at the
+     * provider and all of it is the host's, pending until it is released.
+     */
+    public static JournalEntry claimPaid(HostId host, BookingId booking, UUID claimId, UUID earningId, long amount,
+                                         String currency, String charge, Instant at) {
+        return new JournalEntry(EntryType.CLAIM_PAID, "claim-paid:" + claimId, at, currency, host, booking, null,
+                null, earningId, null, charge, lines(
+                        line(LedgerAccount.PROVIDER_CLEARING, amount),
+                        line(LedgerAccount.hostPending(host), -amount)));
+    }
+
     /** The host's share {@code net} of a trip became available. */
     public static JournalEntry earningReleased(HostId host, BookingId booking, UUID earningId, long net,
                                                String currency, Instant at) {
