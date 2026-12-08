@@ -3,7 +3,7 @@
   "displayName": "Carlo: host your car",
   "loginTheme": "carsharing",
   "enabled": true,
-  "sslRequired": "external",
+  "sslRequired": "none",
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
   "loginWithEmailAllowed": true,
