@@ -17,6 +17,7 @@ import com.carsharing.payments.application.port.RefundResult;
 import com.carsharing.payments.domain.enums.DisputeStatus;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.CardDetails;
+import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
@@ -226,6 +227,58 @@ public class StripePaymentGateway implements IPaymentGateway {
             return toResult(retrieve(hold));
         } catch (StripeException ex) {
             throw unavailable("release", ex);
+        }
+    }
+
+    /**
+     * A damage claim (claims v2): a PaymentIntent charged at once (automatic capture), confirmed with the saved card,
+     * in its own transfer group so the host's transfer of it is found next to it.
+     */
+    @Override
+    public HoldResult chargeClaim(ClaimChargeId claim, String idempotencyKey, GatewayReference payer,
+                                  GatewayReference card, Amount amount) {
+        PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
+                .setAmount(amount.minor())
+                .setCurrency(amount.currency().toLowerCase(Locale.ROOT))
+                .setCustomer(payer.value())
+                .setPaymentMethod(card.value())
+                .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
+                .setCaptureMethod(PaymentIntentCreateParams.CaptureMethod.AUTOMATIC)
+                .setConfirm(true)
+                .setUseStripeSdk(true)
+                .setDescription("Damage claim")
+                .setTransferGroup("claim_" + claim)
+                .putMetadata("claim_id", claim.toString())
+                .addExpand("latest_charge")
+                .build();
+        try {
+            PaymentIntent intent = stripe.v1().paymentIntents().create(params, idempotent(idempotencyKey));
+            if (intent.getAmount() != amount.minor() || !amount.currency().equalsIgnoreCase(intent.getCurrency())) {
+                log.error("Charge {} for claim {} has another amount than asked", intent.getId(), claim);
+                throw new PaymentProviderUnavailableException("Stripe returned a charge with another amount", null);
+            }
+            return toResult(intent);
+        } catch (CardException declined) {
+            return declined(declined);
+        } catch (StripeException ex) {
+            throw unavailable("charge claim", ex);
+        }
+    }
+
+    @Override
+    public HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent) {
+        PaymentIntentCancelParams params = PaymentIntentCancelParams.builder()
+                .setCancellationReason(PaymentIntentCancelParams.CancellationReason.ABANDONED)
+                .addExpand("latest_charge")
+                .build();
+        try {
+            return toResult(stripe.v1().paymentIntents().cancel(intent.value(), params,
+                    idempotent("cancel:" + idempotencyKey)));
+        } catch (InvalidRequestException unexpectedState) {
+            log.info("Cancel of claim charge {} refused ({}); reading its state", intent, unexpectedState.getCode());
+            return toResult(retrieve(intent));
+        } catch (StripeException ex) {
+            throw unavailable("cancel claim charge", ex);
         }
     }
 

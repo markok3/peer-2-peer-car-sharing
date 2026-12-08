@@ -1,5 +1,7 @@
 package com.carsharing.claims.application.service.impl;
 
+import com.carsharing.claims.ClaimPayment;
+import com.carsharing.claims.ClaimPayments;
 import com.carsharing.claims.application.config.ClaimProperties;
 import com.carsharing.claims.application.dto.AnswerClaimRequest;
 import com.carsharing.claims.application.dto.ClaimSummaryResponse;
@@ -58,6 +60,7 @@ public class DamageClaimServiceImpl implements IDamageClaimService {
     private final ITripDamageDirectory damageDirectory;
     private final IPartyDirectory partyDirectory;
     private final ClaimDtoMapper mapper;
+    private final ClaimPayments payments;
     private final ClaimProperties properties;
     private final Clock clock;
 
@@ -105,15 +108,13 @@ public class DamageClaimServiceImpl implements IDamageClaimService {
         List<DamageClaim> found = Objects.isNull(listingId)
                 ? claims.findTop100ByHostIdOrderByFiledAtDesc(hostId)
                 : claims.findTop100ByHostIdAndListingIdOrderByFiledAtDesc(hostId, mapper.toListingId(listingId));
-        return found.stream().map(mapper::toSummary).toList();
+        return summaries(found);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ClaimSummaryResponse> about(UUID renter) {
-        return claims.findTop100ByRenterIdOrderByFiledAtDesc(mapper.toRenterId(renter)).stream()
-                .map(mapper::toSummary)
-                .toList();
+        return summaries(claims.findTop100ByRenterIdOrderByFiledAtDesc(mapper.toRenterId(renter)));
     }
 
     @Override
@@ -129,10 +130,9 @@ public class DamageClaimServiceImpl implements IDamageClaimService {
     @Transactional(readOnly = true)
     public List<ClaimSummaryResponse> forTrip(AuthenticatedUser viewer, UUID bookingId) {
         Party party = partyOf(viewer);
-        return claims.findByBookingId(mapper.toBookingId(bookingId)).stream()
-                .peek(claim -> claim.ensureParticipant(party, viewer.id()))
-                .map(mapper::toSummary)
-                .toList();
+        List<DamageClaim> found = claims.findByBookingId(mapper.toBookingId(bookingId)).stream().toList();
+        found.forEach(claim -> claim.ensureParticipant(party, viewer.id()));
+        return summaries(found);
     }
 
     @Override
@@ -161,7 +161,15 @@ public class DamageClaimServiceImpl implements IDamageClaimService {
     }
 
     private DamageClaimResponse toResponse(DamageClaim claim, Party party, Instant now) {
-        return mapper.toResponse(claim, party, byId(imagesWithIds(claim.photoIds())), now);
+        return mapper.toResponse(claim, party, byId(imagesWithIds(claim.photoIds())),
+                payments.paymentsOf(List.of(claim.getId().value())), now);
+    }
+
+    /** Claims with how each one's payment stands, asked from Payments once for all of them. */
+    private List<ClaimSummaryResponse> summaries(List<DamageClaim> found) {
+        Map<UUID, ClaimPayment> paid = payments.paymentsOf(found.stream().map(claim -> claim.getId().value())
+                .toList());
+        return found.stream().map(claim -> mapper.toSummary(claim, paid)).toList();
     }
 
     private Collection<ClaimPhoto> imagesWithIds(Set<UUID> ids) {

@@ -4,6 +4,8 @@ import com.carsharing.claims.application.dto.ClaimEntryResponse;
 import com.carsharing.claims.application.dto.ClaimItemRequest;
 import com.carsharing.claims.application.dto.ClaimItemResponse;
 import com.carsharing.claims.application.dto.ClaimPhotoResponse;
+import com.carsharing.claims.ClaimPayment;
+import com.carsharing.claims.application.dto.ClaimPaymentResponse;
 import com.carsharing.claims.application.dto.ClaimSummaryResponse;
 import com.carsharing.claims.application.dto.DamageClaimResponse;
 import com.carsharing.claims.application.dto.DamagePhotoResponse;
@@ -54,7 +56,7 @@ public interface ClaimDtoMapper {
 
     /** The claim as this side may see it, with photos as Media's answers known so far show them. */
     default DamageClaimResponse toResponse(DamageClaim claim, Party viewer, Map<UUID, ClaimPhoto> images,
-                                           Instant now) {
+                                           Map<UUID, ClaimPayment> payments, Instant now) {
         boolean staff = viewer == Party.STAFF;
         RenterAnswerResponse answer = Optional.ofNullable(claim.getRenterAnswer())
                 .map(given -> new RenterAnswerResponse(given.answer().name(), given.comment(), given.answeredAt()))
@@ -84,16 +86,24 @@ public interface ClaimDtoMapper {
                 claim.getFiledAt(), claim.getAnswerDueAt(), answer, claim.getInReviewSince(), decision,
                 claim.getWithdrawnAt(), claim.owed().map(Money::amount).orElse(null), items, entries, viewer.name(),
                 claim.canAnswer(viewer, now), claim.canComment(viewer), claim.canWithdraw(viewer),
-                claim.canDecide(viewer));
+                claim.canDecide(viewer), toPaymentResponse(claim, payments));
     }
 
-    default ClaimSummaryResponse toSummary(DamageClaim claim) {
+    default ClaimSummaryResponse toSummary(DamageClaim claim, Map<UUID, ClaimPayment> payments) {
         return new ClaimSummaryResponse(claim.getId().value(), claim.getBookingId().value(),
                 claim.getListingId().value(), claim.getCarName(), claim.getHostId().value(), claim.getHostName(),
                 claim.getRenterId().value(), claim.getRenterName(), claim.getTripEndDate(), claim.getStatus().name(),
                 claim.getClaimed().amount(), claim.owed().map(Money::amount).orElse(null),
                 claim.getClaimed().currency(), claim.getItems().size(), claim.getFiledAt(), claim.getAnswerDueAt(),
-                claim.getLastActivityAt());
+                claim.getLastActivityAt(), toPaymentResponse(claim, payments));
+    }
+
+    /** The renter's payment of the claim as Payments reports it (claims v2); {@code null} while nothing is owed. */
+    default ClaimPaymentResponse toPaymentResponse(DamageClaim claim, Map<UUID, ClaimPayment> payments) {
+        return Optional.ofNullable(payments.get(claim.getId().value()))
+                .map(payment -> new ClaimPaymentResponse(payment.status(), payment.amount(), payment.currency(),
+                        payment.paidAt()))
+                .orElse(null);
     }
 
     default ReportedDamageResponse toDamageResponse(ReportedDamage damage) {
