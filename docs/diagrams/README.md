@@ -160,6 +160,55 @@ and in-app account settings through the Keycloak Admin API. The v4 files stay as
 
 The first viewer (`diagrams-viewer.html`, iteration 0 only) is still in the project folder, unchanged.
 
+## v6 by the book: the context map after the DDD review
+
+Question asked: "Make updates on those diagrams, new versions."
+
+Redrawn from `main` (15 modules, after damage claims v3) plus the two branches being built,
+following `architecture-review-v3-ddd-fresh-eyes` and `context-map-decisions-v1-by-the-book`.
+Every pair of contexts now has one upstream (Evans); the one two-way pair is a named
+Partnership. The v4 and v5 files stay as they were.
+
+- Fifteen bounded contexts, one Spring Modulith module each.
+- Subdomains:
+  - Core: Listing, Booking, Trip inspections.
+  - Supporting: Renters, Hosts, Payments, Balances, Damage claims, Support, Reviews,
+    Messaging, Favourites.
+  - Generic: Media, Notifications, Vehicle catalog, Keycloak (external), phone verification.
+- New since v5 (already on `main`): Damage claims, Support, Reviews, early return, delivery,
+  disputes, payouts and reconciliation, account restrictions (`TERMINATED`, reinstate),
+  staff removal of listings (`REMOVED`).
+- The five context map decisions (branch `feature/context-map-decisions`, being built, not on
+  `main` yet):
+  1. Booking → Trip inspections is customer / supplier: Inspections keeps a local `Trip`
+     from Booking's events and no longer asks `booking.Trips`.
+  2. Hosts → Balances is customer / supplier: Balances keeps a local `PayoutHost` from
+     `HostRegistered` and `HostEmailChanged` and no longer asks `HostContacts`. It still
+     implements Hosts' port `PayoutReadiness`.
+  3. Phone verification is a technical port inside Hosts (`IPhoneVerification`, Twilio Verify
+     or a fake). `hosts.HostPhoneVerifier` and Notifications' `IPhoneVerification` are gone.
+  4. Booking ⇄ Payments stays two-way and is named a Partnership. In code Booking owns the
+     ports and Payments implements them, so there is no module cycle.
+  5. `CarCalendar` loads only reservations and blocks that haven't ended; past ones stay in
+     their tables.
+- Security deposit (branch `feature/security-deposit`, not on `main` yet): a host may ask
+  for a deposit per car (none, or 50 to 3000 EUR). Payments holds it on the renter's card
+  before the trip (`SecurityDeposit`, port `booking.TripDeposits`) and releases it 24 hours
+  after the return, unless a damage claim is filed; then it pays the claim first. Balances
+  books it in the ledger.
+
+| File | What it shows |
+|------|---------------|
+| 11-context-map-v6-by-the-book | All fifteen contexts, subdomain types, one upstream per pair, the Partnership, the shared kernel and where each v6 change lives |
+| 18-event-flows-v6-by-the-book | New: every upstream → downstream pair with its relationship and the events or queries that cross it |
+| 12-core-domain-listing-booking-inspections-v6-by-the-book | Listing (security deposit, delivery, `REMOVED`), Booking (archived calendar, early return, `TripDeposits`), Trip inspections (local `Trip`) |
+| 13-supporting-renters-hosts-v6-by-the-book | Renters and Hosts with restrictions, phone verification inside Hosts, `PayoutReadiness` |
+| 14-generic-media-notifications-catalog-v6-by-the-book | Media, Notifications (no phone verification, about 50 events) and Vehicle catalog |
+| 15-supporting-money-payments-balances-v6-by-the-book | Payments (trip payments, claim charges, security deposits) and Balances (ledger, payouts, reconciliation, local `PayoutHost`) |
+| 16-supporting-messaging-favourites-reviews-v6-by-the-book | Messaging, Favourites and, new, Reviews (double-blind) |
+| 17-supporting-claims-support-v6-by-the-book | New: Damage claims and Support |
+| diagrams-viewer-v3-v6-by-the-book.html | Opens in a browser: every diagram, v6 first, with "Copy for Excalidraw". The v2 viewer is unchanged |
+
 ## Frontend counterpart
 
 In the frontend repository, `docs/screenshots/login-v1-double-slider/` holds the
