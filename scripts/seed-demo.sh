@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Seeds demo data for showcasing, using the demo users of the Keycloak realms (docker-compose/keycloak/realms):
-#   host   ana.host@example.com / host     -> linked, profile photo, phone, driver's license, payout account,
+#   host   ana.host@example.com / host-demo-pass -> linked, profile photo, phone, driver's license, payout account,
 #                                             agreement accepted, ACTIVE, six published cars
 #                                             (Skopje, Ohrid, Bitola) for the home page rows
-#   renter bo.renter@example.com / renter  -> linked, driver's license verified by the automatic check
+#   renter bo.renter@example.com / renter-demo-pass -> linked, driver's license verified by the automatic check
 #                                             (the fake ID verification provider: the backend must run with
 #                                             LICENSE_VERIFICATION_PROVIDER=fake, the default)
 # Tokens come from Keycloak's password grant on the public client carsharing-dev-cli (local development only;
@@ -28,8 +28,8 @@ token() { # realm username password
     | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
 }
 
-HOST_TOKEN=$(token hosts ana.host@example.com host)
-RENTER_TOKEN=$(token renters bo.renter@example.com renter)
+HOST_TOKEN=$(token hosts ana.host@example.com host-demo-pass)
+RENTER_TOKEN=$(token renters bo.renter@example.com renter-demo-pass)
 as_host=(-H "Authorization: Bearer $HOST_TOKEN")
 as_renter=(-H "Authorization: Bearer $RENTER_TOKEN")
 
@@ -173,13 +173,13 @@ L6=$(create_listing '{
 
 cat <<OUT
 Demo data created.
-  Host   ana.host@example.com / host     id $HOST
-  Renter bo.renter@example.com / renter  id $RENTER
+  Host   ana.host@example.com / host-demo-pass id $HOST
+  Renter bo.renter@example.com / renter-demo-pass id $RENTER
   Listings: $L1 $L2 $L3 $L4 $L5 $L6
 
 Log in at http://localhost:3000 with those users, or call the API with a token:
   TOKEN=\$(curl -s -d grant_type=password -d client_id=carsharing-dev-cli -d username=bo.renter@example.com \\
-    -d password=renter $KEYCLOAK/realms/renters/protocol/openid-connect/token | jq -r .access_token)
+    -d password=renter-demo-pass $KEYCLOAK/realms/renters/protocol/openid-connect/token | jq -r .access_token)
   curl -H "Authorization: Bearer \$TOKEN" $API/renters/me
   curl "$API/listings/search?latitude=42.0&longitude=21.43&radiusKm=5"
 OUT
