@@ -1,0 +1,11 @@
+Subject: Your security deposit for the {carName} is released
+
+Hi {firstName},
+
+{releaseLine}
+
+Your bank may take a few days to show it on your statement.
+
+Your trip: {appUrl}/trips/{bookingId}
+
+The Car Sharing team
