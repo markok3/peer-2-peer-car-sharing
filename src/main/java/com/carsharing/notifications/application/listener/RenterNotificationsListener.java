@@ -16,7 +16,9 @@ import java.util.Locale;
 import com.carsharing.renters.events.DriverLicenseVerified;
 import com.carsharing.renters.events.LicenseCheckNeedsRetry;
 import com.carsharing.renters.events.RenterRegistered;
+import com.carsharing.renters.events.RenterReinstated;
 import com.carsharing.renters.events.RenterSuspended;
+import com.carsharing.renters.events.RenterTerminated;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -29,6 +31,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RenterNotificationsListener {
 
+    /** Where a renter appeals a suspension or termination (main app, support v6). */
+    private static final String APPEAL_PATH = "/appeal";
     private static final DateTimeFormatter MOMENT = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH);
 
     private final INotificationService notificationService;
@@ -54,7 +58,21 @@ public class RenterNotificationsListener {
     @ApplicationModuleListener
     void on(RenterSuspended event) {
         notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.ACCOUNT_SUSPENDED,
-                Map.of());
+                AccountRestrictionEmails.model(event.reason(), event.statement(), event.appealUntil(), APPEAL_PATH,
+                        properties.zone()));
+    }
+
+    @ApplicationModuleListener
+    void on(RenterTerminated event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.ACCOUNT_TERMINATED,
+                AccountRestrictionEmails.model(event.reason(), event.statement(), event.appealUntil(), APPEAL_PATH,
+                        properties.zone()));
+    }
+
+    @ApplicationModuleListener
+    void on(RenterReinstated event) {
+        notificationService.notify(RecipientKind.RENTER, event.renterId(), EmailTemplate.ACCOUNT_REINSTATED,
+                Map.of("note", AccountRestrictionEmails.note(event.note())));
     }
 
     /** The confirmation link goes to the new address, which no account has yet. */

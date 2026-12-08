@@ -2,6 +2,15 @@ Subject: Your account was suspended
 
 Hi {firstName},
 
-your account was suspended by our team. Please contact support if you think this is a mistake.
+our team suspended your account. While it is suspended you can't book or list cars, but you can still sign in and
+talk to support.
+
+Why: {reason}
+
+{statement}
+
+If you think this decision is wrong, you can appeal it until {appealUntil}. Someone who didn't take the decision will
+look at your appeal:
+{appUrl}{appealPath}
 
 The Car Sharing team
