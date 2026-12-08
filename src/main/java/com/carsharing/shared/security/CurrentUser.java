@@ -1,6 +1,7 @@
 package com.carsharing.shared.security;
 
 import com.carsharing.shared.security.enums.AccountKind;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -33,6 +34,14 @@ public final class CurrentUser {
         return kind.map(k -> new AuthenticatedUser(UUID.fromString(jwt.getSubject()), k,
                 jwt.getClaimAsString("email"), jwt.getClaimAsString("given_name"),
                 jwt.getClaimAsString("family_name"), jwt.getClaimAsString("sid")));
+    }
+
+    /** Whether the current request's token was granted the realm role, for example {@code SUPERVISOR}. */
+    public static boolean hasRole(String role) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return Objects.nonNull(authentication) && authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(("ROLE_" + role)::equals);
     }
 
     public static AuthenticatedUser require() {
