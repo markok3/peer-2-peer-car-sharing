@@ -5,7 +5,9 @@ import com.carsharing.hosts.events.HostEmailChanged;
 import com.carsharing.hosts.events.HostPasswordChanged;
 import com.carsharing.hosts.events.HostActivated;
 import com.carsharing.hosts.events.HostRegistered;
+import com.carsharing.hosts.events.HostReinstated;
 import com.carsharing.hosts.events.HostSuspended;
+import com.carsharing.hosts.events.HostTerminated;
 import com.carsharing.notifications.EmailTemplate;
 import com.carsharing.notifications.application.service.INotificationService;
 import com.carsharing.notifications.application.config.NotificationProperties;
@@ -28,6 +30,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class HostNotificationsListener {
 
+    /** Where a host appeals a suspension or termination (main app, support v6). */
+    private static final String APPEAL_PATH = "/host/appeal";
     private static final DateTimeFormatter MOMENT = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH);
 
     private final INotificationService notificationService;
@@ -45,7 +49,22 @@ public class HostNotificationsListener {
 
     @ApplicationModuleListener
     void on(HostSuspended event) {
-        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.ACCOUNT_SUSPENDED, Map.of());
+        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.ACCOUNT_SUSPENDED,
+                AccountRestrictionEmails.model(event.reason(), event.statement(), event.appealUntil(), APPEAL_PATH,
+                        properties.zone()));
+    }
+
+    @ApplicationModuleListener
+    void on(HostTerminated event) {
+        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.ACCOUNT_TERMINATED,
+                AccountRestrictionEmails.model(event.reason(), event.statement(), event.appealUntil(), APPEAL_PATH,
+                        properties.zone()));
+    }
+
+    @ApplicationModuleListener
+    void on(HostReinstated event) {
+        notificationService.notify(RecipientKind.HOST, event.hostId(), EmailTemplate.ACCOUNT_REINSTATED,
+                Map.of("note", AccountRestrictionEmails.note(event.note())));
     }
 
     /** The confirmation link goes to the new address, which no account has yet. */

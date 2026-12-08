@@ -1,0 +1,15 @@
+Subject: Your account was closed by our team
+
+Hi {firstName},
+
+our team closed your account. You can no longer book or list cars, but you can still sign in to appeal.
+
+Why: {reason}
+
+{statement}
+
+If you think this decision is wrong, you can appeal it until {appealUntil}. Someone who didn't take the decision will
+look at your appeal:
+{appUrl}{appealPath}
+
+The Car Sharing team
