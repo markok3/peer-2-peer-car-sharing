@@ -103,9 +103,15 @@ public class CarCalendar extends BaseAggregateRoot {
      * Reservations are never removed: released ones are kept with {@code active = false}.
      * Each reservation writes its own {@code listing_id}, so the join column is read-only here. The collection is not
      * audited on the calendar; every reservation row has its own history in {@code calendar_reservations_aud}.
+     * <p>
+     * Bounded (context map decisions v1, review v3 D5): the calendar loads only reservations that have not ended (with
+     * two days' margin for time zones). The no-overlap rule only looks forward (no trip starts in the past), so past
+     * reservations stay in the table and their history but are no longer part of the aggregate, and it does not grow
+     * with every trip the car ever had. Past trips are read from {@code Booking}, never from here.
      */
     @OneToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.EAGER)
     @JoinColumn(name = "listing_id", insertable = false, updatable = false)
+    @SQLRestriction("end_date >= current_date - 2")
     @OrderBy("period.startDate")
     @NotAudited
     private List<Reservation> reservations;
@@ -113,9 +119,14 @@ public class CarCalendar extends BaseAggregateRoot {
     /**
      * Days the host blocked. Never removed: unblocked ones are kept with {@code active = false}. A set (not a list),
      * because Hibernate loads only one eager list per entity; every block row has its own history.
+     * <p>
+     * Bounded like the reservations, with a longer look back: blocks that ended in the last 760 days (25 months) stay
+     * loaded, because the host's performance (at most 24 months, {@link #bookableDaysWithin}) and the host calendar
+     * count past blocked days. Older ones stay in the table only.
      */
     @OneToMany(cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.EAGER)
     @JoinColumn(name = "listing_id", insertable = false, updatable = false)
+    @SQLRestriction("end_date >= current_date - 760")
     @NotAudited
     private Set<CalendarBlock> blocks;
 
@@ -424,6 +435,7 @@ public class CarCalendar extends BaseAggregateRoot {
         return listingId;
     }
 
+    /** The reservations that have not ended; past ones are not part of the aggregate (see the field). */
     public List<Reservation> getReservations() {
         return List.copyOf(reservations);
     }
