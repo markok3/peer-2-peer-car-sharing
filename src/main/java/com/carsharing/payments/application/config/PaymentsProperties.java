@@ -1,6 +1,8 @@
 package com.carsharing.payments.application.config;
 
+import com.carsharing.payments.domain.model.ClaimCollectionPolicy;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -18,6 +20,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param stripe             Stripe's keys (only for {@code gateway = stripe})
  * @param goodwillAgentLimit the most a support agent may give back as goodwill per trip, in the settlement currency
  *                           (support v6); above it, a supervisor
+ * @param claimCollection    how unpaid damage claims are collected (claims v3); the defaults are
+ *                           {@link ClaimCollectionPolicy#V1}, shorter times only for trying it out locally
  */
 @ConfigurationProperties("app.payments")
 public record PaymentsProperties(
@@ -26,8 +30,27 @@ public record PaymentsProperties(
         @DefaultValue("EUR") String settlementCurrency,
         @DefaultValue("Europe/Skopje") ZoneId zone,
         @DefaultValue Stripe stripe,
-        @DefaultValue("100") BigDecimal goodwillAgentLimit
+        @DefaultValue("100") BigDecimal goodwillAgentLimit,
+        @DefaultValue ClaimCollection claimCollection
 ) {
+
+    /** The collection policy in force: {@link ClaimCollectionPolicy#V1}'s terms with these times. */
+    public ClaimCollectionPolicy claimCollectionPolicy() {
+        return new ClaimCollectionPolicy(ClaimCollectionPolicy.V1.termsVersion(), claimCollection.remindAfter(),
+                claimCollection.overdueAfter(), claimCollection.retryAfter(), claimCollection.maxAutoAttempts(),
+                claimCollection.escalateAfter(), claimCollection.coverAfter());
+    }
+
+    /** {@code app.payments.claim-collection.*}: see {@link ClaimCollectionPolicy}. */
+    public record ClaimCollection(
+            @DefaultValue("5d") Duration remindAfter,
+            @DefaultValue("7d") Duration overdueAfter,
+            @DefaultValue("3d") Duration retryAfter,
+            @DefaultValue("3") int maxAutoAttempts,
+            @DefaultValue("14d") Duration escalateAfter,
+            @DefaultValue("30d") Duration coverAfter
+    ) {
+    }
 
     /**
      * @param secretKey     secret or (better) restricted key: {@code sk_test_...} / {@code rk_test_...}

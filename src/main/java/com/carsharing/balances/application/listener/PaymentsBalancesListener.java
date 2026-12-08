@@ -1,6 +1,7 @@
 package com.carsharing.balances.application.listener;
 
 import com.carsharing.balances.application.service.IHostEarningService;
+import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargePaid;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentDisputeClosed;
@@ -29,6 +30,12 @@ public class PaymentsBalancesListener {
     @ApplicationModuleListener
     void on(ClaimChargePaid event) {
         hostEarnings.claimPaid(event);
+    }
+
+    /** The renter left a damage claim unpaid: the protection fund pays the host (claims v3). */
+    @ApplicationModuleListener
+    void on(ClaimChargeCoveredByPlatform event) {
+        hostEarnings.claimCovered(event);
     }
 
     @ApplicationModuleListener

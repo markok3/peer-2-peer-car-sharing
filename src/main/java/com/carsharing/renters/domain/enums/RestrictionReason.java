@@ -7,5 +7,7 @@ public enum RestrictionReason {
     POLICY_BREACH,
     PAYMENT_ABUSE,
     FALSE_IDENTITY,
+    /** Claims v3: a damage claim left unpaid after reminders and automatic charges (renters only). */
+    UNPAID_CLAIM,
     OTHER
 }

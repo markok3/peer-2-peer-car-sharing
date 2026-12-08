@@ -19,7 +19,7 @@
         displayName = "Notifications",
         allowedDependencies = {"shared", "renters", "renters :: events", "hosts", "hosts :: events",
                 "listing :: events", "booking :: events", "reviews :: events", "support", "support :: events",
-                "claims :: events"}
+                "claims :: events", "payments :: events"}
 )
 package com.carsharing.notifications;
 

@@ -8,14 +8,19 @@ import java.util.UUID;
  * The renter paid what they owe for a damage claim (claims v2). Balances credits the host with all of it (no platform
  * fee on damage money); Support solves the claim's case. {@code chargeReference}: the charged money at the provider
  * (opaque), the source of the host's payout and how the reconciliation finds it.
+ * <p>
+ * Claims v3: {@code automatic} when the saved card was charged without the renter (they agreed at checkout);
+ * {@code coveredByPlatform} when the platform had already paid the host ({@link ClaimChargeCoveredByPlatform}), so the
+ * money goes back to the protection fund instead of to the host again.
  */
 public record ClaimChargePaid(UUID eventId, Instant occurredAt, UUID claimId, UUID bookingId, UUID renterId,
                               UUID hostId, String carName, long amountMinor, String currency, String chargeReference,
-                              Instant paidAt) implements DomainEvent {
+                              Instant paidAt, boolean automatic, boolean coveredByPlatform) implements DomainEvent {
 
     public static ClaimChargePaid of(UUID claimId, UUID bookingId, UUID renterId, UUID hostId, String carName,
-                                     long amountMinor, String currency, String chargeReference, Instant paidAt) {
+                                     long amountMinor, String currency, String chargeReference, Instant paidAt,
+                                     boolean automatic, boolean coveredByPlatform) {
         return new ClaimChargePaid(UUID.randomUUID(), Instant.now(), claimId, bookingId, renterId, hostId, carName,
-                amountMinor, currency, chargeReference, paidAt);
+                amountMinor, currency, chargeReference, paidAt, automatic, coveredByPlatform);
     }
 }
