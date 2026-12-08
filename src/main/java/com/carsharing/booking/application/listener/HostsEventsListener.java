@@ -8,8 +8,9 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Keeps what renters see of their trip's host (first name, profile photo) from Hosts' events. The only Hosts event
- * Booking listens to; who may list and book still comes from Listing and Renters. Asynchronous, after the Hosts
+ * Keeps what renters see of their trip's host (first name, profile photo) from Hosts' events. Besides
+ * {@code HostTerminated} ({@link TerminatedAccountsListener}), the only Hosts event Booking listens to; who may list and
+ * book still comes from Listing and Renters. Asynchronous, after the Hosts
  * transaction commits; retried.
  */
 @Component("bookingHostsEventsListener")

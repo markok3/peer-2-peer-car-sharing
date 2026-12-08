@@ -38,6 +38,10 @@ public enum EmailTemplate {
     BOOKING_ACCEPTED_RENTER("booking-accepted-renter", "bookingId", "carName", "city", "startDate", "endDate",
             "totalPrice"),
     BOOKING_DECLINED_RENTER("booking-declined-renter", "carName", "startDate", "endDate", "hostMessage"),
+    /** Our team ended an open request because the renter's or the host's account was terminated. */
+    BOOKING_REQUEST_ENDED_BY_SUPPORT_RENTER("booking-request-ended-by-support-renter", "carName", "startDate",
+            "endDate"),
+    BOOKING_REQUEST_ENDED_BY_SUPPORT_HOST("booking-request-ended-by-support-host", "carName", "startDate", "endDate"),
     BOOKING_DATES_TAKEN_RENTER("booking-dates-taken-renter", "carName", "startDate", "endDate"),
     BOOKING_REQUEST_EXPIRED_RENTER("booking-request-expired-renter", "carName", "startDate", "endDate"),
     BOOKING_REQUEST_EXPIRED_HOST("booking-request-expired-host", "carName", "startDate", "endDate"),

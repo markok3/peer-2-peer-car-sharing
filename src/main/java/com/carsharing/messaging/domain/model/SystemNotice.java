@@ -30,7 +30,7 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
      *
      * @param renter the renter's name as the host sees it
      * @param host   the host's name as the renter sees it
-     * @param detail the decline reason ({@code DATES_TAKEN} or {@code DECLINED_BY_HOST}), the cancelling party
+     * @param detail the decline reason ({@code DATES_TAKEN}, {@code DECLINED_BY_HOST} or {@code ACCOUNT_RESTRICTED}), the cancelling party
      *               ({@code RENTER} or {@code HOST}), the asked early return day ({@code yyyy-MM-dd}, early return
      *               requested, accepted, declined, withdrawn or missed), or the refund of a trip ended early
      *               ({@code "45.00 EUR"}, {@code null} for none); {@code null} for the other kinds
@@ -51,7 +51,12 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
                     "%s booked your %s for %s. Say hi and share the pick-up details here."
                             .formatted(renter, car, dates),
                     "Trip confirmed · %s, %s".formatted(car, dates));
-            case BOOKING_DECLINED -> "DATES_TAKEN".equals(detail)
+            case BOOKING_DECLINED -> "ACCOUNT_RESTRICTED".equals(detail)
+                    ? new SystemNotice(kind,
+                    "Our support team ended your request for %s. Your card won't be charged.".formatted(dates),
+                    "Our support team ended %s's request for %s.".formatted(renter, dates),
+                    "Request ended by support · %s".formatted(dates))
+                    : "DATES_TAKEN".equals(detail)
                     ? new SystemNotice(kind,
                     "The %s is no longer free on %s, so your request was declined.".formatted(car, dates),
                     "%s's request for %s was declined because those days are taken.".formatted(renter, dates),
