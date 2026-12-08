@@ -133,12 +133,12 @@ public class TripInspection extends BaseAggregateRoot {
 
     private TripInspection(InspectionId id, Trip trip, InspectionStage stage, Instant startedAt) {
         this.id = Guard.notNull(id, "id");
-        this.bookingId = trip.bookingId();
-        this.listingId = trip.listingId();
+        this.bookingId = trip.getId();
+        this.listingId = trip.getListingId();
         this.stage = Guard.notNull(stage, "stage");
-        this.renterId = trip.renterId();
-        this.hostId = trip.hostId();
-        this.tripDelivery = trip.delivery();
+        this.renterId = trip.getRenterId();
+        this.hostId = trip.getHostId();
+        this.tripDelivery = trip.getDelivery();
         this.status = InspectionStatus.IN_PROGRESS;
         this.startedAt = Guard.notNull(startedAt, "startedAt");
     }
@@ -146,12 +146,14 @@ public class TripInspection extends BaseAggregateRoot {
     /**
      * The renter opens the check-in or check-out of their trip ({@link Trip#ensureInspectableBy}).
      *
+     * @param sameDayReturn development setting: the check-out opens on the pick-up day ({@link Trip#checkOutFrom})
      * @param checkIn the trip's completed check-in, for a check-out (its odometer is the lowest the check-out
      *                may show); empty for a check-in, or a trip started before check-ins existed
      */
     public static TripInspection start(InspectionId id, Trip trip, InspectionStage stage, RenterId actor,
-                                       LocalDate today, Instant now, Optional<TripInspection> checkIn) {
-        Guard.notNull(trip, "trip").ensureInspectableBy(actor, stage, today);
+                                       LocalDate today, boolean sameDayReturn, Instant now,
+                                       Optional<TripInspection> checkIn) {
+        Guard.notNull(trip, "trip").ensureInspectableBy(actor, stage, today, sameDayReturn);
         TripInspection inspection = new TripInspection(id, trip, stage, now);
         if (stage == InspectionStage.CHECK_OUT) {
             inspection.odometerAtPickUpKm = checkIn

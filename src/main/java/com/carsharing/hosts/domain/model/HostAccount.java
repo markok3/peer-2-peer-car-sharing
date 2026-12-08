@@ -165,12 +165,17 @@ public class HostAccount extends BaseAggregateRoot {
 
     /**
      * Later logins: copies the name and email the host keeps in Keycloak. Allowed in any status, because Keycloak is
-     * the source of truth for both.
+     * the source of truth for both. An email that differs is published as {@link HostEmailChanged}, so modules that
+     * keep the host's email (Balances) stay in step.
      */
     public void syncProfile(PersonName name, Email email) {
         String firstName = this.name.firstName();
+        Email oldEmail = this.email;
         this.name = Guard.notNull(name, "name");
         this.email = Guard.notNull(email, "email");
+        if (!oldEmail.equals(email)) {
+            registerEvent(HostEmailChanged.of(id.value(), oldEmail.value(), email.value()));
+        }
         if (!firstName.equals(name.firstName())) {
             sharePublicProfile();
         }
@@ -253,6 +258,14 @@ public class HostAccount extends BaseAggregateRoot {
      * @param payoutAccountReady whether the host's payout account at the payment provider can receive money (asked
      *                           through {@link com.carsharing.hosts.PayoutReadiness})
      */
+    /**
+     * Whether the host is still onboarding, so the payout account still has to be checked (an active host's
+     * response needs no answer from Balances).
+     */
+    public boolean isOnboarding() {
+        return status == HostStatus.ONBOARDING;
+    }
+
     public Set<OnboardingItem> missingForActivation(boolean payoutAccountReady) {
         Set<OnboardingItem> missing = EnumSet.noneOf(OnboardingItem.class);
         if (Objects.isNull(profilePhoto)) {

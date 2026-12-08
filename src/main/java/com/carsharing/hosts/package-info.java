@@ -5,8 +5,10 @@
  * active host may list cars.
  * <p>
  * Fully separate from Renters: no shared account type, no events between them. Upstream of Listing; depends only on
- * the shared kernel and Media's events (to know which images a host uploaded). SMS codes go through its own port
- * {@link com.carsharing.hosts.HostPhoneVerifier}, which Notifications implements.
+ * the shared kernel and Media's events (to know which images a host uploaded). Verifying a mobile number is a generic
+ * capability it uses directly (context map decisions v1): its own technical port {@code application.port.IPhoneVerification}
+ * with the adapters in {@code infrastructure.verification} (fake, Twilio Verify), so Hosts never calls another
+ * module to change state. Asks Balances only through its own port {@link com.carsharing.hosts.PayoutReadiness}.
  */
 @ApplicationModule(displayName = "Hosts", allowedDependencies = {"shared", "media :: events"})
 package com.carsharing.hosts;
