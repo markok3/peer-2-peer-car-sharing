@@ -2,6 +2,7 @@ package com.carsharing.shared.infrastructure.security;
 
 import com.carsharing.shared.security.enums.AccountKind;
 import com.carsharing.shared.security.AuthenticatedUser;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
  * {@code STAFF}), cross-checked against the issuer: a token gets its realm's role only, so a {@code HOST} role in a
  * renters-realm token grants nothing. A token without its realm's role is still authenticated but reaches no
  * role-protected endpoint (403); removing the role in Keycloak is how a login is locked out without deleting it.
+ * The kind's extra roles ({@link AccountKind#extraRoles()}, for example a staff {@code SUPERVISOR}) are granted only
+ * next to its own role.
  * <p>
  * The identity is (issuer, {@code sub}), never the email: the issuer fixes the kind, the {@code sub} is the account
  * id inside that kind. The principal name is {@code <kind>:<sub>} (for example {@code host:9f8e...}), which
@@ -42,9 +45,13 @@ class RealmJwtAuthenticationConverter implements Converter<Jwt, AbstractAuthenti
     @Override
     public AbstractAuthenticationToken convert(Jwt jwt) {
         String name = AuthenticatedUser.auditorName(kind, UUID.fromString(jwt.getSubject()));
-        List<GrantedAuthority> authorities = realmRoles(jwt).contains(kind.role())
-                ? List.of(new SimpleGrantedAuthority(kind.authority()))
-                : List.of();
+        Collection<?> roles = realmRoles(jwt);
+        List<GrantedAuthority> authorities = new ArrayList<>();
+        if (roles.contains(kind.role())) {
+            authorities.add(new SimpleGrantedAuthority(kind.authority()));
+            kind.extraRoles().stream().filter(roles::contains)
+                    .forEach(extra -> authorities.add(new SimpleGrantedAuthority("ROLE_" + extra)));
+        }
         if (authorities.isEmpty()) {
             log.warn("Token of {} has no {} realm role; it gets no role", name, kind.role());
         }

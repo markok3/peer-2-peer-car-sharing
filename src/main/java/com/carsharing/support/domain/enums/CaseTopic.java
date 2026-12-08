@@ -13,7 +13,9 @@ public enum CaseTopic {
     ACCOUNT,
     LISTING,
     SAFETY,
-    OTHER;
+    OTHER,
+    /** The account appeals staff's suspension or termination (support v6). */
+    APPEAL;
 
     private static final Set<CaseTopic> HOSTS_ONLY = EnumSet.of(PAYOUTS, LISTING);
 

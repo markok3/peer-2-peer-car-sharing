@@ -1,7 +1,9 @@
 package com.carsharing.shared.security.enums;
 
+import com.carsharing.shared.security.StaffRoles;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The kind of login behind a request. Each kind is a separate Keycloak realm, so a renter login and a host login
@@ -19,15 +21,24 @@ public enum AccountKind {
     /** Lists cars as a contractor of the platform. Realm {@code hosts}, role {@code HOST}. */
     HOST("hosts", "HOST"),
 
-    /** Back-office staff (verifies licenses, suspends accounts). Realm {@code staff}, role {@code STAFF}. */
-    STAFF("staff", "STAFF");
+    /**
+     * Back-office staff (support agents). Realm {@code staff}, role {@code STAFF}; supervisors also carry the realm
+     * role {@code SUPERVISOR} (support v6).
+     */
+    STAFF("staff", "STAFF", Set.of(StaffRoles.SUPERVISOR));
 
     private final String realm;
     private final String role;
+    private final Set<String> extraRoles;
 
     AccountKind(String realm, String role) {
+        this(realm, role, Set.of());
+    }
+
+    AccountKind(String realm, String role, Set<String> extraRoles) {
         this.realm = realm;
         this.role = role;
+        this.extraRoles = extraRoles;
     }
 
     public String realm() {
@@ -37,6 +48,14 @@ public enum AccountKind {
     /** Realm role name in Keycloak, also the name used in {@code hasRole(...)}. */
     public String role() {
         return role;
+    }
+
+    /**
+     * Further realm roles this kind's tokens may carry next to {@link #role()}, for example {@code SUPERVISOR} for
+     * staff. Granted only together with the kind's own role, and only on tokens of this kind's realm.
+     */
+    public Set<String> extraRoles() {
+        return extraRoles;
     }
 
     /** Spring Security authority, for example {@code ROLE_RENTER}. */

@@ -61,6 +61,14 @@ public class HostServiceImpl implements IHostService {
         });
     }
 
+    @Override
+    public void reinstated(HostId hostId) {
+        hosts.findById(hostId).ifPresent(host -> {
+            host.reactivate();
+            hosts.save(host);
+        });
+    }
+
     /** Idempotent: a version already known (or an older one) changes nothing. */
     @Override
     public void imageProcessed(ImageId imageId, HostId uploadedBy, int specVersion, ImageUrls urls) {

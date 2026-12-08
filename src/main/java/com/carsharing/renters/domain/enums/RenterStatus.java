@@ -8,5 +8,8 @@ public enum RenterStatus {
     SUSPENDED,
 
     /** Closed by the renter. Final. */
-    CLOSED
+    CLOSED,
+
+    /** Removed by staff (support v6); an appeal can reinstate it. */
+    TERMINATED
 }

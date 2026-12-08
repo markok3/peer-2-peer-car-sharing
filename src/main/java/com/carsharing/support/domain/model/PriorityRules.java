@@ -23,6 +23,9 @@ public final class PriorityRules {
         if (topic == CaseTopic.SAFETY) {
             return CasePriority.URGENT;
         }
+        if (topic == CaseTopic.APPEAL) {
+            return CasePriority.HIGH;
+        }
         if (trip.filter(t -> t.isUnderWayOrStartingSoon(today)).isPresent()) {
             return topic == CaseTopic.TRIP_PROBLEM ? CasePriority.URGENT : CasePriority.HIGH;
         }

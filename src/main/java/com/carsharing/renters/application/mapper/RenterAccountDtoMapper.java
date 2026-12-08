@@ -1,5 +1,8 @@
 package com.carsharing.renters.application.mapper;
 
+import com.carsharing.renters.application.dto.AccountRestrictionResponse;
+import com.carsharing.renters.application.dto.RenterSummaryResponse;
+import com.carsharing.renters.domain.model.AccountRestriction;
 import com.carsharing.renters.application.dto.LicenseCheckResponse;
 import com.carsharing.renters.application.dto.RenterAccountResponse;
 import com.carsharing.renters.domain.model.LicenseCheck;
@@ -32,6 +35,14 @@ public interface RenterAccountDtoMapper {
     @Mapping(target = "pendingEmail", source = "pendingEmailChange.newEmail")
     @Mapping(target = "pendingEmailExpiresAt", source = "pendingEmailChange.expiresAt")
     RenterAccountResponse toResponse(RenterAccount account);
+
+    AccountRestrictionResponse toResponse(AccountRestriction restriction);
+
+    @Mapping(target = "firstName", source = "name.firstName")
+    @Mapping(target = "lastName", source = "name.lastName")
+    @Mapping(target = "email", source = "email.value")
+    @Mapping(target = "licenseVerified", expression = "java(java.util.Objects.nonNull(account.getDriverLicense()) && account.getDriverLicense().verified())")
+    RenterSummaryResponse toSummary(RenterAccount account);
 
     /** Name from the Settings form. */
     PersonName toPersonName(ChangeNameRequest request);

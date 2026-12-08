@@ -26,6 +26,15 @@ import java.util.Base64;
 import java.time.Clock;
 import java.util.UUID;
 import java.util.function.Consumer;
+import com.carsharing.renters.application.dto.ReinstateAccountRequest;
+import com.carsharing.renters.application.dto.RenterSearchResponse;
+import com.carsharing.renters.application.dto.RestrictAccountRequest;
+import com.carsharing.renters.domain.enums.RenterStatus;
+import com.carsharing.renters.domain.repository.RenterAccountSpecifications;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -43,6 +52,7 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
 
     private static final AccountKind KIND = AccountKind.RENTER;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_SEARCH_PAGE = 50;
 
     private final RenterAccountRepository renters;
     private final RenterAccountDtoMapper mapper;
@@ -144,8 +154,32 @@ public class RenterAccountServiceImpl implements IRenterAccountService {
     }
 
     @Override
-    public RenterAccountResponse suspend(UUID renterId) {
-        return change(renterId, RenterAccount::suspend);
+    @Transactional(readOnly = true)
+    public RenterSearchResponse search(String query, RenterStatus status, int page, int size) {
+        Page<RenterAccount> found = renters.findAll(
+                Specification.allOf(RenterAccountSpecifications.matching(query),
+                        RenterAccountSpecifications.withStatus(status)),
+                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_SEARCH_PAGE),
+                        Sort.by(Sort.Direction.DESC, "createdAt")));
+        return new RenterSearchResponse(found.map(mapper::toSummary).getContent(), found.getNumber(),
+                found.getSize(), found.getTotalElements(), found.getTotalPages());
+    }
+
+    @Override
+    public RenterAccountResponse suspend(UUID renterId, UUID staffId, RestrictAccountRequest request) {
+        return change(renterId, renter -> renter.suspend(request.reason(), request.statement(), staffId,
+                clock.instant()));
+    }
+
+    @Override
+    public RenterAccountResponse terminate(UUID renterId, UUID staffId, RestrictAccountRequest request) {
+        return change(renterId, renter -> renter.terminate(request.reason(), request.statement(), staffId,
+                clock.instant()));
+    }
+
+    @Override
+    public RenterAccountResponse reinstate(UUID renterId, UUID staffId, ReinstateAccountRequest request) {
+        return change(renterId, renter -> renter.reinstate(staffId, request.note()));
     }
 
     /** 32 random bytes, URL-safe: the token in the confirmation link. */

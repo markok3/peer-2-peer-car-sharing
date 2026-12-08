@@ -3,7 +3,9 @@ package com.carsharing.listing.application.listener;
 import com.carsharing.hosts.events.HostActivated;
 import com.carsharing.hosts.events.HostClosed;
 import com.carsharing.hosts.events.HostPublicProfileChanged;
+import com.carsharing.hosts.events.HostReinstated;
 import com.carsharing.hosts.events.HostSuspended;
+import com.carsharing.hosts.events.HostTerminated;
 import com.carsharing.listing.application.service.IHostService;
 import com.carsharing.listing.domain.model.HostId;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +36,16 @@ public class HostsEventsListener {
     @ApplicationModuleListener
     void on(HostClosed event) {
         hostService.deactivate(new HostId(event.hostId()));
+    }
+
+    @ApplicationModuleListener
+    void on(HostTerminated event) {
+        hostService.deactivate(new HostId(event.hostId()));
+    }
+
+    @ApplicationModuleListener
+    void on(HostReinstated event) {
+        hostService.reinstated(new HostId(event.hostId()));
     }
 
     @ApplicationModuleListener
