@@ -150,6 +150,36 @@ public class JournalEntry extends BaseAggregateRoot {
                         line(LedgerAccount.PROVIDER_CLEARING, -(feePart + netPart))));
     }
 
+    /**
+     * Everything the renter paid is back, partly as goodwill the platform bore earlier: the rest of the host's
+     * earning ({@code feePart + netPart}) goes back, {@code refunded} left the platform's money at the provider now and
+     * {@code recovered} (the goodwill) is no longer the platform's loss, since the trip earned nothing after all.
+     */
+    public static JournalEntry tripRefundedAfterGoodwill(HostId host, BookingId booking, UUID tripPaymentId,
+                                                         UUID refundId, UUID earningId, long feePart, long netPart,
+                                                         boolean fromAvailable, long refunded, String currency,
+                                                         String refund, Instant at) {
+        LedgerAccount hostAccount = fromAvailable ? LedgerAccount.hostAvailable(host) : LedgerAccount.hostPending(host);
+        return new JournalEntry(EntryType.TRIP_REFUNDED, "trip-refunded:" + refundId, at, currency, host, booking,
+                tripPaymentId, refundId, earningId, null, refund, lines(
+                        line(LedgerAccount.PLATFORM_FEES, feePart),
+                        line(hostAccount, netPart),
+                        line(LedgerAccount.PROVIDER_CLEARING, -refunded),
+                        line(LedgerAccount.PLATFORM_LOSSES, -(feePart + netPart - refunded))));
+    }
+
+    /**
+     * Our support team gave {@code amount} back as a gesture (support v6). The platform bears it (decided with the v6
+     * plan, like lost disputes): the host's earning doesn't change.
+     */
+    public static JournalEntry goodwillRefunded(HostId host, BookingId booking, UUID tripPaymentId, UUID refundId,
+                                                long amount, String currency, String refund, Instant at) {
+        return new JournalEntry(EntryType.GOODWILL_REFUNDED, "goodwill-refunded:" + refundId, at, currency, host,
+                booking, tripPaymentId, refundId, null, null, refund, lines(
+                        line(LedgerAccount.PLATFORM_LOSSES, amount),
+                        line(LedgerAccount.PROVIDER_CLEARING, -amount)));
+    }
+
     /** {@code amount} of the host's available balance was sent to their payout account at the provider. */
     public static JournalEntry payoutSent(HostId host, BookingId booking, UUID payoutId, UUID earningId, long amount,
                                           String currency, String transfer, Instant at) {
