@@ -1219,11 +1219,11 @@
       "locked": false,
       "fontSize": 18,
       "fontFamily": 1,
-      "text": "Renters 9 · Hosts 8 · Booking 13\nListing: ListingRemoved, ListingRestored\nPayments: 5 claim-charge events\n   + deposit events (v6, branch)\nDamage claims 4 · Reviews 3 · Support 4",
+      "text": "Renters 9 · Hosts 8 · Booking 13\nListing: ListingRemoved, ListingRestored\nPayments: 5 claim-charge events\n   + deposit events (v6)\nDamage claims 4 · Reviews 3 · Support 4",
       "textAlign": "left",
       "verticalAlign": "middle",
       "containerId": "hktgbtyzmepgthcw",
-      "originalText": "Renters 9 · Hosts 8 · Booking 13\nListing: ListingRemoved, ListingRestored\nPayments: 5 claim-charge events\n   + deposit events (v6, branch)\nDamage claims 4 · Reviews 3 · Support 4",
+      "originalText": "Renters 9 · Hosts 8 · Booking 13\nListing: ListingRemoved, ListingRestored\nPayments: 5 claim-charge events\n   + deposit events (v6)\nDamage claims 4 · Reviews 3 · Support 4",
       "lineHeight": 1.25,
       "baseline": 105
     },

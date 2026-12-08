@@ -554,11 +554,11 @@
       "locked": false,
       "fontSize": 20,
       "fontFamily": 1,
-      "text": "v6 (branch feature/security-deposit): <<aggregate root>> SecurityDeposit\nAWAITING_HOLD → ACTION_REQUIRED → HELD → RELEASED (24 h after return)\nor kept for a claim: CAPTURING → CHARGED → APPLIED · or LAPSED, CANCELLED\nrenewed while needed · SecurityDepositJob every 15 min",
+      "text": "v6 (security deposit v1): <<aggregate root>> SecurityDeposit\nAWAITING_HOLD → ACTION_REQUIRED → HELD → RELEASED (24 h after return)\nor kept for a claim: CAPTURING → CHARGED → APPLIED · or LAPSED, CANCELLED\nrenewed while needed · SecurityDepositJob every 15 min",
       "textAlign": "center",
       "verticalAlign": "middle",
       "containerId": "d8dudd467kd6flee",
-      "originalText": "v6 (branch feature/security-deposit): <<aggregate root>> SecurityDeposit\nAWAITING_HOLD → ACTION_REQUIRED → HELD → RELEASED (24 h after return)\nor kept for a claim: CAPTURING → CHARGED → APPLIED · or LAPSED, CANCELLED\nrenewed while needed · SecurityDepositJob every 15 min",
+      "originalText": "v6 (security deposit v1): <<aggregate root>> SecurityDeposit\nAWAITING_HOLD → ACTION_REQUIRED → HELD → RELEASED (24 h after return)\nor kept for a claim: CAPTURING → CHARGED → APPLIED · or LAPSED, CANCELLED\nrenewed while needed · SecurityDepositJob every 15 min",
       "lineHeight": 1.25,
       "baseline": 93
     },
