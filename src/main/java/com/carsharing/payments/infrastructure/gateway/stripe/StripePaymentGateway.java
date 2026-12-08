@@ -266,6 +266,46 @@ public class StripePaymentGateway implements IPaymentGateway {
     }
 
     @Override
+    public HoldResult chargeClaimOffSession(ClaimChargeId claim, String idempotencyKey, GatewayReference payer,
+                                            GatewayReference card, Amount amount) {
+        PaymentIntentCreateParams params = PaymentIntentCreateParams.builder()
+                .setAmount(amount.minor())
+                .setCurrency(amount.currency().toLowerCase(Locale.ROOT))
+                .setCustomer(payer.value())
+                .setPaymentMethod(card.value())
+                .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
+                .setCaptureMethod(PaymentIntentCreateParams.CaptureMethod.AUTOMATIC)
+                .setConfirm(true)
+                .setOffSession(true)   // merchant-initiated: the card was saved with usage=off_session
+                .setDescription("Damage claim (automatic charge)")
+                .setTransferGroup("claim_" + claim)
+                .putMetadata("claim_id", claim.toString())
+                .putMetadata("automatic", "true")
+                .addExpand("latest_charge")
+                .build();
+        try {
+            PaymentIntent intent = stripe.v1().paymentIntents().create(params, idempotent(idempotencyKey));
+            if (intent.getAmount() != amount.minor() || !amount.currency().equalsIgnoreCase(intent.getCurrency())) {
+                log.error("Charge {} for claim {} has another amount than asked", intent.getId(), claim);
+                throw new PaymentProviderUnavailableException("Stripe returned a charge with another amount", null);
+            }
+            HoldResult result = toResult(intent);
+            if (result.status() == HoldStatus.ACTION_REQUIRED) {
+                return HoldResult.failed(result.hold(), BANK_WANTS_CONFIRMATION);
+            }
+            return result;
+        } catch (CardException declined) {
+            if ("authentication_required".equals(declined.getCode())) {
+                HoldResult result = declined(declined);
+                return HoldResult.failed(result.hold(), BANK_WANTS_CONFIRMATION);
+            }
+            return declined(declined);
+        } catch (StripeException ex) {
+            throw unavailable("charge claim off-session", ex);
+        }
+    }
+
+    @Override
     public HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent) {
         PaymentIntentCancelParams params = PaymentIntentCancelParams.builder()
                 .setCancellationReason(PaymentIntentCancelParams.CancellationReason.ABANDONED)
@@ -375,6 +415,9 @@ public class StripePaymentGateway implements IPaymentGateway {
     }
 
     /** A card error: Stripe's message is meant for the customer and carries no card data. */
+    private static final String BANK_WANTS_CONFIRMATION =
+            "Your bank wants you to confirm this payment yourself. Pay it in the Resolution centre.";
+
     private static HoldResult declined(CardException declined) {
         StripeError error = declined.getStripeError();
         String intentId = Optional.ofNullable(error).map(StripeError::getPaymentIntent).map(PaymentIntent::getId)

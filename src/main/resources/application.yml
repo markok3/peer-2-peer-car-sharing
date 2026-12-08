@@ -211,6 +211,14 @@ app:
     pending-refunds-check: PT10M                  # how often refunds still on their way are finished or re-read
     zone: ${BOOKING_ZONE:Europe/Skopje}           # same as app.booking.zone: the refund policy counts trip days in it
     goodwill-agent-limit: ${PAYMENTS_GOODWILL_AGENT_LIMIT:100} # support v6: most an agent gives back per trip; above, a supervisor
+    claim-collection-check: ${PAYMENTS_CLAIM_COLLECTION_CHECK:PT15M} # claims v3: how often unpaid damage claims are collected
+    claim-collection:                             # claims v3: counted from when the claim became payable
+      remind-after: ${CLAIM_REMIND_AFTER:5d}      # email: pay by day 7, or the trip's card is charged
+      overdue-after: ${CLAIM_OVERDUE_AFTER:7d}    # overdue: no new trips; first automatic charge (with consent)
+      retry-after: ${CLAIM_RETRY_AFTER:3d}        # between automatic charges
+      max-auto-attempts: ${CLAIM_MAX_AUTO_ATTEMPTS:3}
+      escalate-after: ${CLAIM_ESCALATE_AFTER:14d} # support case needs a decision: consider suspending the renter
+      cover-after: ${CLAIM_COVER_AFTER:30d}       # the protection fund pays the host; the renter still owes it
     stripe:
       secret-key: ${STRIPE_SECRET_KEY:}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}

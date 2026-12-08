@@ -91,6 +91,19 @@ public enum EmailTemplate {
             "settlementLine", "claimPath"),
     /** The host withdrew the claim before a decision. */
     DAMAGE_CLAIM_WITHDRAWN_RENTER("damage-claim-withdrawn-renter", "carName", "claimPath"),
+    /** Claims v3: the renter still owes a claim; pay by {@code payBy} or the trip's card is charged. */
+    CLAIM_PAYMENT_REMINDER_RENTER("claim-payment-reminder-renter", "carName", "amount", "payBy", "autoChargeLine",
+            "paymentPath"),
+    /** Claims v3: the claim is overdue: no new trips until it is paid. */
+    CLAIM_PAYMENT_OVERDUE_RENTER("claim-payment-overdue-renter", "carName", "amount", "autoChargeLine",
+            "paymentPath"),
+    /** Claims v3: the automatic charge failed (bank wants confirmation, card refused, no card). */
+    CLAIM_AUTO_CHARGE_FAILED_RENTER("claim-auto-charge-failed-renter", "carName", "amount", "reason",
+            "nextTryLine", "paymentPath"),
+    /** Claims v3: the renter's card was charged automatically for the claim (their receipt). */
+    CLAIM_AUTO_CHARGED_RENTER("claim-auto-charged-renter", "carName", "amount", "paymentPath"),
+    /** Claims v3: the renter didn't pay, so our protection fund paid the host. */
+    CLAIM_COVERED_HOST("claim-covered-host", "carName", "amount", "claimPath"),
     /** The requester's case reached support ({@code casePath}: the case page of the renter's or host's app). */
     SUPPORT_CASE_RECEIVED("support-case-received", "subject", "casePath"),
     /** An agent answered in the case thread. */
@@ -123,7 +136,9 @@ public enum EmailTemplate {
                  EMAIL_CHANGE_VERIFY, EMAIL_CHANGE_REQUESTED_NOTICE, EMAIL_CHANGED_NOTICE,
                  PASSWORD_CHANGED, SUPPORT_CASE_RECEIVED, SUPPORT_REPLY, SUPPORT_CASE_SOLVED,
                  SUPPORT_URGENT_ALERT, SUPPORT_REPLY_OVERDUE, DAMAGE_CLAIM_FILED_RENTER, DAMAGE_CLAIM_ANSWERED_HOST,
-                 DAMAGE_CLAIM_DECIDED_HOST, DAMAGE_CLAIM_DECIDED_RENTER, DAMAGE_CLAIM_WITHDRAWN_RENTER ->
+                 DAMAGE_CLAIM_DECIDED_HOST, DAMAGE_CLAIM_DECIDED_RENTER, DAMAGE_CLAIM_WITHDRAWN_RENTER,
+                 CLAIM_PAYMENT_REMINDER_RENTER, CLAIM_PAYMENT_OVERDUE_RENTER, CLAIM_AUTO_CHARGE_FAILED_RENTER,
+                 CLAIM_AUTO_CHARGED_RENTER, CLAIM_COVERED_HOST ->
                     EmailCategory.ACCOUNT;
             default -> EmailCategory.TRIP_UPDATES;
         };

@@ -102,7 +102,9 @@ public interface ClaimDtoMapper {
     default ClaimPaymentResponse toPaymentResponse(DamageClaim claim, Map<UUID, ClaimPayment> payments) {
         return Optional.ofNullable(payments.get(claim.getId().value()))
                 .map(payment -> new ClaimPaymentResponse(payment.status(), payment.amount(), payment.currency(),
-                        payment.paidAt()))
+                        payment.paidAt(), payment.payBy(), payment.overdue(), payment.autoChargeAllowed(),
+                        payment.cardLast4(), payment.nextAutomaticChargeAt(), payment.autoAttempts(),
+                        payment.lastFailure(), payment.escalatedAt(), payment.coveredAt()))
                 .orElse(null);
     }
 

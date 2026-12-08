@@ -4,6 +4,10 @@ import com.carsharing.claims.events.DamageClaimAnswered;
 import com.carsharing.claims.events.DamageClaimDecided;
 import com.carsharing.claims.events.DamageClaimFiled;
 import com.carsharing.claims.events.DamageClaimWithdrawn;
+import com.carsharing.payments.events.ClaimAutoChargeFailed;
+import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
+import com.carsharing.payments.events.ClaimChargeEscalated;
+import com.carsharing.payments.events.ClaimChargeOverdue;
 import com.carsharing.payments.events.ClaimChargePaid;
 import com.carsharing.support.application.service.IClaimCaseService;
 import com.carsharing.support.domain.enums.ClaimCaseStage;
@@ -78,11 +82,60 @@ public class ClaimEventsListener {
 
     @ApplicationModuleListener
     void on(ClaimChargePaid event) {
-        String paid = money(BigDecimal.valueOf(event.amountMinor(), 2), event.currency());
-        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(),
-                subject(event.carName(), paid),
-                "The renter paid %s. It is in the host's balance and goes out with their payouts.".formatted(paid),
-                ClaimCaseStage.SETTLED);
+        String paid = money(minor(event.amountMinor()), event.currency());
+        String how = event.automatic() ? "Their card was charged automatically: %s." : "The renter paid %s.";
+        String line = event.coveredByPlatform()
+                ? (how + " The protection fund had already paid the host; the money goes back to the fund.")
+                        .formatted(paid)
+                : (how + " It is in the host's balance and goes out with their payouts.").formatted(paid);
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject(event.carName(), paid),
+                line, ClaimCaseStage.SETTLED);
+    }
+
+    // --- Collecting an unpaid claim (claims v3) ---------------------------------------------------------------------
+
+    @ApplicationModuleListener
+    void on(ClaimChargeOverdue event) {
+        String owed = money(minor(event.amountMinor()), event.currency());
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject(event.carName(), owed),
+                ("The renter hasn't paid %s and the claim is overdue: they can't book new trips until they pay. %s")
+                        .formatted(owed, event.autoCharge()
+                                ? "Their card is being charged automatically, as they agreed at checkout."
+                                : "They didn't agree to automatic charges, so only they can pay it."),
+                ClaimCaseStage.UNCHANGED);
+    }
+
+    @ApplicationModuleListener
+    void on(ClaimAutoChargeFailed event) {
+        String owed = money(minor(event.amountMinor()), event.currency());
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject(event.carName(), owed),
+                "The automatic charge of %s failed: %s %s".formatted(owed, event.reason(),
+                        Objects.isNull(event.nextTryAt()) ? "No more automatic tries."
+                                : "Next try " + when(event.nextTryAt()) + "."),
+                ClaimCaseStage.UNCHANGED);
+    }
+
+    @ApplicationModuleListener
+    void on(ClaimChargeEscalated event) {
+        String owed = money(minor(event.amountMinor()), event.currency());
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject(event.carName(), owed),
+                ("The renter still hasn't paid %s, owed since %s. Contact them, and consider suspending their account "
+                        + "(reason: unpaid damage claim) from the trip's renter. If it stays unpaid, our protection fund "
+                        + "pays the host automatically.").formatted(owed, when(event.dueSince())),
+                ClaimCaseStage.NEEDS_DECISION);
+    }
+
+    @ApplicationModuleListener
+    void on(ClaimChargeCoveredByPlatform event) {
+        String owed = money(minor(event.amountMinor()), event.currency());
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject(event.carName(), owed),
+                ("Our protection fund paid the host %s; it goes out with their payouts. The renter still owes it and "
+                        + "can't book until they pay.").formatted(owed),
+                ClaimCaseStage.UNCHANGED);
+    }
+
+    private static BigDecimal minor(long amountMinor) {
+        return BigDecimal.valueOf(amountMinor, 2);
     }
 
     private void progress(UUID eventId, UUID claimId, UUID hostId,

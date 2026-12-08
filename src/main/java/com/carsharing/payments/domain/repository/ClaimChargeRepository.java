@@ -1,5 +1,6 @@
 package com.carsharing.payments.domain.repository;
 
+import com.carsharing.payments.domain.enums.ClaimChargeStatus;
 import com.carsharing.payments.domain.model.ClaimCharge;
 import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
@@ -25,4 +26,10 @@ public interface ClaimChargeRepository extends Repository<ClaimCharge, ClaimChar
 
     /** A renter's claim charges, newest first. */
     List<ClaimCharge> findByRenterIdOrderByDueSinceDesc(RenterId renterId);
+
+    /** Claims v3: what a renter still owes (to refuse new trips while a claim is overdue). */
+    List<ClaimCharge> findByRenterIdAndStatusNot(RenterId renterId, ClaimChargeStatus status);
+
+    /** Claims v3: the claims still to be collected. */
+    List<ClaimCharge> findByStatusNot(ClaimChargeStatus status);
 }

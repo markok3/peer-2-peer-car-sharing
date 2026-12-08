@@ -138,6 +138,27 @@ public class JournalEntry extends BaseAggregateRoot {
                         line(LedgerAccount.hostPending(host), -amount)));
     }
 
+    /**
+     * Claims v3: the renter left a damage claim unpaid, so the platform's protection fund pays the host what the
+     * claim decided (no charge at the provider: the transfer comes from the platform's own balance).
+     */
+    public static JournalEntry claimCovered(HostId host, BookingId booking, UUID claimId, UUID earningId, long amount,
+                                            String currency, Instant at) {
+        return new JournalEntry(EntryType.CLAIM_COVERED, "claim-covered:" + claimId, at, currency, host, booking,
+                null, null, earningId, null, null, lines(
+                        line(LedgerAccount.PROTECTION_FUND, amount),
+                        line(LedgerAccount.hostPending(host), -amount)));
+    }
+
+    /** Claims v3: the renter paid a claim the protection fund had covered; the money goes back to the fund. */
+    public static JournalEntry claimRecovered(HostId host, BookingId booking, UUID claimId, UUID earningId,
+                                              long amount, String currency, String charge, Instant at) {
+        return new JournalEntry(EntryType.CLAIM_RECOVERED, "claim-recovered:" + claimId, at, currency, host,
+                booking, null, null, earningId, null, charge, lines(
+                        line(LedgerAccount.PROVIDER_CLEARING, amount),
+                        line(LedgerAccount.PROTECTION_FUND, -amount)));
+    }
+
     /** The host's share {@code net} of a trip became available. */
     public static JournalEntry earningReleased(HostId host, BookingId booking, UUID earningId, long net,
                                                String currency, Instant at) {

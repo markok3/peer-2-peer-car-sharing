@@ -7,5 +7,7 @@ public enum ClaimCaseStage {
     /** The renter disputed or didn't answer: staff decide the claim. The case is open and its reply clock runs. */
     NEEDS_DECISION,
     /** Paid, denied or withdrawn: nothing left to do. The case is solved. */
-    SETTLED
+    SETTLED,
+    /** Claims v3: a note for the record (a reminder, an automatic charge that failed); the case stays as it is. */
+    UNCHANGED
 }

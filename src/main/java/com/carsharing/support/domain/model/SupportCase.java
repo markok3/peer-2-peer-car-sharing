@@ -334,6 +334,9 @@ public class SupportCase extends BaseAggregateRoot {
                     solve(EntryAuthor.SYSTEM, now, false);
                 }
             }
+            case UNCHANGED -> {
+                // claims v3: only the line
+            }
         }
         long sequence = next(EntryVisibility.INTERNAL, EntryAuthor.SYSTEM, line, now);
         return Optional.of(CaseEntry.bySystemFor(sourceEventId, entryId, id, sequence, line, now));

@@ -156,6 +156,14 @@ public class TripPayment extends BaseAggregateRoot {
     private int refundPolicyVersion;
 
     /**
+     * Claims v3: the version of the checkout terms by which the renter agreed that a damage claim about this trip may
+     * be charged to their saved card when they don't pay it in time; {@code null} when they didn't (or before v3).
+     */
+    private Integer claimTermsVersion;
+
+    private Instant claimTermsAcceptedAt;
+
+    /**
      * Delivery v1: the part of {@link #amount} that pays for delivery, in minor units (0 without delivery). Always paid
      * back when the trip is cancelled ({@link RefundPolicy}).
      */
@@ -243,6 +251,20 @@ public class TripPayment extends BaseAggregateRoot {
                 "the delivery fee must be part of the amount");
         this.delivery = place;
         this.deliveryFeeMinor = fee.minor();
+    }
+
+    /** Claims v3: the renter agreed at checkout to the damage claim terms of {@code policy}. Set once, before the hold. */
+    public void acceptClaimTerms(ClaimCollectionPolicy policy, Instant now) {
+        Guard.notNull(policy, "policy");
+        Guard.isTrue(status == TripPaymentStatus.AUTHORIZING && Objects.isNull(hold),
+                "the claim terms are accepted before the hold");
+        this.claimTermsVersion = policy.termsVersion();
+        this.claimTermsAcceptedAt = Guard.notNull(now, "now");
+    }
+
+    /** Whether a damage claim about this trip may be charged to the renter's saved card (claims v3). */
+    public boolean allowsAutomaticClaimCharges() {
+        return Objects.nonNull(claimTermsVersion);
     }
 
     public Optional<DeliveryPlace> deliveryPlace() {
