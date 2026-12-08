@@ -91,6 +91,8 @@ app:
   # zone as Booking's.
   inspections:
     zone: ${BOOKING_ZONE:Europe/Skopje}
+    # Development only, the same switch as Booking's same-day-return: the check-out opens on the pick-up day.
+    same-day-return: ${SAME_DAY_RETURN:true}
 
   # Reviews (docs/reviews/reviews-v1-plan.md): both sides may review a trip for this long after it ends (double-blind:
   # published when both wrote or when the period ends); the job closes ended periods.
