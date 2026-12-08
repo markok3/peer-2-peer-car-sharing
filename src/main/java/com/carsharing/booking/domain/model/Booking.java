@@ -308,6 +308,23 @@ public class Booking extends BaseAggregateRoot {
         }
     }
 
+    /**
+     * Our team terminated the renter's or the host's account: an open request is declined and a confirmed booking is
+     * cancelled by our team, so the renter gets everything back (Payments, on {@link BookingCancelled} with party
+     * SUPPORT) and any security deposit is let go. A trip under way goes on (the car is with the renter: our team
+     * handles it), and a booking that already ended stays as it is. Can run more than once.
+     *
+     * @param staffId the staff member who terminated the account
+     */
+    public void endBecauseAccountTerminated(UUID staffId, Instant now) {
+        if (status == BookingStatus.REQUESTED) {
+            markDeclined(DeclineReason.ACCOUNT_RESTRICTED, null);
+        } else if (status == BookingStatus.CONFIRMED) {
+            cancelled(CancellingParty.SUPPORT, Guard.notNull(staffId, "staffId"), CancellationReason.ACCOUNT_RESTRICTED,
+                    null, now);
+        }
+    }
+
     /** The host did not answer in time. Does nothing unless this is a request past its deadline. */
     public void expire(Instant now) {
         if (status == BookingStatus.REQUESTED && !now.isBefore(responseDeadline)) {
