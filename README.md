@@ -41,6 +41,12 @@ in the `renters` and `hosts` realms (its service account may manage users; the A
 password, see [docs/accounts](docs/accounts/account-settings-v1-in-app-identity-changes.md)), the password policy
 (10 to 128 characters, not the email) and a password-only direct grant flow, so the API can check a current password.
 
+If logins, tokens or the API's key fetch fail with "HTTPS required", run `scripts/keycloak-dev-ssl.sh`. Keycloak
+accepts plain HTTP only from local addresses unless a realm says `sslRequired: none`, and Docker Desktop sometimes
+passes the Mac's calls on with a public source address (a VPN, a proxy, a network change). The realm files say `none`
+for renters, hosts and staff; the script also sets it on a Keycloak that imported them earlier, and on master.
+**Local development only:** in production Keycloak runs behind HTTPS with `sslRequired: external` (or `all`).
+
 - API: http://localhost:8080/api/v1
 - Swagger UI: http://localhost:8080/swagger-ui.html (click "Authorize" and paste an access token)
 - Health: http://localhost:8080/actuator/health
