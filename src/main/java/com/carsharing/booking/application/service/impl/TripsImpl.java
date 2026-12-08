@@ -29,7 +29,7 @@ public class TripsImpl implements Trips {
                         booking.getRenterId().value(),
                         booking.getHostId().value(), booking.getPeriod().startDate(),
                         booking.returnDay(), booking.getStatus().name(), booking.carName(),
-                        !booking.isDelivered() ? null : booking.getDelivery().isAirport() ? "AIRPORT" : "ADDRESS",
+                        booking.deliveryKind(),
                         booking.endableFrom(properties.sameDayReturn())));
     }
 }

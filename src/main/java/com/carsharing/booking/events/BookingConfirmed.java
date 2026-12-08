@@ -13,6 +13,9 @@ import java.util.UUID;
  * <p>
  * {@code paymentAuthorizationId}: the renter's payment hold (Payments) the booking was placed with; {@code null} on
  * bookings placed before payments plan v3, slice 2.
+ * <p>
+ * {@code delivery}: {@code ADDRESS} or {@code AIRPORT} when the host brings the car (delivery v1), {@code null} when
+ * the renter picks it up at its spot, and in events published before context map decisions v1.
  */
 public record BookingConfirmed(
         UUID eventId,
@@ -27,13 +30,14 @@ public record BookingConfirmed(
         String confirmation,
         String carName,
         String city,
-        UUID paymentAuthorizationId
+        UUID paymentAuthorizationId,
+        String delivery
 ) implements DomainEvent {
 
     public static BookingConfirmed of(UUID bookingId, UUID listingId, UUID renterId, UUID hostId, LocalDate startDate,
                                       LocalDate endDate, Money totalPrice, String confirmation, String carName,
-                                      String city, UUID paymentAuthorizationId) {
+                                      String city, UUID paymentAuthorizationId, String delivery) {
         return new BookingConfirmed(UUID.randomUUID(), Instant.now(), bookingId, listingId, renterId, hostId,
-                startDate, endDate, totalPrice, confirmation, carName, city, paymentAuthorizationId);
+                startDate, endDate, totalPrice, confirmation, carName, city, paymentAuthorizationId, delivery);
     }
 }

@@ -1,7 +1,6 @@
 package com.carsharing.hosts.application.service.impl;
 
 import com.carsharing.hosts.application.dto.AcceptAgreementRequest;
-import com.carsharing.hosts.HostPhoneVerifier;
 import com.carsharing.hosts.application.dto.ChangeProfilePhotoRequest;
 import com.carsharing.hosts.application.dto.RequestPhoneCodeRequest;
 import com.carsharing.hosts.application.dto.VerifyPhoneNumberRequest;
@@ -13,6 +12,7 @@ import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.PhoneNumber;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
 import com.carsharing.hosts.PayoutReadiness;
+import com.carsharing.hosts.application.port.IPhoneVerification;
 import com.carsharing.hosts.application.mapper.HostAccountDtoMapper;
 import com.carsharing.hosts.application.service.IHostAccountService;
 import com.carsharing.hosts.domain.exception.HostAccountNotFoundException;
@@ -71,7 +71,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
     private final HostAccountRepository hosts;
     private final PayoutReadiness payoutReadiness;
     private final UploadedImageRepository images;
-    private final HostPhoneVerifier phoneVerifier;
+    private final IPhoneVerification phoneVerifier;
     private final HostAccountDtoMapper mapper;
     private final Clock clock;
     private final ILoginAccounts loginAccounts;
@@ -275,9 +275,13 @@ public class HostAccountServiceImpl implements IHostAccountService {
         return respond(hosts.save(host));
     }
 
-    /** The response, with what is still missing (Balances says whether the payout account is ready). */
+    /**
+     * The response, with what is still missing. Only an onboarding host needs Balances' answer on the payout account;
+     * reading an active host's own account never waits on Balances (context map decisions v1).
+     */
     private HostAccountResponse respond(HostAccount host) {
-        return mapper.toResponse(host, payoutReadiness.isReady(host.getId().value()));
+        boolean payoutAccountReady = !host.isOnboarding() || payoutReadiness.isReady(host.getId().value());
+        return mapper.toResponse(host, payoutAccountReady);
     }
 
     private HostAccount load(UUID hostId) {

@@ -1,7 +1,7 @@
-package com.carsharing.notifications.infrastructure.verification;
+package com.carsharing.hosts.infrastructure.verification;
 
-import com.carsharing.notifications.IPhoneVerification;
-import com.carsharing.notifications.application.config.NotificationProperties;
+import com.carsharing.hosts.application.config.PhoneVerificationProperties;
+import com.carsharing.hosts.application.port.IPhoneVerification;
 import com.carsharing.shared.domain.PhoneNumber;
 import jakarta.annotation.PostConstruct;
 import java.security.SecureRandom;
@@ -18,17 +18,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * Local development ({@code app.notifications.phone-verification.provider=fake}, the default): writes the code to
- * the log instead of sending an SMS. Codes live in memory for ten minutes, so they are lost on restart and not
- * shared between instances; {@link TwilioVerifyPhoneVerification} replaces this class in production.
- * <p>
- * {@code app.notifications.phone-verification.fixed-code} ({@code PHONE_VERIFICATION_FIXED_CODE}, local development
- * and scripts/seed-demo.sh only) makes every code that value instead of a random one, so nobody has to read the log.
+ * Local development: no SMS is sent. The code is written to the log (or is the fixed code, which
+ * {@code scripts/seed-demo.sh} uses) and kept in memory for 10 minutes.
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "app.notifications.phone-verification.provider", havingValue = "fake",
-        matchIfMissing = true)
+@ConditionalOnProperty(name = "app.hosts.phone-verification.provider", havingValue = "fake", matchIfMissing = true)
 @RequiredArgsConstructor
 public class FakePhoneVerification implements IPhoneVerification {
 
@@ -37,7 +32,7 @@ public class FakePhoneVerification implements IPhoneVerification {
     private final SecureRandom random = new SecureRandom();
     private final Map<String, PendingCode> pendingCodes = new ConcurrentHashMap<>();
     private final Clock clock;
-    private final NotificationProperties properties;
+    private final PhoneVerificationProperties properties;
 
     @PostConstruct
     void warn() {
@@ -64,7 +59,7 @@ public class FakePhoneVerification implements IPhoneVerification {
     }
 
     private String fixedCode() {
-        String fixed = properties.phoneVerification().fixedCode();
+        String fixed = properties.fixedCode();
         return StringUtils.hasText(fixed) ? fixed.strip() : "";
     }
 

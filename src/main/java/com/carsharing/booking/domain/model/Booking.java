@@ -369,7 +369,7 @@ public class Booking extends BaseAggregateRoot {
     private void registerConfirmed(String confirmation) {
         registerEvent(BookingConfirmed.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
                 period.startDate(), period.endDate(), totalPrice, confirmation, carName(), city(),
-                paymentAuthorizationId));
+                paymentAuthorizationId, deliveryKind()));
     }
 
     /** The car's name as the renter booked it, or {@code null} on old bookings. */
@@ -388,6 +388,14 @@ public class Booking extends BaseAggregateRoot {
     /** Delivery v1: the host brings the car to the renter's address or an airport. */
     public boolean isDelivered() {
         return Objects.nonNull(delivery);
+    }
+
+    /** How the car reaches the renter, in published words: {@code ADDRESS}, {@code AIRPORT}, or {@code null} (pick-up). */
+    public String deliveryKind() {
+        if (!isDelivered()) {
+            return null;
+        }
+        return delivery.isAirport() ? "AIRPORT" : "ADDRESS";
     }
 
     /** What the delivery costs; zero when the car is picked up at its spot. */

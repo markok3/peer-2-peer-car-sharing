@@ -7,7 +7,6 @@ import com.carsharing.inspections.application.dto.RecordDashboardRequest;
 import com.carsharing.inspections.application.dto.ReportDamageRequest;
 import com.carsharing.inspections.application.dto.TripInspectionResponse;
 import com.carsharing.inspections.application.mapper.TripInspectionDtoMapper;
-import com.carsharing.inspections.application.port.ITripDirectory;
 import com.carsharing.inspections.application.service.ITripInspectionService;
 import com.carsharing.inspections.domain.enums.InspectionStage;
 import com.carsharing.inspections.domain.exception.TripInspectionNotFoundException;
@@ -23,6 +22,7 @@ import com.carsharing.inspections.domain.model.TripInspection;
 import com.carsharing.inspections.domain.repository.CarDamageRepository;
 import com.carsharing.inspections.domain.repository.RenterImageRepository;
 import com.carsharing.inspections.domain.repository.TripInspectionRepository;
+import com.carsharing.inspections.domain.repository.TripRepository;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -45,7 +45,7 @@ public class TripInspectionServiceImpl implements ITripInspectionService {
     private final TripInspectionRepository inspections;
     private final RenterImageRepository renterImages;
     private final CarDamageRepository carDamages;
-    private final ITripDirectory tripDirectory;
+    private final TripRepository trips;
     private final TripInspectionDtoMapper mapper;
     private final Clock clock;
     private final InspectionProperties properties;
@@ -76,12 +76,12 @@ public class TripInspectionServiceImpl implements ITripInspectionService {
             existing.get().ensureVisibleTo(actor);
             return mapper.toResponse(existing.get());
         }
-        Trip trip = tripDirectory.tripOf(tripId).orElseThrow(() -> new TripNotFoundException(tripId));
+        Trip trip = trips.findById(tripId).orElseThrow(() -> new TripNotFoundException(tripId));
         Optional<TripInspection> checkIn = inspectionStage == InspectionStage.CHECK_OUT
                 ? inspections.findByBookingIdAndStage(tripId, InspectionStage.CHECK_IN)
                 : Optional.empty();
         TripInspection inspection = TripInspection.start(InspectionId.newId(), trip, inspectionStage, renter,
-                today(), clock.instant(), checkIn);
+                today(), properties.sameDayReturn(), clock.instant(), checkIn);
         return mapper.toResponse(inspections.save(inspection));
     }
 
