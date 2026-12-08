@@ -57,6 +57,34 @@ spring:
         schema-initialization:
           enabled: false          # the event_publication table is created by Flyway
       republish-outstanding-events-on-restart: true
+      # Microservices step 0 (docs/architecture/kafka-step0-v1.md): events annotated @Externalized are also sent to
+      # Kafka, as one more entry in the same registry (the outbox). In-process listeners never wait for it.
+      externalization:
+        enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
+
+  # Kafka (docker-compose, one KRaft node). Only a producer for now: nothing in the API reads the topics yet.
+  # Kafka being down must not slow the API: a send waits at most max.block.ms for the broker and then fails, the
+  # outbox entry stays incomplete and shared.infrastructure.messaging.ExternalizationResendJob sends it again.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: carsharing-api
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 2000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        linger.ms: 5
+        reconnect.backoff.max.ms: 30000
+    admin:
+      # Topics are created at startup; if Kafka is down the API starts anyway and the resend job creates them later.
+      fail-fast: false
+      operation-timeout: 5s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
+        reconnect.backoff.max.ms: 30000
 
 server:
   port: ${SERVER_PORT:8080}
@@ -261,6 +289,18 @@ app:
     upload-url-ttl: ${MEDIA_UPLOAD_URL_TTL:10m}
     download-url-ttl: ${MEDIA_DOWNLOAD_URL_TTL:1h}
     public-base-url: ${MEDIA_PUBLIC_BASE_URL:http://localhost:9090/carsharing-media}
+
+  # Kafka topics of the @Externalized events (shared.infrastructure.messaging, docs/architecture/kafka-step0-v1.md).
+  # Topic names come from the annotations: carsharing.<module>.<aggregate>, key = the aggregate's id.
+  event-topics:
+    partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}   # 3 in production
+    short-retention: 1d          # email change links expire after 24 h; the records with them need not stay longer
+    short-retention-topics:
+      - carsharing.renters.email-change-requests
+      - carsharing.hosts.email-change-requests
+    resend-every: 1m             # events Kafka did not take are sent again this often ...
+    resend-after: 1m             # ... once they are this old
 
 springdoc:
   swagger-ui:

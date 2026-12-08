@@ -126,6 +126,11 @@
             <groupId>org.springframework.modulith</groupId>
             <artifactId>spring-modulith-starter-jdbc</artifactId>
         </dependency>
+        <!-- Microservices step 0: mirrors @Externalized events to Kafka through the same registry (brings spring-kafka) -->
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-events-kafka</artifactId>
+        </dependency>
 
         <!-- Mapping -->
         <dependency>
