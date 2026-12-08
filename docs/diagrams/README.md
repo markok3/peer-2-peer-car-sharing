@@ -164,8 +164,8 @@ The first viewer (`diagrams-viewer.html`, iteration 0 only) is still in the proj
 
 Question asked: "Make updates on those diagrams, new versions."
 
-Redrawn from `main` (15 modules, after damage claims v3) plus the two branches being built,
-following `architecture-review-v3-ddd-fresh-eyes` and `context-map-decisions-v1-by-the-book`.
+Redrawn from `main` on 8 December 2026 (15 modules, after damage claims v3, the context map
+decisions and security deposits), following `architecture-review-v3-ddd-fresh-eyes` and `context-map-decisions-v1-by-the-book`.
 Every pair of contexts now has one upstream (Evans); the one two-way pair is a named
 Partnership. The v4 and v5 files stay as they were.
 
@@ -178,8 +178,7 @@ Partnership. The v4 and v5 files stay as they were.
 - New since v5 (already on `main`): Damage claims, Support, Reviews, early return, delivery,
   disputes, payouts and reconciliation, account restrictions (`TERMINATED`, reinstate),
   staff removal of listings (`REMOVED`).
-- The five context map decisions (branch `feature/context-map-decisions`, being built, not on
-  `main` yet):
+- The five context map decisions (merge `3bb20b3`, context map decisions v1):
   1. Booking → Trip inspections is customer / supplier: Inspections keeps a local `Trip`
      from Booking's events and no longer asks `booking.Trips`.
   2. Hosts → Balances is customer / supplier: Balances keeps a local `PayoutHost` from
@@ -189,10 +188,10 @@ Partnership. The v4 and v5 files stay as they were.
      or a fake). `hosts.HostPhoneVerifier` and Notifications' `IPhoneVerification` are gone.
   4. Booking ⇄ Payments stays two-way and is named a Partnership. In code Booking owns the
      ports and Payments implements them, so there is no module cycle.
-  5. `CarCalendar` loads only reservations and blocks that haven't ended; past ones stay in
-     their tables.
-- Security deposit (branch `feature/security-deposit`, not on `main` yet): a host may ask
-  for a deposit per car (none, or 50 to 3000 EUR). Payments holds it on the renter's card
+  5. `CarCalendar` loads only reservations that haven't ended (two days' margin) and blocks of
+     the last 25 months; older rows stay in their tables, out of the aggregate.
+- Security deposit (merge `66dfdc6`, security deposit v1): a host may ask for a deposit per
+  car (none, or 50 to 3000 in the car's currency). Payments holds it on the renter's card
   before the trip (`SecurityDeposit`, port `booking.TripDeposits`) and releases it 24 hours
   after the return, unless a damage claim is filed; then it pays the claim first. Balances
   books it in the ledger.

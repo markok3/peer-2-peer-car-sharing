@@ -2165,11 +2165,11 @@
       "locked": false,
       "fontSize": 18,
       "fontFamily": 1,
-      "text": "Damage claims: 4 events → system cases (claim stage) · Payments: 7 money events\nBalances: PayoutFailed · Renters, Hosts: restrictions → RequesterStanding\nv6 (branch): deposit notes on damage claim cases",
+      "text": "Damage claims: 4 events → system cases (claim stage) · Payments: 7 money events\nBalances: PayoutFailed · Renters, Hosts: restrictions → RequesterStanding\nv6: deposit notes on damage claim cases",
       "textAlign": "left",
       "verticalAlign": "middle",
       "containerId": "x80j0g50rcxn22px",
-      "originalText": "Damage claims: 4 events → system cases (claim stage) · Payments: 7 money events\nBalances: PayoutFailed · Renters, Hosts: restrictions → RequesterStanding\nv6 (branch): deposit notes on damage claim cases",
+      "originalText": "Damage claims: 4 events → system cases (claim stage) · Payments: 7 money events\nBalances: PayoutFailed · Renters, Hosts: restrictions → RequesterStanding\nv6: deposit notes on damage claim cases",
       "lineHeight": 1.25,
       "baseline": 60
     },
