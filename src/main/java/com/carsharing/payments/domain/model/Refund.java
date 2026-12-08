@@ -13,6 +13,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -43,6 +44,11 @@ public class Refund extends BaseEntity {
     /** Why money is paid back: the host gave back part of the unused days when the renter returned the car early. */
     public static final String EARLY_RETURN = "EARLY_RETURN";
 
+    /** Why money is paid back: our support team gave it back as a gesture (support v6); the platform bears it. */
+    public static final String GOODWILL = "GOODWILL";
+
+    public static final int MAX_NOTE = 500;
+
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
     private RefundId id;
@@ -70,6 +76,13 @@ public class Refund extends BaseEntity {
 
     private String failureReason;
 
+    /** Goodwill refunds only (support v6): the staff member who gave it, why, and the support case it belongs to. */
+    private UUID requestedBy;
+
+    private String note;
+
+    private UUID caseId;
+
     private Refund(RefundId id, TripPaymentId tripPaymentId, long amountMinor, String reason, Instant requestedAt) {
         this.id = Guard.notNull(id, "id");
         this.tripPaymentId = Guard.notNull(tripPaymentId, "tripPaymentId");
@@ -82,6 +95,24 @@ public class Refund extends BaseEntity {
 
     static Refund request(RefundId id, TripPaymentId tripPaymentId, long amountMinor, String reason, Instant now) {
         return new Refund(id, tripPaymentId, amountMinor, reason, now);
+    }
+
+    static Refund goodwill(RefundId id, TripPaymentId tripPaymentId, long amountMinor, UUID staffId, String note,
+                           UUID caseId, Instant now) {
+        Refund refund = new Refund(id, tripPaymentId, amountMinor, GOODWILL, now);
+        refund.requestedBy = Guard.notNull(staffId, "staffId");
+        refund.note = Guard.notBlank(note, "note").strip();
+        Guard.isTrue(refund.note.length() <= MAX_NOTE, "the note is at most " + MAX_NOTE + " characters");
+        refund.caseId = caseId;
+        return refund;
+    }
+
+    public boolean isGoodwill() {
+        return GOODWILL.equals(reason);
+    }
+
+    public boolean isFailed() {
+        return status == RefundStatus.FAILED;
     }
 
     void recordAtProvider(GatewayReference refundAtProvider) {

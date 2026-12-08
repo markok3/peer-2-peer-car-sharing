@@ -1,5 +1,6 @@
 package com.carsharing.payments.application.config;
 
+import java.math.BigDecimal;
 import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -15,6 +16,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param zone               the time zone trip days are counted in (the same as Booking's, {@code BOOKING_ZONE}); the
  *                           refund policy counts from the start of the pick-up day in it
  * @param stripe             Stripe's keys (only for {@code gateway = stripe})
+ * @param goodwillAgentLimit the most a support agent may give back as goodwill per trip, in the settlement currency
+ *                           (support v6); above it, a supervisor
  */
 @ConfigurationProperties("app.payments")
 public record PaymentsProperties(
@@ -22,7 +25,8 @@ public record PaymentsProperties(
         @DefaultValue("false") boolean liveMode,
         @DefaultValue("EUR") String settlementCurrency,
         @DefaultValue("Europe/Skopje") ZoneId zone,
-        @DefaultValue Stripe stripe
+        @DefaultValue Stripe stripe,
+        @DefaultValue("100") BigDecimal goodwillAgentLimit
 ) {
 
     /**
