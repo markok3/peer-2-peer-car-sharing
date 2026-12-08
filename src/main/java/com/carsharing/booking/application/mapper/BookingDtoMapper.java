@@ -67,6 +67,7 @@ public interface BookingDtoMapper {
     @Mapping(target = "hostFirstName", ignore = true)
     @Mapping(target = "hostPhotoUrl", ignore = true)
     @Mapping(target = "earlyReturn", expression = "java(toEarlyReturn(booking))")
+    @Mapping(target = "securityDepositAmount", source = "booking.securityDeposit.amount")
     BookingResponse toResponse(Booking booking, boolean overlapsPendingRequest);
 
     @Mapping(target = "status", source = "earlyReturn.status")
