@@ -15,6 +15,7 @@ import com.carsharing.listing.events.AirportDeliveryOption;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.DeliveryOptions;
 import com.carsharing.listing.events.ListingDeliveryChanged;
+import com.carsharing.listing.events.ListingSecurityDepositChanged;
 import com.carsharing.listing.events.ListingBookingTermsChanged;
 import com.carsharing.listing.events.ListingDelisted;
 import com.carsharing.listing.events.ListingPaused;
@@ -89,6 +90,9 @@ public class Listing extends BaseAggregateRoot {
     /** Longest note to the host when our team restores a removed listing. */
     public static final int MAX_RESTORATION_NOTE = 1000;
     public static final int MAX_DESCRIPTION_LENGTH = 2000;
+    /** Security deposit v1: the smallest and largest deposit a host may ask for, in whole units of the currency. */
+    public static final int MIN_SECURITY_DEPOSIT = 50;
+    public static final int MAX_SECURITY_DEPOSIT = 3000;
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -159,6 +163,14 @@ public class Listing extends BaseAggregateRoot {
     @Getter(AccessLevel.NONE)
     @Column(name = "delivery_airport_codes")
     private String deliveryAirportCodes;
+
+    // --- Security deposit (security deposit v1, optional) ----------------------------------------------------------
+
+    /** What renters leave on their card while they have the car; {@code null} when the host asks for none. */
+    @Embedded
+    @AttributeOverride(name = "amount", column = @Column(name = "security_deposit_amount"))
+    @AttributeOverride(name = "currency", column = @Column(name = "security_deposit_currency"))
+    private Money securityDeposit;
 
     // --- Step VEHICLE_DETAILS -----------------------------------------------------------------------------------
 
@@ -532,6 +544,33 @@ public class Listing extends BaseAggregateRoot {
         }
     }
 
+    // --- Security deposit -----------------------------------------------------------------------------------------
+
+    /**
+     * The host asks renters for a security deposit (security deposit v1): a whole amount from
+     * {@link #MIN_SECURITY_DEPOSIT} to {@link #MAX_SECURITY_DEPOSIT} in the car's currency, or {@code null} for none.
+     * An active car tells Booking ({@link ListingSecurityDepositChanged}); trips already booked keep theirs.
+     */
+    public void changeSecurityDeposit(Money deposit) {
+        if (Objects.nonNull(deposit)) {
+            Guard.isTrue(deposit.amount().stripTrailingZeros().scale() <= 0,
+                    "the security deposit must be a whole amount");
+            Guard.isTrue(deposit.amount().intValue() >= MIN_SECURITY_DEPOSIT
+                            && deposit.amount().intValue() <= MAX_SECURITY_DEPOSIT,
+                    "the security deposit must be from %d to %d".formatted(MIN_SECURITY_DEPOSIT,
+                            MAX_SECURITY_DEPOSIT));
+            Guard.isTrue(Objects.isNull(dailyPrice) || dailyPrice.currency().equals(deposit.currency()),
+                    "the security deposit must be in the car's currency");
+        }
+        if (Objects.equals(deposit, securityDeposit)) {
+            return;
+        }
+        this.securityDeposit = deposit;
+        if (status == ListingStatus.ACTIVE) {
+            registerEvent(ListingSecurityDepositChanged.of(id.value(), deposit));
+        }
+    }
+
     // --- Delivery -------------------------------------------------------------------------------------------------
 
     /**
@@ -638,7 +677,7 @@ public class Listing extends BaseAggregateRoot {
                 availability.advanceNotice().duration().toHours(), availability.minTripDays(),
                 availability.maxTripDays(), summary.carName(), summary.thumbnailUrl(), summary.city(),
                 summary.pickupAddress(), summary.pickupLatitude(), summary.pickupLongitude(),
-                summary.pickupInstructions(), deliveryOptions()));
+                summary.pickupInstructions(), deliveryOptions(), securityDeposit));
     }
 
     /** Delivery as Booking copies it; {@code null} when the host does not deliver at all. */

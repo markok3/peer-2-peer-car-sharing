@@ -21,6 +21,7 @@ import java.util.UUID;
  * @param pickupLongitude    the host's pin at the pick-up spot, shown to the renter once booked
  * @param pickupInstructions how to find the car there, {@code null} when the host gave none
  * @param delivery           how the host delivers the car (delivery v1), {@code null} when not at all
+ * @param securityDeposit    what renters leave on their card (security deposit v1), {@code null} for none
  */
 public record CarListed(
         UUID eventId,
@@ -39,16 +40,17 @@ public record CarListed(
         Double pickupLatitude,
         Double pickupLongitude,
         String pickupInstructions,
-        DeliveryOptions delivery
+        DeliveryOptions delivery,
+        Money securityDeposit
 ) implements DomainEvent {
 
     public static CarListed of(UUID listingId, UUID hostId, Money dailyPrice, String bookingMode,
                                long advanceNoticeHours, int minTripDays, int maxTripDays, String carName,
                                String thumbnailUrl, String city, String pickupAddress, Double pickupLatitude,
                                Double pickupLongitude, String pickupInstructions,
-                               DeliveryOptions delivery) {
+                               DeliveryOptions delivery, Money securityDeposit) {
         return new CarListed(UUID.randomUUID(), Instant.now(), listingId, hostId, dailyPrice, bookingMode,
                 advanceNoticeHours, minTripDays, maxTripDays, carName, thumbnailUrl, city, pickupAddress,
-                pickupLatitude, pickupLongitude, pickupInstructions, delivery);
+                pickupLatitude, pickupLongitude, pickupInstructions, delivery, securityDeposit);
     }
 }
