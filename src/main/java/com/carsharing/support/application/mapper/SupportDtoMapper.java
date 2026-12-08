@@ -7,6 +7,7 @@ import com.carsharing.shared.security.enums.AccountKind;
 import com.carsharing.support.application.dto.AgentResponse;
 import com.carsharing.support.application.dto.CaseMessageResponse;
 import com.carsharing.support.application.dto.CaseResponse;
+import com.carsharing.support.application.dto.CaseListingResponse;
 import com.carsharing.support.application.dto.CaseTripResponse;
 import com.carsharing.support.application.dto.MacroResponse;
 import com.carsharing.support.application.dto.SatisfactionResponse;
@@ -18,6 +19,7 @@ import com.carsharing.support.domain.enums.RequesterKind;
 import com.carsharing.support.domain.model.AgentId;
 import com.carsharing.support.domain.model.Assignee;
 import com.carsharing.support.domain.model.CaseEntry;
+import com.carsharing.support.domain.model.CaseListing;
 import com.carsharing.support.domain.model.CaseTrip;
 import com.carsharing.support.domain.model.MacroId;
 import com.carsharing.support.domain.model.Requester;
@@ -78,6 +80,8 @@ public interface SupportDtoMapper {
     @Mapping(target = "assigneeId", source = "supportCase.assignee.agentId")
     @Mapping(target = "assigneeName", source = "supportCase.assignee.name")
     @Mapping(target = "bookingId", source = "supportCase.trip.bookingId")
+    @Mapping(target = "listingId", source = "supportCase.listing.listingId")
+    @Mapping(target = "listingCarName", source = "supportCase.listing.carName")
     @Mapping(target = "lastPreview", source = "supportCase.lastPreview")
     @Mapping(target = "lastAuthor", source = "supportCase.lastAuthor")
     @Mapping(target = "lastActivityAt", source = "supportCase.lastActivityAt")
@@ -107,6 +111,7 @@ public interface SupportDtoMapper {
     @Mapping(target = "assigneeName", source = "supportCase.assignee.name")
     @Mapping(target = "trip", source = "currentTrip")
     @Mapping(target = "tripAsOpened", source = "supportCase.trip")
+    @Mapping(target = "listing", source = "supportCase.listing")
     @Mapping(target = "lastPreview", source = "supportCase.lastPreview")
     @Mapping(target = "lastAuthor", source = "supportCase.lastAuthor")
     @Mapping(target = "lastActivityAt", source = "supportCase.lastActivityAt")
@@ -131,6 +136,8 @@ public interface SupportDtoMapper {
     CaseTripResponse toTrip(CaseTrip trip);
 
     CaseTripResponse toTrip(Trip trip);
+
+    CaseListingResponse toListing(CaseListing listing);
 
     SatisfactionResponse toSatisfaction(Satisfaction satisfaction);
 

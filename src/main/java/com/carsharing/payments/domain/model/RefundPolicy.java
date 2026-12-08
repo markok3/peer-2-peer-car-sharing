@@ -9,7 +9,7 @@ import java.time.Instant;
  * Value object: how much of a charged trip is paid back when the booking is cancelled (payments plan v1, section 4).
  * Versioned: each trip payment keeps the version it was made under, so changing the policy never changes old trips.
  * <ul>
- *   <li>The host cancels: everything is paid back, always.</li>
+ *   <li>The host or our team (support v6) cancels: everything is paid back, always.</li>
  *   <li>The renter cancels at least {@code fullRefundBeforePickUp} before the pick-up day starts, or within
  *       {@code gracePeriod} of being charged: everything is paid back.</li>
  *   <li>The renter cancels later: everything except the first day's price. A delivery fee (delivery v1) is no day's
@@ -53,7 +53,7 @@ public record RefundPolicy(int version, Duration fullRefundBeforePickUp, Duratio
         Guard.isTrue(charged >= 0, "charged must not be negative");
         Guard.isTrue(deliveryFee >= 0 && deliveryFee <= charged, "the delivery fee must be part of what was charged");
         Guard.isTrue(days > 0, "days must be positive");
-        if (side == CancellingSide.HOST) {
+        if (side == CancellingSide.HOST || side == CancellingSide.SUPPORT) {
             return charged;
         }
         boolean earlyEnough = !cancelledAt.isAfter(pickUpStarts.minus(fullRefundBeforePickUp));

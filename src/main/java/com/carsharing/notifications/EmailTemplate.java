@@ -19,6 +19,9 @@ public enum EmailTemplate {
     ACCOUNT_SUSPENDED("account-suspended", "reason", "statement", "appealUntil", "appealPath"),
     ACCOUNT_TERMINATED("account-terminated", "reason", "statement", "appealUntil", "appealPath"),
     ACCOUNT_REINSTATED("account-reinstated", "note"),
+    /** To the host: our team removed one of their cars from the platform, why, and how to ask us to look again. */
+    LISTING_REMOVED("listing-removed", "carName", "reason", "statement", "supportPath"),
+    LISTING_RESTORED("listing-restored", "carName", "note", "vehiclesPath"),
     /** To the new address: the link that confirms an email change ({@code confirmPath} holds the token). */
     EMAIL_CHANGE_VERIFY("email-change-verify", "newEmail", "confirmPath", "expiresAt"),
     /** To the current address: someone asked to move the account to another email. */
@@ -39,6 +42,11 @@ public enum EmailTemplate {
     BOOKING_REQUEST_EXPIRED_RENTER("booking-request-expired-renter", "carName", "startDate", "endDate"),
     BOOKING_REQUEST_EXPIRED_HOST("booking-request-expired-host", "carName", "startDate", "endDate"),
     BOOKING_CANCELLED("booking-cancelled", "bookingId", "startDate", "endDate", "cancelledBy"),
+    /** Our support team cancelled the trip (support v6): one wording for each side. */
+    BOOKING_CANCELLED_BY_SUPPORT_RENTER("booking-cancelled-by-support-renter", "carName", "startDate", "endDate",
+            "reason", "supportMessage"),
+    BOOKING_CANCELLED_BY_SUPPORT_HOST("booking-cancelled-by-support-host", "carName", "startDate", "endDate",
+            "reason", "supportMessage"),
     BOOKING_CANCELLED_BY_HOST_RENTER("booking-cancelled-by-host-renter", "carName", "startDate", "endDate", "reason",
             "hostMessage"),
     BOOKING_COMPLETED("booking-completed", "bookingId"),
@@ -99,7 +107,8 @@ public enum EmailTemplate {
     public EmailCategory category() {
         return switch (this) {
             case WELCOME_RENTER, WELCOME_HOST, HOST_ACTIVATED, DRIVER_LICENSE_VERIFIED, LICENSE_CHECK_RETRY,
-                 ACCOUNT_SUSPENDED, ACCOUNT_TERMINATED, ACCOUNT_REINSTATED, EMAIL_CHANGE_VERIFY, EMAIL_CHANGE_REQUESTED_NOTICE, EMAIL_CHANGED_NOTICE,
+                 ACCOUNT_SUSPENDED, ACCOUNT_TERMINATED, ACCOUNT_REINSTATED, LISTING_REMOVED, LISTING_RESTORED,
+                 EMAIL_CHANGE_VERIFY, EMAIL_CHANGE_REQUESTED_NOTICE, EMAIL_CHANGED_NOTICE,
                  PASSWORD_CHANGED, SUPPORT_CASE_RECEIVED, SUPPORT_REPLY, SUPPORT_CASE_SOLVED,
                  SUPPORT_URGENT_ALERT, SUPPORT_REPLY_OVERDUE -> EmailCategory.ACCOUNT;
             default -> EmailCategory.TRIP_UPDATES;

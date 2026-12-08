@@ -7,6 +7,7 @@ import com.carsharing.support.domain.model.SupportCase;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -37,6 +38,18 @@ public final class SupportCaseSpecifications {
 
     public static Specification<SupportCase> priority(CasePriority priority) {
         return (root, query, cb) -> cb.equal(root.get("priority"), priority);
+    }
+
+    /** Cases about a car (support v6); every case when {@code listingId} is empty. */
+    public static Specification<SupportCase> aboutCar(UUID listingId) {
+        return (root, query, cb) -> Objects.isNull(listingId) ? null
+                : cb.equal(root.get("listing").get("listingId"), listingId);
+    }
+
+    /** Cases about a trip (support v6); every case when {@code bookingId} is empty. */
+    public static Specification<SupportCase> aboutTrip(UUID bookingId) {
+        return (root, query, cb) -> Objects.isNull(bookingId) ? null
+                : cb.equal(root.get("trip").get("bookingId"), bookingId);
     }
 
     public static Specification<SupportCase> requester(RequesterKind kind, UUID accountId) {

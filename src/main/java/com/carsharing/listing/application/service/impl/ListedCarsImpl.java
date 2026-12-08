@@ -37,9 +37,16 @@ public class ListedCarsImpl implements ListedCars {
                 .map(this::toSnapshot);
     }
 
+    @Override
+    public Optional<ListedCarSnapshot> carOnRecord(UUID listingId) {
+        return listings.findById(new ListingId(listingId)).map(this::toSnapshot);
+    }
+
     private ListedCarSnapshot toSnapshot(Listing listing) {
+        boolean priced = Objects.nonNull(listing.getDailyPrice());
         return new ListedCarSnapshot(listing.getId().value(), listing.carName(), listing.thumbnailUrl(),
                 Objects.isNull(listing.getLocation()) ? null : listing.getLocation().city(),
-                listing.getDailyPrice().amount(), listing.getDailyPrice().currency(), listing.getStatus().name());
+                priced ? listing.getDailyPrice().amount() : null, priced ? listing.getDailyPrice().currency() : null,
+                listing.getStatus().name(), listing.getHostId().value());
     }
 }

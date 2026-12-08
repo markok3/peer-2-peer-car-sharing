@@ -7,7 +7,8 @@
  * system lines). Staff work cases in the console (staff realm): queues by SLA, replies, notes, macros. Cases are also
  * opened by the system, staff only, when money goes wrong elsewhere (a refund or payout that failed, a bank dispute).
  * <p>
- * Asks Booking's open host service {@link com.carsharing.booking.Trips} for a case's trip and the open host services
+ * Asks Booking's open host service {@link com.carsharing.booking.Trips} for a case's trip, Listing's
+ * {@link com.carsharing.listing.ListedCars} for a case's car (support v6) and the open host services
  * {@link com.carsharing.renters.RenterContacts} and {@link com.carsharing.hosts.HostContacts} for names (synchronous
  * queries, one hop, each through Support's own port); listens to Payments' and Balances' events (internal cases) and
  * to Renters' and Hosts' suspended and closed accounts. It never changes another module: money and account actions
@@ -18,7 +19,7 @@
  */
 @ApplicationModule(
         displayName = "Support",
-        allowedDependencies = {"shared", "booking", "renters", "renters :: events", "hosts", "hosts :: events",
+        allowedDependencies = {"shared", "booking", "listing", "renters", "renters :: events", "hosts", "hosts :: events",
                 "payments :: events", "balances :: events"}
 )
 package com.carsharing.support;

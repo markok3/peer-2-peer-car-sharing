@@ -69,6 +69,11 @@ public record SystemNotice(NoticeKind kind, String forRenter, String forHost, St
                     "%s cancelled your trip on %s.".formatted(host, dates),
                     "You cancelled %s's trip on %s.".formatted(renter, dates),
                     "Trip cancelled · %s".formatted(dates))
+                    : "SUPPORT".equals(detail)
+                    ? new SystemNotice(kind,
+                    "Our support team cancelled your trip on %s. You get everything you paid back.".formatted(dates),
+                    "Our support team cancelled %s's trip on %s.".formatted(renter, dates),
+                    "Trip cancelled by support · %s".formatted(dates))
                     : new SystemNotice(kind,
                     "You cancelled your trip on %s.".formatted(dates),
                     "%s cancelled the trip on %s.".formatted(renter, dates),
