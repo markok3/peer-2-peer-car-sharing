@@ -22,8 +22,11 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Every damage claim is support's work from the start (claims v2, like an escalated Airbnb Resolution Center
@@ -109,12 +112,23 @@ public class ClaimEventsListener {
 
     // --- The renter's security deposit (security deposit v1) --------------------------------------------------------
 
-    @ApplicationModuleListener
+    /**
+     * Published the moment the claim is filed, so it races the filing that opens the case. Not in a transaction of
+     * its own: each try is one, and a try that lost the race to open the case finds it the second time.
+     */
+    @Async
+    @TransactionalEventListener
     void on(SecurityDepositKeptForClaim event) {
         String held = money(minor(event.amountMinor()), event.currency());
-        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), "Damage claim: " + event.carName(),
+        Runnable line = () -> progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(),
+                "Damage claim: " + event.carName(),
                 "The renter's security deposit of %s stays on hold on their card until the claim is settled."
                         .formatted(held), ClaimCaseStage.UNCHANGED);
+        try {
+            line.run();
+        } catch (DataIntegrityViolationException openedMeanwhile) {
+            line.run();
+        }
     }
 
     @ApplicationModuleListener
