@@ -1,6 +1,7 @@
 package com.carsharing.balances.application.listener;
 
 import com.carsharing.balances.application.service.IHostEarningService;
+import com.carsharing.payments.events.ClaimChargePaid;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentDisputeClosed;
 import com.carsharing.payments.events.TripPaymentDisputed;
@@ -22,6 +23,12 @@ public class PaymentsBalancesListener {
     @ApplicationModuleListener
     void on(TripPaymentCaptured event) {
         hostEarnings.tripCharged(event);
+    }
+
+    /** A renter paid for a damage claim (claims v2). */
+    @ApplicationModuleListener
+    void on(ClaimChargePaid event) {
+        hostEarnings.claimPaid(event);
     }
 
     @ApplicationModuleListener

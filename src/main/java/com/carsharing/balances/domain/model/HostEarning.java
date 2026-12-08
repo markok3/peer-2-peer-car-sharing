@@ -1,5 +1,6 @@
 package com.carsharing.balances.domain.model;
 
+import com.carsharing.balances.domain.enums.EarningKind;
 import com.carsharing.balances.domain.enums.EarningStatus;
 import com.carsharing.balances.events.HostEarningAvailable;
 import com.carsharing.balances.events.HostEarningRecorded;
@@ -116,6 +117,15 @@ public class HostEarning extends BaseAggregateRoot {
     /** A renter's bank is disputing the trip's payment right now (counted by its open disputes). */
     private int openDisputes;
 
+    /** A trip's share, or what a renter paid for a damage claim (claims v2). */
+    @Enumerated(EnumType.STRING)
+    @Column(updatable = false)
+    private EarningKind kind;
+
+    /** The damage claim a {@code CLAIM} earning pays; {@code null} for trips. */
+    @Column(updatable = false)
+    private UUID claimId;
+
     /** The host's and the platform's share of one refund. */
     public record RefundShare(long feePart, long netPart, boolean fromAvailable) {
     }
@@ -141,6 +151,7 @@ public class HostEarning extends BaseAggregateRoot {
         earning.netMinor = grossMinor - earning.feeMinor;
         earning.feePolicyVersion = policy.version();
         earning.feeBasisPoints = policy.basisPoints();
+        earning.kind = EarningKind.TRIP;
         earning.status = EarningStatus.PENDING_TRIP;
         earning.chargedAt = Guard.notNull(chargedAt, "chargedAt");
         earning.sourceCharge = sourceCharge;
@@ -153,6 +164,44 @@ public class HostEarning extends BaseAggregateRoot {
      * The trip ended, or the booking was cancelled (a late cancellation keeps part of the price): the dispute window
      * starts. Repeated news changes nothing.
      */
+    /**
+     * A renter paid {@code amountMinor} for a damage claim about the host's car (claims v2): all of it is the host's
+     * ({@link FeePolicy#DAMAGE_CLAIMS}). The trip is over, so it waits only for the dispute window and is then
+     * released and paid out like a trip's share.
+     */
+    public static HostEarning recordClaim(HostEarningId id, HostId host, BookingId booking, UUID claimId,
+                                          String carName, long amountMinor, String currency, Instant paidAt,
+                                          GatewayReference sourceCharge, Duration disputeWindow) {
+        Guard.isTrue(amountMinor > 0, "a claim earning needs a positive amount");
+        FeePolicy policy = FeePolicy.DAMAGE_CLAIMS;
+        HostEarning earning = new HostEarning();
+        earning.id = Guard.notNull(id, "id");
+        earning.hostId = Guard.notNull(host, "hostId");
+        earning.bookingId = Guard.notNull(booking, "bookingId");
+        earning.kind = EarningKind.CLAIM;
+        earning.claimId = Guard.notNull(claimId, "claimId");
+        earning.carName = carName;
+        earning.currency = Currency.getInstance(Guard.notBlank(currency, "currency")).getCurrencyCode();
+        earning.grossMinor = amountMinor;
+        earning.feeMinor = policy.feeOf(amountMinor);
+        earning.netMinor = amountMinor - earning.feeMinor;
+        earning.feePolicyVersion = policy.version();
+        earning.feeBasisPoints = policy.basisPoints();
+        earning.status = EarningStatus.IN_DISPUTE_WINDOW;
+        earning.chargedAt = Guard.notNull(paidAt, "paidAt");
+        earning.settledAt = paidAt;
+        earning.releaseOn = paidAt.plus(Guard.notNull(disputeWindow, "disputeWindow"));
+        earning.sourceCharge = sourceCharge;
+        earning.registerEvent(HostEarningRecorded.of(id.value(), host.value(), booking.value(), amountMinor,
+                earning.feeMinor, earning.netMinor, earning.currency));
+        return earning;
+    }
+
+    /** The group the host's transfer joins at the provider: the renter's payment it comes from. */
+    public String transferGroup() {
+        return kind == EarningKind.CLAIM ? "claim_" + claimId : "trip_payment_" + tripPaymentId;
+    }
+
     public void settle(Instant at, Duration disputeWindow) {
         if (status != EarningStatus.PENDING_TRIP) {
             return;

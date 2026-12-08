@@ -14,10 +14,12 @@ import java.util.UUID;
  * @param status    PENDING_TRIP, IN_DISPUTE_WINDOW, AVAILABLE, PAID_OUT or REVERSED
  * @param releaseOn    when it becomes available (set once the trip ended or was cancelled)
  * @param underDispute the renter's bank is disputing the trip's payment right now
+ * @param kind         {@code TRIP}, or {@code CLAIM}: a renter paid for a damage claim (claims v2, no fee)
+ * @param claimId      the damage claim of a {@code CLAIM} earning
  */
 public record HostEarningResponse(UUID id, UUID bookingId, UUID listingId, String carName, LocalDate tripStart,
                                   LocalDate tripEnd, AmountResponse gross, AmountResponse fee,
                                   double feePercent, AmountResponse refunded, AmountResponse net, String status,
                                   Instant chargedAt, Instant releaseOn, Instant releasedAt,
-                                  boolean underDispute) {
+                                  boolean underDispute, String kind, UUID claimId) {
 }
