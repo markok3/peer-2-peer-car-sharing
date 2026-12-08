@@ -22,6 +22,13 @@ public enum EntryType {
     GOODWILL_REFUNDED,
     /** A renter paid for a damage claim (claims v2): all of it is the host's, pending like a trip's share. */
     CLAIM_PAID,
+    /**
+     * A renter left a damage claim unpaid for too long (claims v3): the platform's protection fund pays the host,
+     * pending like a trip's share. The renter still owes it.
+     */
+    CLAIM_COVERED,
+    /** The renter paid a claim the protection fund had already covered (claims v3): the fund gets it back. */
+    CLAIM_RECOVERED,
     /** A correction by staff (staff tools come later). */
     ADJUSTMENT
 }

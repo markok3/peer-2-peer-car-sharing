@@ -13,6 +13,7 @@ import com.carsharing.balances.domain.model.HostEarningId;
 import com.carsharing.balances.domain.model.HostId;
 import com.carsharing.balances.domain.model.JournalEntry;
 import com.carsharing.balances.domain.repository.HostEarningRepository;
+import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargePaid;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentDisputeClosed;
@@ -70,6 +71,10 @@ public class HostEarningServiceImpl implements IHostEarningService {
     @Override
     @Transactional
     public void claimPaid(ClaimChargePaid event) {
+        if (event.coveredByPlatform()) {
+            claimRecovered(event);
+            return;
+        }
         if (earnings.findByClaimId(event.claimId()).isPresent()) {
             return;
         }
@@ -82,6 +87,35 @@ public class HostEarningServiceImpl implements IHostEarningService {
         earnings.save(earning);
         ledger.record(JournalEntry.claimPaid(host, booking, event.claimId(), earning.getId().value(),
                 earning.getGrossMinor(), earning.getCurrency(), event.chargeReference(), event.paidAt()));
+    }
+
+    /** Claims v3: the host was paid from the protection fund already; the renter's money goes back to the fund. */
+    private void claimRecovered(ClaimChargePaid event) {
+        if (ledger.isRecorded("claim-recovered:" + event.claimId())) {
+            return;
+        }
+        // Not there yet: the cover is still being booked. Failing lets the event be delivered again.
+        HostEarning earning = earnings.findByClaimId(event.claimId()).orElseThrow(() ->
+                new IllegalStateException("Claim " + event.claimId() + " was covered but its earning isn't booked yet"));
+        ledger.record(JournalEntry.claimRecovered(earning.getHostId(), earning.getBookingId(), event.claimId(),
+                earning.getId().value(), event.amountMinor(), event.currency(), event.chargeReference(),
+                event.paidAt()));
+    }
+
+    @Override
+    @Transactional
+    public void claimCovered(ClaimChargeCoveredByPlatform event) {
+        if (earnings.findByClaimId(event.claimId()).isPresent()) {
+            return;
+        }
+        HostId host = new HostId(event.hostId());
+        BookingId booking = new BookingId(event.bookingId());
+        HostEarning earning = HostEarning.recordClaim(HostEarningId.newId(), host, booking, event.claimId(),
+                event.carName(), event.amountMinor(), event.currency(), event.coveredAt(), null,
+                properties.releaseAfter());
+        earnings.save(earning);
+        ledger.record(JournalEntry.claimCovered(host, booking, event.claimId(), earning.getId().value(),
+                earning.getGrossMinor(), earning.getCurrency(), event.coveredAt()));
     }
 
     @Override
