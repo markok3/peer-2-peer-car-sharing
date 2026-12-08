@@ -519,7 +519,9 @@ being built, in slices; keep later iterations as new `-v7-...` files).
   `INTERNAL`; or `requesterKind` + `requesterId`), `POST /cases`, `GET /cases/{id}`, `GET /cases/{id}/entries`,
   `POST /cases/{id}/replies` `{text, then}`, `POST /cases/{id}/notes`, `PUT /cases/{id}/assignee|priority|status`,
   `GET /stats`, `GET /agents`, `PUT /agents/me`, `GET|POST /macros`, `PUT /macros/{id}`, `POST /macros/{id}/retirement`.
-- **Frontends:** renters and hosts in the main app (`/support`, `/host/support`, polling, no WebSocket); staff in the
+- **Frontends:** renters and hosts in the main app, inside Messages (v6 slice 4: listed with the trip chats under a
+  Support filter, the case opens at `/inbox/support/{id}` / `/host/messages/support/{id}`, "Contact support" in a
+  dialog; `/support`, `/host/support` and the emails' `/support/{id}` links redirect there; polling, no WebSocket); staff in the
   separate staff console `../peer-2-peer-car-sharing-staff` (port 3001, realm `staff`; the realm's `carsharing-web`
   client redirects there, `scripts/keycloak-staff-app.sh` updates an existing Keycloak). The console's Accounts
   (search, account page with suspend, reinstate and, for supervisors, terminate and the account's staff history) and
@@ -529,7 +531,7 @@ being built, in slices; keep later iterations as new `-v7-...` files).
   shows a restricted account a notice on every page and its appeal at `/appeal` / `/host/appeal`, and a host a car we
   removed with the reason and "Ask us to look again". Claims (section 26): the queue, a claim's page with the decision,
   and the claims on car, trip and account pages.
-- Not built: live push, attachments, replies inside Messages (v6 slice 4), payout freezes
+- Not built: live push, attachments, payout freezes
   and ledger adjustments from the console, business-hours SLAs. Before production: OTP for staff logins, `SUPPORT_ALERTS_EMAIL`, `STAFF_APP_URL`.
 
 ## 26. Damage claims
