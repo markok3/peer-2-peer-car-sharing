@@ -208,6 +208,31 @@ Partnership. The v4 and v5 files stay as they were.
 | 17-supporting-claims-support-v6-by-the-book | New: Damage claims and Support |
 | diagrams-viewer-v3-v6-by-the-book.html | Opens in a browser: every diagram, v6 first, with "Copy for Excalidraw". The v2 viewer is unchanged |
 
+## Microservices grouping v1: how the contexts would become services
+
+Question asked: "How would you group the contexts into microservices if that is the next step?"
+
+A proposal drawn from the v6 context map and event flows. Nothing is split.
+The reasoning, the sources (Vernon, Newman, Microsoft's DDD guide, Team Topologies) and four open decisions are in
+`docs/architecture/microservices-grouping-v1-by-the-book.md`.
+
+- The fifteen contexts become eight services. One context never spans two services, and each context keeps its own schema.
+- Trips (Booking, Payments, Trip inspections, Damage claims) stays together. The reasons are the Booking ⇄ Payments
+  Partnership and the dependency path Booking → Trip inspections → Damage claims → Payments.
+- Suggested extraction order:
+  1. Notifications
+  2. Media
+  3. Community (Messaging + Reviews)
+  4. Support
+  5. Host payouts (Balances)
+  6. Catalog (Listing, Favourites, Vehicle catalog)
+  7. Accounts (Renters, Hosts)
+
+| File | What it shows |
+|------|---------------|
+| 19-microservices-grouping-v1-by-the-book | The eight services, the contexts inside each, the events and the synchronous calls between them, the extraction order and the open decisions |
+| diagrams-viewer-v4-microservices-grouping-v1.html | Every diagram, with the grouping as the first tab. The v3 viewer is unchanged |
+
 ## Frontend counterpart
 
 In the frontend repository, `docs/screenshots/login-v1-double-slider/` holds the
