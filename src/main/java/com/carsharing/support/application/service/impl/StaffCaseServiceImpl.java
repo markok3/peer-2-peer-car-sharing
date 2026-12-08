@@ -38,7 +38,9 @@ import com.carsharing.support.domain.model.SupportAgent;
 import com.carsharing.support.domain.model.SupportCase;
 import com.carsharing.support.domain.model.SupportCaseId;
 import com.carsharing.support.domain.model.Trip;
+import com.carsharing.support.domain.model.ThreadPhotos;
 import com.carsharing.support.domain.repository.CaseEntryRepository;
+import com.carsharing.support.domain.repository.SupportImageRepository;
 import com.carsharing.support.domain.repository.SupportAgentRepository;
 import com.carsharing.support.domain.repository.SupportCaseRepository;
 import com.carsharing.support.domain.repository.SupportCaseSpecifications;
@@ -80,6 +82,7 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
 
     private final SupportCaseRepository cases;
     private final CaseEntryRepository entries;
+    private final SupportImageRepository images;
     private final SupportAgentRepository agents;
     private final ITripDirectory trips;
     private final ICarDirectory cars;
@@ -130,7 +133,7 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
                 .map(bookingId -> trips.tripOf(bookingId).orElseThrow(() -> new TripNotFoundException(bookingId)));
         Instant now = clock.instant();
         CaseOpening opening = SupportCase.openByStaff(SupportCaseId.newId(), CaseEntryId.newId(), requester,
-                request.topic(), request.subject(), trip, me, request.message(),
+                request.topic(), request.subject(), trip, me, mapper.toBody(request.message(), List.of()),
                 standings.findById(StandingId.of(request.requesterKind(), request.requesterId())), now,
                 LocalDate.ofInstant(now, properties.zone()));
         Optional.ofNullable(request.listingId())
@@ -160,26 +163,34 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
         List<CaseEntry> page = new ArrayList<>(newestFirst.subList(0, Math.min(size, newestFirst.size())));
         Collections.reverse(page);
         Long oldest = page.isEmpty() ? null : page.getFirst().getSequence();
-        return new StaffEntryPageResponse(mapper.toEntries(page), hasMore, oldest);
+        return new StaffEntryPageResponse(mapper.toEntries(page, photosOf(supportCase, page)), hasMore, oldest);
     }
 
     @Override
     public StaffEntryResponse reply(AuthenticatedUser agent, UUID caseId, StaffReplyRequest request) {
         Assignee me = mapper.toActingAgent(agent);
         SupportCase supportCase = loadForPosting(caseId);
-        CaseEntry entry = supportCase.agentReplies(CaseEntryId.newId(), me, request.text(), request.then(),
-                clock.instant());
+        CaseEntry entry = supportCase.agentReplies(CaseEntryId.newId(), me,
+                mapper.toBody(request.text(), request.photoIds()), request.then(), clock.instant());
         cases.save(supportCase);
-        return mapper.toEntry(entries.save(entry));
+        CaseEntry saved = entries.save(entry);
+        return mapper.toEntry(saved, photosOf(supportCase, List.of(saved)));
     }
 
     @Override
     public StaffEntryResponse note(AuthenticatedUser agent, UUID caseId, PostMessageRequest request) {
         Assignee me = mapper.toActingAgent(agent);
         SupportCase supportCase = loadForPosting(caseId);
-        CaseEntry entry = supportCase.agentAddsNote(CaseEntryId.newId(), me, request.text(), clock.instant());
+        CaseEntry entry = supportCase.agentAddsNote(CaseEntryId.newId(), me,
+                mapper.toBody(request.text(), request.photoIds()), clock.instant());
         cases.save(supportCase);
-        return mapper.toEntry(entries.save(entry));
+        CaseEntry saved = entries.save(entry);
+        return mapper.toEntry(saved, photosOf(supportCase, List.of(saved)));
+    }
+
+    /** How the photos of these entries show now, from Support's copy of Media's answers. */
+    private ThreadPhotos photosOf(SupportCase supportCase, List<CaseEntry> page) {
+        return ThreadPhotos.of(images.findByIdIn(ThreadPhotos.idsOf(page)), supportCase.getRequester().kind());
     }
 
     @Override

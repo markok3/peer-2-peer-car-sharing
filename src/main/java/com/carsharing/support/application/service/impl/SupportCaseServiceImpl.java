@@ -27,7 +27,9 @@ import com.carsharing.support.domain.model.SlaPolicy;
 import com.carsharing.support.domain.model.SupportCase;
 import com.carsharing.support.domain.model.SupportCaseId;
 import com.carsharing.support.domain.model.Trip;
+import com.carsharing.support.domain.model.ThreadPhotos;
 import com.carsharing.support.domain.repository.CaseEntryRepository;
+import com.carsharing.support.domain.repository.SupportImageRepository;
 import com.carsharing.support.domain.repository.SupportCaseRepository;
 import com.carsharing.support.domain.repository.SupportCaseSpecifications;
 import java.time.Clock;
@@ -58,6 +60,7 @@ public class SupportCaseServiceImpl implements ISupportCaseService {
 
     private final SupportCaseRepository cases;
     private final CaseEntryRepository entries;
+    private final SupportImageRepository images;
     private final ITripDirectory trips;
     private final ICarDirectory cars;
     private final SupportDtoMapper mapper;
@@ -83,7 +86,7 @@ public class SupportCaseServiceImpl implements ISupportCaseService {
                 requester.accountId(), CaseStatus.ACTIVE);
         Instant now = clock.instant();
         CaseOpening opening = SupportCase.openByRequester(SupportCaseId.newId(), CaseEntryId.newId(), requester,
-                request.topic(), request.subject(), trip, request.message(), active,
+                request.topic(), request.subject(), trip, mapper.toBody(request.message(), request.photoIds()), active,
                 standings.findById(StandingId.of(requester.kind(), requester.accountId())), sla, now, today(now));
         Optional.ofNullable(request.listingId())
                 .map(listingId -> cars.carOf(listingId).orElseThrow(() -> new CarNotFoundException(listingId)))
@@ -114,7 +117,7 @@ public class SupportCaseServiceImpl implements ISupportCaseService {
         List<CaseEntry> page = new ArrayList<>(newestFirst.subList(0, Math.min(size, newestFirst.size())));
         Collections.reverse(page);
         Long oldest = page.isEmpty() ? null : page.getFirst().getSequence();
-        return new CaseMessagePageResponse(mapper.toMessages(page), hasMore, oldest);
+        return new CaseMessagePageResponse(mapper.toMessages(page, photosOf(supportCase, page)), hasMore, oldest);
     }
 
     @Override
@@ -123,9 +126,16 @@ public class SupportCaseServiceImpl implements ISupportCaseService {
         SupportCaseId id = mapper.toCaseId(caseId);
         SupportCase supportCase = cases.findForPostingById(id).orElseThrow(() -> new SupportCaseNotFoundException(id));
         supportCase.ensureVisibleTo(requester.kind(), requester.accountId());
-        CaseEntry entry = supportCase.requesterWrites(CaseEntryId.newId(), request.text(), sla, clock.instant());
+        CaseEntry entry = supportCase.requesterWrites(CaseEntryId.newId(),
+                mapper.toBody(request.text(), request.photoIds()), sla, clock.instant());
         cases.save(supportCase);
-        return mapper.toMessage(entries.save(entry));
+        CaseEntry saved = entries.save(entry);
+        return mapper.toMessage(saved, photosOf(supportCase, List.of(saved)));
+    }
+
+    /** How the photos of these entries show now, from Support's copy of Media's answers. */
+    private ThreadPhotos photosOf(SupportCase supportCase, List<CaseEntry> page) {
+        return ThreadPhotos.of(images.findByIdIn(ThreadPhotos.idsOf(page)), supportCase.getRequester().kind());
     }
 
     @Override
