@@ -20,7 +20,7 @@
 @ApplicationModule(
         displayName = "Support",
         allowedDependencies = {"shared", "booking", "listing", "renters", "renters :: events", "hosts", "hosts :: events",
-                "payments :: events", "balances :: events", "claims :: events"}
+                "payments :: events", "balances :: events", "claims :: events", "media :: events"}
 )
 package com.carsharing.support;
 

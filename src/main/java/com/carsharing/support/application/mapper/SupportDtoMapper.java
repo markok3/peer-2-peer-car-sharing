@@ -6,6 +6,7 @@ import com.carsharing.shared.security.AuthenticatedUser;
 import com.carsharing.shared.security.enums.AccountKind;
 import com.carsharing.support.application.dto.AgentResponse;
 import com.carsharing.support.application.dto.CaseMessageResponse;
+import com.carsharing.support.application.dto.CasePhotoResponse;
 import com.carsharing.support.application.dto.CaseResponse;
 import com.carsharing.support.application.dto.CaseListingResponse;
 import com.carsharing.support.application.dto.CaseTripResponse;
@@ -19,6 +20,9 @@ import com.carsharing.support.domain.enums.RequesterKind;
 import com.carsharing.support.domain.model.AgentId;
 import com.carsharing.support.domain.model.Assignee;
 import com.carsharing.support.domain.model.CaseEntry;
+import com.carsharing.support.domain.model.EntryBody;
+import com.carsharing.support.domain.model.ShownPhoto;
+import com.carsharing.support.domain.model.ThreadPhotos;
 import com.carsharing.support.domain.model.CaseListing;
 import com.carsharing.support.domain.model.CaseTrip;
 import com.carsharing.support.domain.model.MacroId;
@@ -35,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -62,9 +67,17 @@ public interface SupportDtoMapper {
     @Mapping(target = "id", source = "id.value")
     @Mapping(target = "author", source = "authorRole")
     @Mapping(target = "authorName", expression = "java(entry.authorNameForRequester())")
-    CaseMessageResponse toMessage(CaseEntry entry);
+    @Mapping(target = "photos", expression = "java(toPhotos(photos.of(entry)))")
+    CaseMessageResponse toMessage(CaseEntry entry, @Context ThreadPhotos photos);
 
-    List<CaseMessageResponse> toMessages(List<CaseEntry> entries);
+    List<CaseMessageResponse> toMessages(List<CaseEntry> entries, @Context ThreadPhotos photos);
+
+    List<CasePhotoResponse> toPhotos(List<ShownPhoto> photos);
+
+    /** What someone wrote: text, their photos or both (the domain checks the rules). */
+    default EntryBody toBody(String text, List<UUID> photoIds) {
+        return new EntryBody(text, photoIds);
+    }
 
     @Mapping(target = "id", source = "supportCase.id.value")
     @Mapping(target = "requesterKind", source = "supportCase.requester.kind")
@@ -131,9 +144,10 @@ public interface SupportDtoMapper {
 
     @Mapping(target = "id", source = "id.value")
     @Mapping(target = "author", source = "authorRole")
-    StaffEntryResponse toEntry(CaseEntry entry);
+    @Mapping(target = "photos", expression = "java(toPhotos(photos.of(entry)))")
+    StaffEntryResponse toEntry(CaseEntry entry, @Context ThreadPhotos photos);
 
-    List<StaffEntryResponse> toEntries(List<CaseEntry> entries);
+    List<StaffEntryResponse> toEntries(List<CaseEntry> entries, @Context ThreadPhotos photos);
 
     CaseTripResponse toTrip(CaseTrip trip);
 
