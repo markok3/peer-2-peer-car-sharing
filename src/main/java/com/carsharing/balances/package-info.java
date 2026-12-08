@@ -8,12 +8,13 @@
  * ({@code BookingCompleted}, {@code BookingCancelled}). Payments never depends on Balances.
  * <p>
  * Slice 5: hosts' payout accounts ({@code PayoutAccount}, opened at the provider, embedded onboarding) and payouts
- * ({@code Payout}, one transfer per released earning). Asks Hosts for the host's email ({@code hosts.HostContacts},
- * through its own port {@code IHostDirectory}) and implements Hosts' port {@code hosts.PayoutReadiness}.
+ * ({@code Payout}, one transfer per released earning). Keeps each host's email from Hosts' events ({@code PayoutHost},
+ * context map decisions v1: Hosts is upstream, Balances never asks it) and implements Hosts' port
+ * {@code hosts.PayoutReadiness}.
  */
 @ApplicationModule(
         displayName = "Balances",
-        allowedDependencies = {"shared", "payments :: events", "booking :: events", "hosts"}
+        allowedDependencies = {"shared", "payments :: events", "booking :: events", "hosts", "hosts :: events"}
 )
 package com.carsharing.balances;
 
