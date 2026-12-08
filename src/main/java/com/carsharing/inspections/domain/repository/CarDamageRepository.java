@@ -1,6 +1,7 @@
 package com.carsharing.inspections.domain.repository;
 
 import com.carsharing.inspections.domain.enums.CarDamageStatus;
+import com.carsharing.inspections.domain.model.BookingId;
 import com.carsharing.inspections.domain.model.CarDamage;
 import com.carsharing.inspections.domain.model.CarDamageId;
 import com.carsharing.inspections.domain.model.ListingId;
@@ -27,6 +28,9 @@ public interface CarDamageRepository extends Repository<CarDamage, CarDamageId> 
 
     /** A car's whole register, newest first. */
     List<CarDamage> findByListingIdOrderByReportedAtDesc(ListingId listingId);
+
+    /** Damage reported in one trip's inspections, oldest first (Trip inspections' open host service TripDamages). */
+    List<CarDamage> findByBookingIdOrderByReportedAtAsc(BookingId bookingId);
 
     /** Damage a renter reported, to fill in photos when Media processes one of their images. */
     List<CarDamage> findByReportedBy(RenterId renterId);
