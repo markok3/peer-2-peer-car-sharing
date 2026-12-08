@@ -413,15 +413,19 @@ Research and plan: `docs/listing/map-location-v1-research-and-plan.md` (later it
 ## 24. Delivery (address and airport)
 
 Plans: `docs/booking/delivery-v1-research-and-plan.md` (address within a radius), then
-`docs/booking/delivery-v2-airport-handover.md` (airports). Everything is the host's choice per car.
+`docs/booking/delivery-v2-airport-handover.md` (airports), then `delivery-v3-search-reach.md` (cars that come to the
+searched area show in search). Everything is the host's choice per car.
 - **Listing owns the offer:** `DeliveryOffer` (embedded, `NULL` = no address delivery: radius 1 to 50 km, base fee,
   optional fee per km, optional free from 2/3/5/7/14 days) and `AirportDelivery`s (JSONB: an `Airport` from the fixed
   list, fee, `AirportHandover`, instructions). `Listing.changeDelivery` sets both; `ListingDeliveryChanged` and
   `CarListed` carry `DeliveryOptions`. The car's home pin stays its location everywhere; airports are extra handover
   places. Public responses show the terms, never the spot.
-- **Search:** results carry `airport` (an airport in the searched area the car is handed over at); cars from elsewhere
-  that hand over at an airport in the area are added (`delivery_airport_codes` `LIKE '%,SKP,%'`). `delivery=true`
-  keeps cars with such an airport or whose radius reaches the centre.
+- **Search (v3):** besides the cars in the area, results add cars whose delivery radius reaches the searched centre
+  (a second query over the area + 50 km, `offersAddressDelivery`, then `Listing.deliveryEstimateTo`) and cars handed
+  over at an airport in the area (`delivery_airport_codes` `LIKE '%,SKP,%'`). Each hit carries `airport` and
+  `delivery` (`DeliveryEstimate`: whole km and base + per-km fee, the rule Booking quotes; free-from-days not applied).
+  The listing's location stays the car's own area. Sorted by reach (`ListingMatch.reachKm`: 0 when delivered, else the
+  nearer of car and airport). `delivery=true` keeps hits with an airport or a delivery.
 - **Booking prices it:** `CarCalendar` copies the terms (`DeliveryTerms`, `AirportTerms`); `quoteDelivery` checks the
   radius against the pick-up pin (whole km, rounded up) or the airport, and prices it (airport fees are never free by
   trip length). The booking keeps `Delivery`; price = trip price + fee (`Booking.tripPrice()` for per-day maths). Public

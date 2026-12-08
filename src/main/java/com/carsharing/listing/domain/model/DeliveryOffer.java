@@ -39,6 +39,16 @@ public record DeliveryOffer(Integer radiusKm, Money baseFee, Money feePerKm, Int
         return distanceKm <= radiusKm;
     }
 
+    /** Base fee plus the fee per kilometre for this many whole kilometres (the trip's length aside). */
+    public Money feeFor(int chargedKm) {
+        return Objects.isNull(feePerKm) ? baseFee : baseFee.plus(feePerKm.times(chargedKm));
+    }
+
+    /** Whole kilometres charged for a distance: rounded up, at least one (Booking charges the same). */
+    public static int chargedKm(double distanceKm) {
+        return (int) Math.max(1, Math.ceil(distanceKm));
+    }
+
     public String currency() {
         return baseFee.currency();
     }
