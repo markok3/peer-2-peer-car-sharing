@@ -1,0 +1,9 @@
+Subject: Your damage claim about the {carName}: {answerHeadline}
+
+Hi {firstName},
+
+{answerLine}
+
+See the claim: {appUrl}{claimPath}
+
+The Car Sharing team
