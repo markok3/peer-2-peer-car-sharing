@@ -12,5 +12,8 @@ public enum HostStatus {
     SUSPENDED,
 
     /** Closed by the host. Final. */
-    CLOSED
+    CLOSED,
+
+    /** Removed by staff (support v6); an appeal can reinstate it. */
+    TERMINATED
 }

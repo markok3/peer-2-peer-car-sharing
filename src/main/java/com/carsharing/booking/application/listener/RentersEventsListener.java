@@ -4,7 +4,9 @@ import com.carsharing.booking.application.service.IRenterService;
 import com.carsharing.booking.domain.model.RenterId;
 import com.carsharing.renters.events.DriverLicenseVerified;
 import com.carsharing.renters.events.RenterClosed;
+import com.carsharing.renters.events.RenterReinstated;
 import com.carsharing.renters.events.RenterSuspended;
+import com.carsharing.renters.events.RenterTerminated;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -32,5 +34,15 @@ public class RentersEventsListener {
     @ApplicationModuleListener
     void on(RenterClosed event) {
         renterService.deactivated(new RenterId(event.renterId()));
+    }
+
+    @ApplicationModuleListener
+    void on(RenterTerminated event) {
+        renterService.deactivated(new RenterId(event.renterId()));
+    }
+
+    @ApplicationModuleListener
+    void on(RenterReinstated event) {
+        renterService.reactivated(new RenterId(event.renterId()));
     }
 }

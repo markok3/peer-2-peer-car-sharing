@@ -37,4 +37,12 @@ public class RenterServiceImpl implements IRenterService {
             renters.save(renter);
         });
     }
+
+    @Override
+    public void reactivated(RenterId renterId) {
+        renters.findById(renterId).ifPresent(renter -> {
+            renter.reactivate();
+            renters.save(renter);
+        });
+    }
 }

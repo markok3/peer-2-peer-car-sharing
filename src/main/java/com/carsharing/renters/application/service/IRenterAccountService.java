@@ -7,6 +7,10 @@ import com.carsharing.renters.application.dto.ChangeNameRequest;
 import com.carsharing.renters.application.dto.ChangePasswordRequest;
 import com.carsharing.renters.application.dto.ConfirmEmailChangeRequest;
 import com.carsharing.renters.application.dto.RequestEmailChangeRequest;
+import com.carsharing.renters.application.dto.ReinstateAccountRequest;
+import com.carsharing.renters.application.dto.RenterSearchResponse;
+import com.carsharing.renters.application.dto.RestrictAccountRequest;
+import com.carsharing.renters.domain.enums.RenterStatus;
 import java.util.UUID;
 
 /**
@@ -53,6 +57,15 @@ public interface IRenterAccountService {
     /** Staff only (enforced by Spring Security on {@code /api/v1/admin/**}). */
     RenterAccountResponse getRenter(UUID renterId);
 
-    /** Staff only. */
-    RenterAccountResponse suspend(UUID renterId);
+    /** Staff only: renters by part of the name or email, or by id (support v6). */
+    RenterSearchResponse search(String query, RenterStatus status, int page, int size);
+
+    /** Staff only: suspend with a statement of reasons (support v6). */
+    RenterAccountResponse suspend(UUID renterId, UUID staffId, RestrictAccountRequest request);
+
+    /** Supervisors only (Spring Security): terminate with a statement of reasons (support v6). */
+    RenterAccountResponse terminate(UUID renterId, UUID staffId, RestrictAccountRequest request);
+
+    /** Staff only: lift a suspension or termination (support v6). */
+    RenterAccountResponse reinstate(UUID renterId, UUID staffId, ReinstateAccountRequest request);
 }
