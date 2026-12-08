@@ -566,8 +566,10 @@ Plan: `docs/support/support-system-v6-plan-staff-actions-claims-audit.md`, slice
   `/api/v1/admin/claims`: `GET ?status=` (`IN_REVIEW`, `FILED`, `ACCEPTED`, `DECIDED`, `WITHDRAWN`, `ALL`, or
   `listingId`/`bookingId`/`hostId`/`renterId`), `GET /stats`, `GET /{id}`, `POST /{id}/decision`, `POST /{id}/notes`
   (recorded in the staff audit log like every admin request).
-- **Frontends:** hosts file from a completed trip's page (`/host/claims/new?trip=`), see `/host/claims` and a car's
-  claims on its damage page; renters answer at `/claims/{id}` (also linked from the trip); staff work the queue at
+- **Frontends:** claims are shown to hosts and renters only from the trip they belong to (Marko, 2026-12-08: no
+  claims list, menu entry or car section): the trip page's claim card files one (`/host/claims/new?trip=`) or opens
+  it (`/host/claims/{id}`, `/claims/{id}`, also the emails' links), and the claim's page leads back to the trip. The
+  `GET /claims/mine` and `/claims/about-me` lists stay in the API, unused by the app. Staff work the queue at
   `/claims` in the staff console.
 - Not built: charging the renter or deposits, evidence from repair shops beyond photos, appeals of a decision,
   claims by renters against hosts.
