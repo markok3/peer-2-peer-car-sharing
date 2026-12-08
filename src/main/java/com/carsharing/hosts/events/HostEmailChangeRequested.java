@@ -3,6 +3,7 @@ package com.carsharing.hosts.events;
 import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * The host asked to change their email. The new address gets a confirmation link with the token, the current one a
@@ -14,6 +15,7 @@ import java.util.UUID;
  * @param oldEmail  the current address, which gets a notice
  * @param expiresAt when the link stops working
  */
+@Externalized("carsharing.hosts.email-change-requests::#{hostId()}")
 public record HostEmailChangeRequested(UUID eventId, Instant occurredAt, UUID hostId, String newEmail, String token,
                                       String oldEmail, Instant expiresAt) implements DomainEvent {
 

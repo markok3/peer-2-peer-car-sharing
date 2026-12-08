@@ -4,6 +4,7 @@ import com.carsharing.shared.domain.DomainEvent;
 import com.carsharing.shared.domain.Money;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * The host of an active listing changed the security deposit renters leave on their card (security deposit v1).
@@ -11,6 +12,7 @@ import java.util.UUID;
  *
  * @param securityDeposit {@code null} when the car no longer asks for a deposit
  */
+@Externalized("carsharing.listing.listings::#{listingId()}")
 public record ListingSecurityDepositChanged(UUID eventId, Instant occurredAt, UUID listingId, Money securityDeposit)
         implements DomainEvent {
 

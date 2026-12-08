@@ -4,6 +4,7 @@ import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * The renter of a trip under way asked to return the car on {@code returnDate}, before the booked return day
@@ -12,6 +13,7 @@ import java.util.UUID;
  * @param renterFirstName the renter's first name as the host knows it; may be {@code null}
  * @param message         the renter's note to the host; may be {@code null}
  */
+@Externalized("carsharing.booking.bookings::#{bookingId()}")
 public record EarlyReturnRequested(UUID eventId, Instant occurredAt, UUID bookingId, UUID listingId, UUID renterId,
                                    UUID hostId, LocalDate startDate, LocalDate returnDate,
                                    LocalDate bookedReturnDate, String renterFirstName, String message,

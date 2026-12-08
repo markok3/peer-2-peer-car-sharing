@@ -4,6 +4,7 @@ import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * A confirmed booking was cancelled before it started, by its renter, its host or our team ({@code cancelledBy}: the
@@ -14,6 +15,7 @@ import java.util.UUID;
  * {@code paymentAuthorizationId}: the renter's payment hold (Payments) the booking was placed with; {@code null} on
  * bookings placed before payments plan v3, slice 2.
  */
+@Externalized("carsharing.booking.bookings::#{bookingId()}")
 public record BookingCancelled(
         UUID eventId,
         Instant occurredAt,

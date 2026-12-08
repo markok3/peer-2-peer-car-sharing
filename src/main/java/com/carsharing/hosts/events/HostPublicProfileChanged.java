@@ -3,6 +3,7 @@ package com.carsharing.hosts.events;
 import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * What other people may see of a host changed: the first name or the profile photo. Published when the account is
@@ -14,6 +15,7 @@ import java.util.UUID;
  * @param photoThumbnailUrl the permanent URL of the profile photo's thumbnail (320 px, public image), {@code null}
  *                          while the host has no photo
  */
+@Externalized("carsharing.hosts.host-accounts::#{hostId()}")
 public record HostPublicProfileChanged(UUID eventId, Instant occurredAt, UUID hostId, String firstName,
                                        String photoThumbnailUrl) implements DomainEvent {
 

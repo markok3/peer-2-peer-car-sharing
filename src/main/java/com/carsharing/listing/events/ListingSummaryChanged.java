@@ -3,6 +3,7 @@ package com.carsharing.listing.events;
 import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * What trip pages and emails show about an active car changed: its name, cover photo, city or pick-up spot (address,
@@ -11,6 +12,7 @@ import java.util.UUID;
  * @param thumbnailUrl       {@code null} when the car has no processed photo
  * @param pickupInstructions {@code null} when the host gave none
  */
+@Externalized("carsharing.listing.listings::#{listingId()}")
 public record ListingSummaryChanged(
         UUID eventId,
         Instant occurredAt,
