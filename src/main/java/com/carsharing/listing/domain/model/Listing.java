@@ -575,8 +575,23 @@ public class Listing extends BaseAggregateRoot {
      * says nothing more precise than yes or no.
      */
     public boolean deliversTo(double latitude, double longitude) {
-        return Objects.nonNull(delivery) && Objects.nonNull(location)
-                && delivery.covers(location.distanceKmTo(latitude, longitude));
+        return deliveryEstimateTo(latitude, longitude).isPresent();
+    }
+
+    /**
+     * Address delivery to this point as search shows it: whole kilometres and the fee before the trip dates; empty
+     * when the host doesn't deliver there.
+     */
+    public Optional<DeliveryEstimate> deliveryEstimateTo(double latitude, double longitude) {
+        if (Objects.isNull(delivery) || Objects.isNull(location)) {
+            return Optional.empty();
+        }
+        double km = location.distanceKmTo(latitude, longitude);
+        if (!delivery.covers(km)) {
+            return Optional.empty();
+        }
+        int chargedKm = DeliveryOffer.chargedKm(km);
+        return Optional.of(new DeliveryEstimate(chargedKm, delivery.feeFor(chargedKm), delivery.freeFromDays()));
     }
 
     public Set<Feature> getFeatures() {

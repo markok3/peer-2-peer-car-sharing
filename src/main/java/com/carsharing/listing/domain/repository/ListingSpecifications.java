@@ -31,6 +31,9 @@ final class ListingSpecifications {
                     .map(airport -> cb.like(root.get("deliveryAirportCodes"), "%," + airport.name() + ",%"))
                     .toArray(jakarta.persistence.criteria.Predicate[]::new)));
         }
+        if (c.offersAddressDelivery()) {
+            specs.add((root, query, cb) -> cb.isNotNull(root.get("delivery").get("radiusKm")));
+        }
         if (Objects.nonNull(c.bodyType())) {
             specs.add((root, query, cb) -> cb.equal(root.get("specs").get("bodyType"), c.bodyType()));
         }
