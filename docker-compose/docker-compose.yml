@@ -103,7 +103,64 @@ services:
       # Mounted on the home of the image's user, so the volume belongs to that user (it runs as uid 1000, not root).
       - s3mock-data:/home/cnb
 
+  # Message broker (microservices step 0, docs/architecture/kafka-step0-v1.md). One Kafka node in KRaft mode: it is
+  # both broker and controller, so there is no ZooKeeper. The API mirrors the domain events that will cross a future
+  # service line onto topics carsharing.<module>.<aggregate>; in-process listeners keep working without it.
+  #   Bootstrap from the host (the API):        localhost:9092
+  #   Bootstrap from other containers (the UI): kafka:19092
+  # Topics are created by the API at startup (auto-creation is off, so a topic exists only when the API declares it).
+  kafka:
+    image: apache/kafka:${KAFKA_VERSION:-4.4.0}
+    container_name: car-sharing-kafka
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_PORT:-9092}:9092"
+    environment:
+      # Any KAFKA_* variable replaces the image's default server.properties, so every setting is listed here.
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-Y2Fyc2hhcmluZy1rYWZrYQ}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: HOST://:9092,DOCKER://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:${KAFKA_PORT:-9092},DOCKER://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # A single node can only keep one copy of everything.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # Web UI for Kafka (kafbat/kafka-ui, the maintained fork of provectus kafka-ui): topics, messages with their keys
+  # and headers, consumer groups. http://localhost:8085 (8080 is the API). No login: local development only.
+  kafka-ui:
+    image: kafbat/kafka-ui:${KAFKA_UI_VERSION:-v1.5.1}
+    container_name: car-sharing-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "${KAFKA_UI_PORT:-8085}:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: car-sharing
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+
 volumes:
   postgres-data:
   smtp4dev-data:
   s3mock-data:
+  kafka-data:
