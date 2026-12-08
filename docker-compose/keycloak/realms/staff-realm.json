@@ -33,6 +33,12 @@
         "clientRole": false
       },
       {
+        "name": "SUPERVISOR",
+        "description": "Support supervisor: terminates accounts and reads the staff audit log (support v6). Given by an admin, never by default.",
+        "composite": false,
+        "clientRole": false
+      },
+      {
         "name": "offline_access",
         "description": "${role_offline-access}",
         "composite": false,
@@ -148,7 +154,8 @@
       ],
       "realmRoles": [
         "default-roles-staff",
-        "STAFF"
+        "STAFF",
+        "SUPERVISOR"
       ]
     }
   ]
