@@ -11,11 +11,13 @@ import com.carsharing.support.application.dto.PostMessageRequest;
 import com.carsharing.support.application.dto.RateRequest;
 import com.carsharing.support.application.dto.UnreadResponse;
 import com.carsharing.support.application.mapper.SupportDtoMapper;
+import com.carsharing.support.application.port.ICarDirectory;
 import com.carsharing.support.application.port.ITripDirectory;
 import com.carsharing.support.application.service.ISupportCaseService;
 import com.carsharing.support.domain.enums.CaseStatus;
 import com.carsharing.support.domain.enums.EntryVisibility;
 import com.carsharing.support.domain.exception.SupportCaseNotFoundException;
+import com.carsharing.support.domain.exception.CarNotFoundException;
 import com.carsharing.support.domain.exception.TripNotFoundException;
 import com.carsharing.support.domain.model.CaseEntry;
 import com.carsharing.support.domain.model.CaseEntryId;
@@ -57,6 +59,7 @@ public class SupportCaseServiceImpl implements ISupportCaseService {
     private final SupportCaseRepository cases;
     private final CaseEntryRepository entries;
     private final ITripDirectory trips;
+    private final ICarDirectory cars;
     private final SupportDtoMapper mapper;
     private final SlaPolicy sla;
     private final SupportProperties properties;
@@ -82,6 +85,9 @@ public class SupportCaseServiceImpl implements ISupportCaseService {
         CaseOpening opening = SupportCase.openByRequester(SupportCaseId.newId(), CaseEntryId.newId(), requester,
                 request.topic(), request.subject(), trip, request.message(), active,
                 standings.findById(StandingId.of(requester.kind(), requester.accountId())), sla, now, today(now));
+        Optional.ofNullable(request.listingId())
+                .map(listingId -> cars.carOf(listingId).orElseThrow(() -> new CarNotFoundException(listingId)))
+                .ifPresent(opening.supportCase()::aboutCar);
         SupportCase saved = cases.save(opening.supportCase());
         entries.save(opening.firstEntry());
         return mapper.toCaseResponse(saved);

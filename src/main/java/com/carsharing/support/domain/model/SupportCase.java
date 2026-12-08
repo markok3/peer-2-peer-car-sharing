@@ -111,6 +111,12 @@ public class SupportCase extends BaseAggregateRoot {
     @AttributeOverride(name = "status", column = @Column(name = "trip_status"))
     private CaseTrip trip;
 
+    /** The car the case is about, as Listing named it when the case was opened (support v6); {@code null} when none. */
+    @Embedded
+    @AttributeOverride(name = "listingId", column = @Column(name = "listing_id"))
+    @AttributeOverride(name = "carName", column = @Column(name = "listing_car_name"))
+    private CaseListing listing;
+
     @Enumerated(EnumType.STRING)
     private CaseOrigin origin;
 
@@ -564,6 +570,25 @@ public class SupportCase extends BaseAggregateRoot {
 
     public Optional<CaseTrip> trip() {
         return Optional.ofNullable(trip);
+    }
+
+    public Optional<CaseListing> listing() {
+        return Optional.ofNullable(listing);
+    }
+
+    /**
+     * The case is about this car (support v6), set once right after the case opened. A renter or host asking for help
+     * may only name a car they list; staff may name any car.
+     */
+    public void aboutCar(ListedCar car) {
+        Guard.notNull(car, "car");
+        if (Objects.nonNull(listing)) {
+            throw new BusinessRuleViolationException("The case is already about a car");
+        }
+        if (origin == CaseOrigin.REQUESTER && !car.isListedBy(requester)) {
+            throw new ForbiddenOperationException("This car isn't yours");
+        }
+        this.listing = CaseListing.of(car);
     }
 
     private void recordOpened(Instant now) {
