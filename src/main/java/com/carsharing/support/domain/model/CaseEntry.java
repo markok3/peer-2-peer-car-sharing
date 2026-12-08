@@ -13,13 +13,17 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.envers.AuditTable;
 import org.hibernate.envers.Audited;
 
@@ -41,6 +45,9 @@ import org.hibernate.envers.Audited;
 public class CaseEntry extends BaseAggregateRoot {
 
     public static final int MAX_TEXT = 5000;
+
+    /** Photos one message may carry (support photos). */
+    public static final int MAX_PHOTOS = 10;
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -65,7 +72,12 @@ public class CaseEntry extends BaseAggregateRoot {
     @Enumerated(EnumType.STRING)
     private EntryVisibility visibility;
 
+    /** {@code null} for a message of photos only. */
     private String text;
+
+    /** Media images attached to the entry, in order (JSONB); empty for most entries. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    private List<UUID> photoIds = new ArrayList<>();
 
     private Instant writtenAt;
 
@@ -73,7 +85,7 @@ public class CaseEntry extends BaseAggregateRoot {
     private UUID sourceEventId;
 
     private CaseEntry(CaseEntryId id, SupportCaseId caseId, long sequence, EntryAuthor authorRole, UUID authorId,
-                      String authorName, EntryVisibility visibility, String text, Instant writtenAt) {
+                      String authorName, EntryVisibility visibility, EntryBody body, Instant writtenAt) {
         this.id = Guard.notNull(id, "id");
         this.caseId = Guard.notNull(caseId, "caseId");
         Guard.isTrue(sequence > 0, "An entry's sequence starts at 1");
@@ -82,20 +94,22 @@ public class CaseEntry extends BaseAggregateRoot {
         this.authorId = authorId;
         this.authorName = authorName;
         this.visibility = Guard.notNull(visibility, "visibility");
-        this.text = Guard.notBlank(text, "text");
+        Guard.notNull(body, "body");
+        this.text = body.text();
+        this.photoIds = new ArrayList<>(body.photoIds());
         this.writtenAt = Guard.notNull(writtenAt, "writtenAt");
     }
 
     static CaseEntry byRequester(CaseEntryId id, SupportCaseId caseId, long sequence, Requester requester,
-                                 String text, Instant now) {
+                                 EntryBody body, Instant now) {
         return new CaseEntry(id, caseId, sequence, EntryAuthor.REQUESTER, requester.accountId(),
-                requester.displayName(), EntryVisibility.PUBLIC, text, now);
+                requester.displayName(), EntryVisibility.PUBLIC, body, now);
     }
 
     static CaseEntry byAgent(CaseEntryId id, SupportCaseId caseId, long sequence, Assignee agent,
-                             EntryVisibility visibility, String text, Instant now) {
+                             EntryVisibility visibility, EntryBody body, Instant now) {
         return new CaseEntry(id, caseId, sequence, EntryAuthor.AGENT, agent.agentId(), agent.name(), visibility,
-                text, now);
+                body, now);
     }
 
     static CaseEntry bySystemFor(UUID sourceEventId, CaseEntryId id, SupportCaseId caseId, long sequence,
@@ -107,7 +121,13 @@ public class CaseEntry extends BaseAggregateRoot {
 
     static CaseEntry bySystem(CaseEntryId id, SupportCaseId caseId, long sequence, EntryVisibility visibility,
                               String text, Instant now) {
-        return new CaseEntry(id, caseId, sequence, EntryAuthor.SYSTEM, null, null, visibility, text, now);
+        return new CaseEntry(id, caseId, sequence, EntryAuthor.SYSTEM, null, null, visibility, EntryBody.text(text),
+                now);
+    }
+
+    /** The attached photos' image ids, in order. */
+    public List<UUID> getPhotoIds() {
+        return List.copyOf(Objects.requireNonNullElse(photoIds, List.of()));
     }
 
     public boolean isPublic() {

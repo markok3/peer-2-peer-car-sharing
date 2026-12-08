@@ -227,7 +227,7 @@ public class SupportCase extends BaseAggregateRoot {
      * @param activeCasesOfRequester the requester's cases not yet solved
      */
     public static CaseOpening openByRequester(SupportCaseId id, CaseEntryId entryId, Requester requester,
-                                              CaseTopic topic, String subject, Optional<Trip> trip, String message,
+                                              CaseTopic topic, String subject, Optional<Trip> trip, EntryBody message,
                                               long activeCasesOfRequester, Optional<RequesterStanding> standing,
                                               SlaPolicy sla, Instant now, LocalDate today) {
         RequesterStanding.ensureMayOpen(standing, topic, now);
@@ -250,7 +250,7 @@ public class SupportCase extends BaseAggregateRoot {
      */
     public static CaseOpening openByStaff(SupportCaseId id, CaseEntryId entryId, Requester requester,
                                           CaseTopic topic, String subject, Optional<Trip> trip, Assignee agent,
-                                          String message, Optional<RequesterStanding> standing, Instant now,
+                                          EntryBody message, Optional<RequesterStanding> standing, Instant now,
                                           LocalDate today) {
         Guard.notNull(agent, "agent");
         Guard.notNull(trip, "trip");
@@ -343,26 +343,27 @@ public class SupportCase extends BaseAggregateRoot {
      * The requester writes in the thread: a pending or solved case opens again and support's reply becomes due
      * (the clock keeps running when it already was).
      */
-    public CaseEntry requesterWrites(CaseEntryId entryId, String text, SlaPolicy sla, Instant now) {
+    public CaseEntry requesterWrites(CaseEntryId entryId, EntryBody body, SlaPolicy sla, Instant now) {
         ensureNotClosed("This request is closed. Open a new one and we'll pick it up from there.");
         ensurePublic();
         if (status == CaseStatus.PENDING || status == CaseStatus.SOLVED) {
             changeStatus(CaseStatus.OPEN, now);
             this.solvedAt = null;
         }
-        long sequence = next(EntryVisibility.PUBLIC, EntryAuthor.REQUESTER, text, now);
+        long sequence = next(EntryVisibility.PUBLIC, EntryAuthor.REQUESTER, body, now);
         this.requesterLastReadSequence = sequence;
         if (Objects.isNull(awaitingReplySince)) {
             startWaiting(sla, now);
         }
-        return CaseEntry.byRequester(entryId, id, sequence, requester, textOf(text), now);
+        return CaseEntry.byRequester(entryId, id, sequence, requester, body, now);
     }
 
     /**
      * An agent answers the requester. The reply stops the SLA clock; the case is assigned to the agent when nobody
      * had it, and then waits for the requester ({@code then} = PENDING), stays open, goes on hold or is solved.
      */
-    public CaseEntry agentReplies(CaseEntryId entryId, Assignee agent, String text, CaseStatus then, Instant now) {
+    public CaseEntry agentReplies(CaseEntryId entryId, Assignee agent, EntryBody body, CaseStatus then,
+                                  Instant now) {
         Guard.notNull(agent, "agent");
         ensureNotClosed("This case is closed");
         if (internal) {
@@ -377,7 +378,7 @@ public class SupportCase extends BaseAggregateRoot {
         if (Objects.isNull(assignee)) {
             this.assignee = agent;
         }
-        long sequence = next(EntryVisibility.PUBLIC, EntryAuthor.AGENT, text, now);
+        long sequence = next(EntryVisibility.PUBLIC, EntryAuthor.AGENT, body, now);
         this.lastAgentReplySequence = sequence;
         if (Objects.isNull(firstRepliedAt)) {
             this.firstRepliedAt = now;
@@ -391,14 +392,14 @@ public class SupportCase extends BaseAggregateRoot {
         } else {
             changeStatus(next, now);
         }
-        return CaseEntry.byAgent(entryId, id, sequence, agent, EntryVisibility.PUBLIC, textOf(text), now);
+        return CaseEntry.byAgent(entryId, id, sequence, agent, EntryVisibility.PUBLIC, body, now);
     }
 
     /** An agent writes a note only staff see. On an internal case the note is the answer: it stops the clock. */
-    public CaseEntry agentAddsNote(CaseEntryId entryId, Assignee agent, String text, Instant now) {
+    public CaseEntry agentAddsNote(CaseEntryId entryId, Assignee agent, EntryBody body, Instant now) {
         Guard.notNull(agent, "agent");
         ensureNotClosed("This case is closed");
-        long sequence = next(EntryVisibility.INTERNAL, EntryAuthor.AGENT, text, now);
+        long sequence = next(EntryVisibility.INTERNAL, EntryAuthor.AGENT, body, now);
         if (internal) {
             if (Objects.isNull(firstRepliedAt)) {
                 this.firstRepliedAt = now;
@@ -411,7 +412,7 @@ public class SupportCase extends BaseAggregateRoot {
                 changeStatus(CaseStatus.OPEN, now);
             }
         }
-        return CaseEntry.byAgent(entryId, id, sequence, agent, EntryVisibility.INTERNAL, textOf(text), now);
+        return CaseEntry.byAgent(entryId, id, sequence, agent, EntryVisibility.INTERNAL, body, now);
     }
 
     /** Gives the case to an agent ({@code null}: nobody). A new case taken by someone is open. */
@@ -702,7 +703,11 @@ public class SupportCase extends BaseAggregateRoot {
     }
 
     private long next(EntryVisibility visibility, EntryAuthor author, String text, Instant now) {
-        String body = textOf(text);
+        return next(visibility, author, EntryBody.text(text), now);
+    }
+
+    private long next(EntryVisibility visibility, EntryAuthor author, EntryBody entry, Instant now) {
+        String body = entry.previewSource();
         this.lastSequence = lastSequence + 1;
         if (visibility == EntryVisibility.PUBLIC) {
             this.lastPublicSequence = lastSequence;
@@ -738,17 +743,6 @@ public class SupportCase extends BaseAggregateRoot {
                     MAX_SUBJECT));
         }
         return value;
-    }
-
-    private static String textOf(String text) {
-        if (Objects.isNull(text) || text.isBlank()) {
-            throw new BusinessRuleViolationException("Write a message");
-        }
-        String body = text.strip();
-        if (body.length() > CaseEntry.MAX_TEXT) {
-            throw new BusinessRuleViolationException("A message is at most %d characters".formatted(CaseEntry.MAX_TEXT));
-        }
-        return body;
     }
 
     private static String preview(String text) {
