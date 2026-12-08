@@ -11,6 +11,7 @@ import com.carsharing.booking.domain.model.DeliveryTerms;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.DeliveryOptions;
 import com.carsharing.listing.events.ListingDeliveryChanged;
+import com.carsharing.listing.events.ListingSecurityDepositChanged;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -41,6 +42,12 @@ public class ListingEventsListener {
                 new CarSummary(event.carName(), event.thumbnailUrl(), event.city(), event.pickupAddress(),
                         event.pickupLatitude(), event.pickupLongitude(), event.pickupInstructions()));
         deliveryChanged(event.listingId(), event.delivery());
+        calendarService.securityDepositChanged(new ListingId(event.listingId()), event.securityDeposit());
+    }
+
+    @ApplicationModuleListener
+    void on(ListingSecurityDepositChanged event) {
+        calendarService.securityDepositChanged(new ListingId(event.listingId()), event.securityDeposit());
     }
 
     @ApplicationModuleListener

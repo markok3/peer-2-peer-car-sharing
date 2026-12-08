@@ -22,6 +22,8 @@ import java.util.UUID;
  * @param hostFirstName          the host's first name, {@code null} until Booking has heard of the host's profile
  * @param hostPhotoUrl           the host's profile photo thumbnail, {@code null} when the host has none
  * @param earlyReturn            the renter's latest request to return early, {@code null} if they never asked
+ * @param securityDepositAmount  security deposit v1: what the renter leaves on their card during the trip, in the
+ *                               total's currency; {@code null} for none
  */
 public record BookingResponse(
         UUID id,
@@ -55,7 +57,8 @@ public record BookingResponse(
         boolean overlapsPendingRequest,
         String hostFirstName,
         String hostPhotoUrl,
-        EarlyReturnResponse earlyReturn
+        EarlyReturnResponse earlyReturn,
+        BigDecimal securityDepositAmount
 ) {
 
     public BookingResponse withHost(String firstName, String photoUrl) {
@@ -63,6 +66,7 @@ public record BookingResponse(
                 tripPriceAmount, totalPriceCurrency, dailyPriceAmount, status, bookingMode, placedAt, responseDeadline,
                 declineReason, declineMessage, carName, thumbnailUrl, city, pickupAddress, pickupSpot, delivery,
                 renterFirstName, cancelledBy, cancelledAt,
-                cancelReason, cancelMessage, overlapsPendingRequest, firstName, photoUrl, earlyReturn);
+                cancelReason, cancelMessage, overlapsPendingRequest, firstName, photoUrl, earlyReturn,
+                securityDepositAmount);
     }
 }

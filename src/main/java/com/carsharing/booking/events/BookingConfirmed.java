@@ -13,6 +13,9 @@ import java.util.UUID;
  * <p>
  * {@code paymentAuthorizationId}: the renter's payment hold (Payments) the booking was placed with; {@code null} on
  * bookings placed before payments plan v3, slice 2.
+ * <p>
+ * {@code securityDeposit}: what the renter leaves on their card during the trip (security deposit v1); {@code null}
+ * when the car asks for none and on bookings placed before.
  */
 public record BookingConfirmed(
         UUID eventId,
@@ -27,13 +30,15 @@ public record BookingConfirmed(
         String confirmation,
         String carName,
         String city,
-        UUID paymentAuthorizationId
+        UUID paymentAuthorizationId,
+        Money securityDeposit
 ) implements DomainEvent {
 
     public static BookingConfirmed of(UUID bookingId, UUID listingId, UUID renterId, UUID hostId, LocalDate startDate,
                                       LocalDate endDate, Money totalPrice, String confirmation, String carName,
-                                      String city, UUID paymentAuthorizationId) {
+                                      String city, UUID paymentAuthorizationId,
+                                      Money securityDeposit) {
         return new BookingConfirmed(UUID.randomUUID(), Instant.now(), bookingId, listingId, renterId, hostId,
-                startDate, endDate, totalPrice, confirmation, carName, city, paymentAuthorizationId);
+                startDate, endDate, totalPrice, confirmation, carName, city, paymentAuthorizationId, securityDeposit);
     }
 }
