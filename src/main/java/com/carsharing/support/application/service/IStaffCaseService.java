@@ -22,7 +22,7 @@ public interface IStaffCaseService {
 
     /** A queue, or every case of one requester when {@code requesterKind} and {@code requesterId} are given. */
     List<StaffCaseSummaryResponse> queue(AuthenticatedUser agent, CaseQueue queue, RequesterKind requesterKind,
-                                         UUID requesterId);
+                                         UUID requesterId, UUID listingId, UUID bookingId);
 
     StaffCaseResponse open(AuthenticatedUser agent, StaffOpenCaseRequest request);
 

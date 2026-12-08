@@ -15,7 +15,8 @@ public record StaffCaseSummaryResponse(UUID id, RequesterKind requesterKind, UUI
                                        RequesterAccountState requesterAccountState,
                                        CaseTopic topic, String subject, CasePriority priority, CaseStatus status,
                                        CaseOrigin origin, boolean internal, UUID assigneeId, String assigneeName,
-                                       UUID bookingId, String lastPreview, EntryAuthor lastAuthor,
+                                       UUID bookingId, UUID listingId, String listingCarName,
+                                       String lastPreview, EntryAuthor lastAuthor,
                                        Instant lastActivityAt, Instant openedAt, Instant replyDueAt,
                                        boolean breached, Integer satisfactionRating) {
 }
