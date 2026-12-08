@@ -1,6 +1,7 @@
 package com.carsharing.notifications.infrastructure.twilio;
 
 import com.carsharing.notifications.NotificationDeliveryException;
+import com.carsharing.notifications.RecipientNotAllowedException;
 import com.carsharing.notifications.application.config.NotificationProperties;
 import java.time.Duration;
 import java.util.Objects;
@@ -17,6 +18,9 @@ import org.springframework.web.client.RestClientResponseException;
  * timeouts) and the translation of Twilio's errors. Only {@code notifications.infrastructure.twilio} knows Twilio.
  */
 final class TwilioApi {
+
+    /** Twilio's "The phone number is unverified": a trial account texts only numbers verified in its console. */
+    private static final int UNVERIFIED_TRIAL_NUMBER = 21608;
 
     private TwilioApi() {
     }
@@ -49,19 +53,25 @@ final class TwilioApi {
     }
 
     /**
-     * A failed call as Notifications' own exception. Only 400 is permanent: Twilio refuses this message or number
-     * (invalid or landline number, country not allowed in Geo permissions, the number sent STOP) and will again.
-     * Everything else may work later and is retried: 401/403 (wrong credentials, fixed in {@code .env.local} and
-     * restarted), 429, 5xx and network errors.
+     * A failed call as Notifications' own exception. Permanent: 400, Twilio refuses this message or number (invalid
+     * or landline number, country not allowed in Geo permissions, the number sent STOP) and will again; and error
+     * 21608 (HTTP 403), a trial account may not text this unverified number ({@link RecipientNotAllowedException}).
+     * Everything else may work later and is retried: other 401/403 (wrong credentials, fixed in {@code .env.local}
+     * and restarted), 429, 5xx and network errors.
      */
     static NotificationDeliveryException failure(String what, RestClientException ex) {
         if (ex instanceof RestClientResponseException response) {
-            boolean permanent = response.getStatusCode().value() == HttpStatus.BAD_REQUEST.value();
-            String detail = error(response)
-                    .map(error -> "error %s: %s".formatted(error.code(), error.message()))
+            Optional<TwilioError> error = error(response);
+            String detail = error
+                    .map(e -> "error %s: %s".formatted(e.code(), e.message()))
                     .orElse(response.getResponseBodyAsString());
-            return new NotificationDeliveryException("Twilio refused to %s (HTTP %s, %s)".formatted(what,
-                    response.getStatusCode().value(), detail), permanent, ex);
+            String message = "Twilio refused to %s (HTTP %s, %s)".formatted(what, response.getStatusCode().value(),
+                    detail);
+            if (error.map(TwilioError::code).filter(code -> code == UNVERIFIED_TRIAL_NUMBER).isPresent()) {
+                return new RecipientNotAllowedException(message, ex);
+            }
+            boolean permanent = response.getStatusCode().value() == HttpStatus.BAD_REQUEST.value();
+            return new NotificationDeliveryException(message, permanent, ex);
         }
         return NotificationDeliveryException.transientFailure("Twilio could not be reached to %s: %s"
                 .formatted(what, ex.getMessage()), ex);
