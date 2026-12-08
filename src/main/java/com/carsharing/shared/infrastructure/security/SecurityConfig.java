@@ -124,6 +124,12 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/trip-inspections/**").hasRole(RENTER)
                         // Support: renters and hosts write to support here; staff work cases under /admin/support.
                         .requestMatchers("/api/v1/support/**").hasAnyRole(RENTER, HOST)
+                        // Damage claims: hosts file and withdraw, renters answer; both read and comment.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/claims/filing", "/api/v1/claims/mine").hasRole(HOST)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/claims", "/api/v1/claims/*/withdrawal").hasRole(HOST)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/claims/about-me").hasRole(RENTER)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/claims/*/answer").hasRole(RENTER)
+                        .requestMatchers("/api/v1/claims", "/api/v1/claims/**").hasAnyRole(RENTER, HOST)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.authenticationManagerResolver(issuerResolver()));
         return http.build();

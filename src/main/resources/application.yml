@@ -99,6 +99,15 @@ app:
     period-check: ${REVIEWS_PERIOD_CHECK:PT15M}
     zone: ${BOOKING_ZONE:Europe/Skopje}
 
+  # Damage claims (support v6, slice 3): hosts file within the filing window after the return day ends, renters answer
+  # within the answer window, then unanswered claims go to our team.
+  claims:
+    filing-window: ${CLAIMS_FILING_WINDOW:PT72H}
+    answer-window: ${CLAIMS_ANSWER_WINDOW:PT48H}
+    deadline-check: ${CLAIMS_DEADLINE_CHECK:PT15M}
+    currency: ${PAYMENTS_SETTLEMENT_CURRENCY:EUR}
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+
   # Support (docs/support/support-system-v2-plan-in-app-messaging.md): reply targets per priority (calendar time),
   # when waiting and solved cases are tidied up, and the zone "today" is counted in for a case's priority.
   support:
