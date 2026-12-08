@@ -72,8 +72,8 @@ Each realm comes with a demo user:
 
 | Realm | User | Password | Role |
 |---|---|---|---|
-| renters | bo.renter@example.com | renter | RENTER |
-| hosts | ana.host@example.com | host | HOST |
+| renters | bo.renter@example.com | renter-demo-pass | RENTER |
+| hosts | ana.host@example.com | host-demo-pass | HOST |
 | staff | admin@example.com | admin | STAFF |
 
 With the app running, this links both accounts, activates the host with six published cars in Skopje, Ohrid and Bitola (each with photos)
@@ -326,8 +326,8 @@ The web app logs in with the authorization code flow. For curl, the realms have 
 API=http://localhost:8080/api/v1
 token() { curl -s -d grant_type=password -d client_id=carsharing-dev-cli -d "username=$2" -d "password=$3" \
   "http://localhost:8180/auth/realms/$1/protocol/openid-connect/token" | jq -r .access_token; }
-HOST_TOKEN=$(token hosts ana.host@example.com host)
-RENTER_TOKEN=$(token renters bo.renter@example.com renter)
+HOST_TOKEN=$(token hosts ana.host@example.com host-demo-pass)
+RENTER_TOKEN=$(token renters bo.renter@example.com renter-demo-pass)
 STAFF_TOKEN=$(token staff admin@example.com admin)
 
 # First login opens the accounts
