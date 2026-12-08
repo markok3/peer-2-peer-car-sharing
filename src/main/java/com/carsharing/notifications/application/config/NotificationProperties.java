@@ -11,8 +11,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param zone              times in messages (a request's deadline) are written in this zone
  * @param email             the email provider
  * @param sms               the text message (SMS) provider
- * @param phoneVerification the phone verification provider
- * @param twilio            the Twilio account, for the {@code twilio} SMS and phone verification providers
+ * @param twilio            the Twilio account, for the {@code twilio} SMS provider (phone verification moved to
+ *                          Hosts, context map decisions v1)
  * @param supportAlertsTo   the support team's inbox for urgent new cases; empty: no alert emails
  * @param staffAppUrl       the staff console's address (a separate frontend), for links in alerts to staff
  */
@@ -22,7 +22,6 @@ public record NotificationProperties(
         @DefaultValue("Europe/Skopje") ZoneId zone,
         @DefaultValue EmailProvider email,
         @DefaultValue SmsProvider sms,
-        @DefaultValue PhoneVerificationProvider phoneVerification,
         @DefaultValue Twilio twilio,
         String supportAlertsTo,
         @DefaultValue("http://localhost:3001") String staffAppUrl
@@ -60,36 +59,18 @@ public record NotificationProperties(
     }
 
     /**
-     * @param provider  {@code fake} (default: the code is written to the log and kept in memory) or {@code twilio}
-     *                  (Twilio Verify, which creates, sends, stores and checks the code)
-     * @param fixedCode provider {@code fake} only: every code is this value instead of a random one (local
-     *                  development and scripts/seed-demo.sh); empty = random codes
-     * @param locale    provider {@code twilio}: the language of the text with the code ({@code en}, {@code mk}, ...)
-     */
-    public record PhoneVerificationProvider(
-            @DefaultValue("fake") String provider,
-            String fixedCode,
-            @DefaultValue("en") String locale
-    ) {
-    }
-
-    /**
      * Credentials of the Twilio account; secrets only from the environment (locally {@code .env.local}).
      *
      * @param accountSid       the account's SID ({@code AC...})
      * @param authToken        the account's auth token
-     * @param verifyServiceSid the Verify service that sends the phone codes ({@code VA...})
      * @param timeoutSeconds   connect and read timeout of calls to Twilio
      * @param apiUrl           Twilio's REST API (Messaging); only changed to point at a local stand-in
-     * @param verifyUrl        Twilio Verify's API; only changed to point at a local stand-in
      */
     public record Twilio(
             String accountSid,
             String authToken,
-            String verifyServiceSid,
             @DefaultValue("10") int timeoutSeconds,
-            @DefaultValue("https://api.twilio.com") String apiUrl,
-            @DefaultValue("https://verify.twilio.com") String verifyUrl
+            @DefaultValue("https://api.twilio.com") String apiUrl
     ) {
     }
 }
