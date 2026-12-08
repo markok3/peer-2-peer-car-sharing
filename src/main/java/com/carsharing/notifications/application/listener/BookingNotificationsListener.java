@@ -98,6 +98,11 @@ public class BookingNotificationsListener {
 
     @ApplicationModuleListener
     void notifyRenter(BookingDeclined event) {
+        if ("ACCOUNT_RESTRICTED".equals(event.reason())) {
+            notificationService.notify(RecipientKind.RENTER, event.renterId(),
+                    EmailTemplate.BOOKING_REQUEST_ENDED_BY_SUPPORT_RENTER, requestEndedBySupport(event));
+            return;
+        }
         if ("DATES_TAKEN".equals(event.reason())) {
             notificationService.notify(RecipientKind.RENTER, event.renterId(),
                     EmailTemplate.BOOKING_DATES_TAKEN_RENTER, Map.of(
@@ -114,6 +119,22 @@ public class BookingNotificationsListener {
                         "startDate", day(event.startDate()),
                         "endDate", day(event.endDate()),
                         "hostMessage", hostMessage));
+    }
+
+    /** Only when our team ended the request (an account was terminated); the host declined the others themself. */
+    @ApplicationModuleListener
+    void notifyHost(BookingDeclined event) {
+        if ("ACCOUNT_RESTRICTED".equals(event.reason())) {
+            notificationService.notify(RecipientKind.HOST, event.hostId(),
+                    EmailTemplate.BOOKING_REQUEST_ENDED_BY_SUPPORT_HOST, requestEndedBySupport(event));
+        }
+    }
+
+    private static Map<String, String> requestEndedBySupport(BookingDeclined event) {
+        return Map.of(
+                "carName", car(event.carName()),
+                "startDate", day(event.startDate()),
+                "endDate", day(event.endDate()));
     }
 
     @ApplicationModuleListener
