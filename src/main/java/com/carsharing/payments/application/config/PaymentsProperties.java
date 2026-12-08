@@ -22,6 +22,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                           (support v6); above it, a supervisor
  * @param claimCollection    how unpaid damage claims are collected (claims v3); the defaults are
  *                           {@link ClaimCollectionPolicy#V1}, shorter times only for trying it out locally
+ * @param deposit            how security deposits are held and let go (security deposit v1)
  */
 @ConfigurationProperties("app.payments")
 public record PaymentsProperties(
@@ -31,14 +32,31 @@ public record PaymentsProperties(
         @DefaultValue("Europe/Skopje") ZoneId zone,
         @DefaultValue Stripe stripe,
         @DefaultValue("100") BigDecimal goodwillAgentLimit,
-        @DefaultValue ClaimCollection claimCollection
+        @DefaultValue ClaimCollection claimCollection,
+        @DefaultValue Deposit deposit
 ) {
 
     /** The collection policy in force: {@link ClaimCollectionPolicy#V1}'s terms with these times. */
     public ClaimCollectionPolicy claimCollectionPolicy() {
-        return new ClaimCollectionPolicy(ClaimCollectionPolicy.V1.termsVersion(), claimCollection.remindAfter(),
+        return new ClaimCollectionPolicy(ClaimCollectionPolicy.V2.termsVersion(), claimCollection.remindAfter(),
                 claimCollection.overdueAfter(), claimCollection.retryAfter(), claimCollection.maxAutoAttempts(),
                 claimCollection.escalateAfter(), claimCollection.coverAfter());
+    }
+
+    /**
+     * {@code app.payments.deposit.*} (security deposit v1).
+     *
+     * @param releaseAfter          how long after the return the deposit is let go unless the host filed a claim
+     * @param renewBefore           how long before a hold runs out it is renewed (no claim) or its claim's money taken
+     *                              (a claim is open)
+     * @param extendedAuthorization ask the provider for an extended hold (up to 30 days for vehicle rental); only with
+     *                              IC+ pricing at Stripe, so off by default
+     */
+    public record Deposit(
+            @DefaultValue("24h") Duration releaseAfter,
+            @DefaultValue("24h") Duration renewBefore,
+            @DefaultValue("false") boolean extendedAuthorization
+    ) {
     }
 
     /** {@code app.payments.claim-collection.*}: see {@link ClaimCollectionPolicy}. */

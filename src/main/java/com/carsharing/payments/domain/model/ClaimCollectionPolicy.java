@@ -26,6 +26,16 @@ public record ClaimCollectionPolicy(int termsVersion, Duration remindAfter, Dura
     public static final ClaimCollectionPolicy V1 = new ClaimCollectionPolicy(1, Duration.ofDays(5), Duration.ofDays(7),
             Duration.ofDays(3), 3, Duration.ofDays(14), Duration.ofDays(30));
 
+    /**
+     * V2 (2026-12-08, security deposit v1): the same times; the checkout terms also let us renew the trip's security
+     * deposit hold on the renter's card without them and use it toward damage they accept or our team approves.
+     */
+    public static final ClaimCollectionPolicy V2 = new ClaimCollectionPolicy(2, V1.remindAfter(), V1.overdueAfter(),
+            V1.retryAfter(), V1.maxAutoAttempts(), V1.escalateAfter(), V1.coverAfter());
+
+    /** The first terms version that covers the security deposit. */
+    public static final int DEPOSIT_TERMS_VERSION = 2;
+
     public ClaimCollectionPolicy {
         Guard.isTrue(termsVersion > 0, "termsVersion must be positive");
         Guard.notNull(remindAfter, "remindAfter");

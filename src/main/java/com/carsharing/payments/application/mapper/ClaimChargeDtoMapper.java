@@ -32,6 +32,9 @@ public interface ClaimChargeDtoMapper {
     @Mapping(target = "payBy", source = "collection.payBy")
     @Mapping(target = "overdue", source = "collection.overdue")
     @Mapping(target = "nextAutomaticChargeAt", source = "collection.nextAutomaticChargeAt")
+    @Mapping(target = "fromDeposit",
+            expression = "java(toAmountResponse(charge.depositPaid()))")
+    @Mapping(target = "due", expression = "java(toAmountResponse(charge.amountDue()))")
     ClaimChargeResponse toResponse(ClaimCharge charge, String clientToken, CollectionState collection);
 
     default ClaimChargeResponse toResponse(ClaimCharge charge, String clientToken, ClaimCollectionPolicy policy,

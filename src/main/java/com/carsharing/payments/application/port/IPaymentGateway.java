@@ -5,6 +5,7 @@ import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
+import com.carsharing.payments.domain.model.SecurityDepositId;
 import com.carsharing.payments.domain.model.TripPaymentId;
 import java.util.Map;
 import java.util.UUID;
@@ -83,6 +84,27 @@ public interface IPaymentGateway {
     HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent);
 
     RefundResult refund(RefundId refund, TripPaymentId payment, GatewayReference hold, Amount amount);
+
+    // --- Security deposits (security deposit v1) ------------------------------------------------------------------
+
+    /**
+     * Holds a trip's security deposit on the renter's saved card, to be taken only for a damage claim. On-session (the
+     * renter is there): {@code AUTHORIZED} with {@code expiresAt}, {@code ACTION_REQUIRED} (3-D Secure) or
+     * {@code FAILED}. Off-session (a renewal without the renter, as they agreed at checkout): never
+     * {@code ACTION_REQUIRED}, a bank that wants the renter is {@code FAILED}. The same {@code idempotencyKey} is the
+     * same hold.
+     */
+    HoldResult holdDeposit(SecurityDepositId deposit, String idempotencyKey, GatewayReference payer,
+                           GatewayReference card, Amount amount, boolean offSession);
+
+    /** Takes {@code amountMinor} (at most the held amount) from a deposit's hold; the rest of the hold goes. */
+    HoldResult captureDeposit(String idempotencyKey, GatewayReference hold, long amountMinor);
+
+    /** Lets a deposit's hold (or an unfinished hold request) go. Idempotent: a released hold returns {@code CANCELED}. */
+    HoldResult releaseDeposit(String idempotencyKey, GatewayReference hold);
+
+    /** Gives {@code amount} of the money taken from a deposit back to the renter's card. */
+    RefundResult refundDeposit(String idempotencyKey, GatewayReference payment, Amount amount);
 
     /** The refund's current state at the provider. */
     RefundResult readRefund(GatewayReference refund);

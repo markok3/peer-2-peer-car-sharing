@@ -11,9 +11,12 @@ import java.util.UUID;
 /** Renters pay what they owe for damage claims (claims v2). */
 public interface IClaimChargeService {
 
-    /** Claims said the renter owes {@code amount} for the claim (listeners only). Idempotent by the claim. */
+    /**
+     * Claims said the renter owes {@code amount} for the claim (listeners only), of which the trip's security deposit
+     * paid {@code depositMinor} (security deposit v1). Idempotent by the claim.
+     */
     void claimOwed(UUID claimId, UUID bookingId, UUID renterId, UUID hostId, String carName, BigDecimal amount,
-                   String currency);
+                   String currency, long depositMinor);
 
     List<ClaimChargeResponse> listMine(UUID actor);
 

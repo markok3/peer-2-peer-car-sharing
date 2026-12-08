@@ -75,6 +75,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/payout-accounts").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/config").permitAll()
                         .requestMatchers("/api/v1/payments/me/**").hasRole(RENTER)
+                        // Security deposit v1: the trip's renter or host (checked in the service)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/trip-deposits/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers("/api/v1/balances/me", "/api/v1/balances/me/**").hasRole(HOST)
                         // Support v6: supervisors read the staff audit log and terminate accounts.
                         .requestMatchers("/api/v1/admin/audit-log", "/api/v1/admin/audit-log/**",

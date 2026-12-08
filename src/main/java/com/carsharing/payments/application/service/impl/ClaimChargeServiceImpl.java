@@ -77,7 +77,7 @@ public class ClaimChargeServiceImpl implements IClaimChargeService {
 
     @Override
     public void claimOwed(UUID claimId, UUID bookingId, UUID renterId, UUID hostId, String carName, BigDecimal amount,
-                          String currency) {
+                          String currency, long depositMinor) {
         ClaimChargeId id = mapper.toClaimChargeId(claimId);
         if (charges.existsById(id)) {
             return;
@@ -96,9 +96,10 @@ public class ClaimChargeServiceImpl implements IClaimChargeService {
                 .filter(payment -> payment.getRenterId().equals(new RenterId(renterId)));
         boolean autoChargeAllowed = trip.map(TripPayment::allowsAutomaticClaimCharges).orElse(false);
         charges.save(ClaimCharge.open(id, new RenterId(renterId), new HostId(hostId), new BookingId(bookingId),
-                carName, owed, autoChargeAllowed, trip.map(TripPayment::getCardId).orElse(null), clock.instant()));
-        log.info("Renter {} owes {} for damage claim {} (automatic charge allowed: {})", renterId, owed, claimId,
-                autoChargeAllowed);
+                carName, owed, Math.min(depositMinor, owed.minor()), autoChargeAllowed,
+                trip.map(TripPayment::getCardId).orElse(null), clock.instant()));
+        log.info("Renter {} owes {} for damage claim {}, {} of it paid by the deposit (automatic charge allowed: {})",
+                renterId, owed, claimId, depositMinor, autoChargeAllowed);
     }
 
     @Transactional(readOnly = true)
@@ -149,12 +150,12 @@ public class ClaimChargeServiceImpl implements IClaimChargeService {
             // The provider never answered the last attempt: send the same attempt again (same key, same card).
             SavedCard card = profile.card(charge.getCardId());
             return new Attempt(charge.attemptKey(), profile.getPayer(), card.getGatewayReference(),
-                    charge.getAmount(), Optional.empty());
+                    charge.amountDue(), Optional.empty());
         }
         SavedCard card = profile.cardToPayWith(new SavedCardId(request.paymentMethodId()), YearMonth.now(clock));
         Optional<GatewayReference> toCancel = charge.startAttempt(renter, card, clock.instant());
         charges.save(charge);
-        return new Attempt(charge.attemptKey(), profile.getPayer(), card.getGatewayReference(), charge.getAmount(),
+        return new Attempt(charge.attemptKey(), profile.getPayer(), card.getGatewayReference(), charge.amountDue(),
                 toCancel);
     }
 
@@ -231,7 +232,7 @@ public class ClaimChargeServiceImpl implements IClaimChargeService {
             // An automatic charge whose answer never came back: send it again as it was (same key, same card).
             PaymentProfile profile = profiles.findById(charge.getRenterId()).orElse(null);
             return Objects.isNull(profile) ? null : Optional.of(new Attempt(charge.attemptKey(), profile.getPayer(),
-                    profile.card(charge.getCardId()).getGatewayReference(), charge.getAmount(), Optional.empty()));
+                    profile.card(charge.getCardId()).getGatewayReference(), charge.amountDue(), Optional.empty()));
         }
         Optional<ClaimCollectionStep> step = charge.collectionStep(now, policy);
         if (step.isEmpty()) {
@@ -250,7 +251,7 @@ public class ClaimChargeServiceImpl implements IClaimChargeService {
                 } else {
                     Optional<GatewayReference> toCancel = charge.startAutomaticAttempt(card.get(), now, policy);
                     send = Optional.of(new Attempt(charge.attemptKey(), profile.get().getPayer(),
-                            card.get().getGatewayReference(), charge.getAmount(), toCancel));
+                            card.get().getGatewayReference(), charge.amountDue(), toCancel));
                 }
             }
             case ESCALATE -> charge.escalate(now, policy);
