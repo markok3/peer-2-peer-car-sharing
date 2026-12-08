@@ -18,6 +18,8 @@ public enum EntryType {
     DISPUTE_LOST,
     /** The payment provider's fee for a transaction (or a fee it gave back), from its records. */
     PROVIDER_FEE,
+    /** Our support team gave money back as a gesture (support v6): the platform bears it, the host's share stays. */
+    GOODWILL_REFUNDED,
     /** A correction by staff (staff tools come later). */
     ADJUSTMENT
 }
