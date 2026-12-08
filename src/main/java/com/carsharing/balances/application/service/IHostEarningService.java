@@ -3,6 +3,9 @@ package com.carsharing.balances.application.service;
 import com.carsharing.balances.domain.model.HostEarningId;
 import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargePaid;
+import com.carsharing.payments.events.SecurityDepositApplied;
+import com.carsharing.payments.events.SecurityDepositCaptured;
+import com.carsharing.payments.events.SecurityDepositRefunded;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentDisputeClosed;
 import com.carsharing.payments.events.TripPaymentDisputed;
@@ -25,6 +28,15 @@ public interface IHostEarningService {
 
     /** Claims v3: the protection fund pays the host a claim the renter left unpaid. */
     void claimCovered(ClaimChargeCoveredByPlatform event);
+
+    /** A renter's security deposit was taken for a damage claim (security deposit v1): held for the renter. */
+    void depositCaptured(SecurityDepositCaptured event);
+
+    /** Part or all of a taken deposit paid the claim: the host's, with no fee, released and paid out like a claim. */
+    void depositApplied(SecurityDepositApplied event);
+
+    /** What the claim didn't need of a taken deposit went back to the renter. */
+    void depositRefunded(SecurityDepositRefunded event);
 
     /** A renter's bank disputes the trip's payment: the money is held against the host, whose payouts stop. */
     void disputeOpened(TripPaymentDisputed event);

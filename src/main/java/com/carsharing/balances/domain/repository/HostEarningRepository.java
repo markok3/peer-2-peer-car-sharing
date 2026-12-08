@@ -30,8 +30,11 @@ public interface HostEarningRepository extends Repository<HostEarning, HostEarni
     /** Every earning from one trip, oldest first: the trip's and any damage claim's (staff). */
     List<HostEarning> findByBookingIdOrderByChargedAtAsc(BookingId bookingId);
 
-    /** The earning of a damage claim's payment (claims v2). */
-    Optional<HostEarning> findByClaimId(UUID claimId);
+    /**
+     * The earning of a damage claim's payment ({@code CLAIM}, claims v2) or of the deposit that paid it
+     * ({@code DEPOSIT}, security deposit v1): at most one of each per claim.
+     */
+    Optional<HostEarning> findByClaimIdAndKind(UUID claimId, EarningKind kind);
 
     /** The host's latest earnings, newest trip first. */
     List<HostEarning> findTop100ByHostIdOrderByChargedAtDesc(HostId hostId);
