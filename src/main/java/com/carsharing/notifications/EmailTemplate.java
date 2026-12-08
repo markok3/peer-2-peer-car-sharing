@@ -79,6 +79,18 @@ public enum EmailTemplate {
     REVIEWS_PUBLISHED_HOST("reviews-published-host", "bookingId", "carName"),
     /** The trip's reviews are published and the host reviewed the renter. */
     REVIEWS_PUBLISHED_RENTER("reviews-published-renter", "bookingId", "carName"),
+    /** A host filed a damage claim about the renter's trip: accept or dispute it before {@code answerDueAt}. */
+    DAMAGE_CLAIM_FILED_RENTER("damage-claim-filed-renter", "carName", "hostName", "claimedAmount", "answerDueAt",
+            "claimPath"),
+    /** The renter accepted or disputed the host's claim, or didn't answer in time. */
+    DAMAGE_CLAIM_ANSWERED_HOST("damage-claim-answered-host", "carName", "answerHeadline", "answerLine", "claimPath"),
+    /** Our team decided a disputed claim: one wording for each side. */
+    DAMAGE_CLAIM_DECIDED_HOST("damage-claim-decided-host", "carName", "renterName", "outcomeLine", "reason", "note",
+            "claimPath"),
+    DAMAGE_CLAIM_DECIDED_RENTER("damage-claim-decided-renter", "carName", "outcomeLine", "reason", "note",
+            "settlementLine", "claimPath"),
+    /** The host withdrew the claim before a decision. */
+    DAMAGE_CLAIM_WITHDRAWN_RENTER("damage-claim-withdrawn-renter", "carName", "claimPath"),
     /** The requester's case reached support ({@code casePath}: the case page of the renter's or host's app). */
     SUPPORT_CASE_RECEIVED("support-case-received", "subject", "casePath"),
     /** An agent answered in the case thread. */
@@ -110,7 +122,9 @@ public enum EmailTemplate {
                  ACCOUNT_SUSPENDED, ACCOUNT_TERMINATED, ACCOUNT_REINSTATED, LISTING_REMOVED, LISTING_RESTORED,
                  EMAIL_CHANGE_VERIFY, EMAIL_CHANGE_REQUESTED_NOTICE, EMAIL_CHANGED_NOTICE,
                  PASSWORD_CHANGED, SUPPORT_CASE_RECEIVED, SUPPORT_REPLY, SUPPORT_CASE_SOLVED,
-                 SUPPORT_URGENT_ALERT, SUPPORT_REPLY_OVERDUE -> EmailCategory.ACCOUNT;
+                 SUPPORT_URGENT_ALERT, SUPPORT_REPLY_OVERDUE, DAMAGE_CLAIM_FILED_RENTER, DAMAGE_CLAIM_ANSWERED_HOST,
+                 DAMAGE_CLAIM_DECIDED_HOST, DAMAGE_CLAIM_DECIDED_RENTER, DAMAGE_CLAIM_WITHDRAWN_RENTER ->
+                    EmailCategory.ACCOUNT;
             default -> EmailCategory.TRIP_UPDATES;
         };
     }

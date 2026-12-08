@@ -1,0 +1,16 @@
+Subject: We decided the damage claim about your trip in the {carName}
+
+Hi {firstName},
+
+our support team looked at the host's claim about the {carName} and the evidence from both of you.
+
+Decision: {outcomeLine}
+Why: {reason}
+
+{note}
+
+{settlementLine}
+
+See the claim: {appUrl}{claimPath}
+
+The Car Sharing team
