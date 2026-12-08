@@ -3,6 +3,7 @@ package com.carsharing.payments.application.service.impl;
 import com.carsharing.payments.application.port.GatewayEvent;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.service.IPaymentWebhookService;
+import com.carsharing.payments.application.service.IClaimChargeService;
 import com.carsharing.payments.application.service.ITripPaymentService;
 import com.carsharing.payments.domain.model.ProcessedGatewayEvent;
 import com.carsharing.payments.domain.repository.ProcessedGatewayEventRepository;
@@ -29,6 +30,7 @@ public class PaymentWebhookServiceImpl implements IPaymentWebhookService {
     private final IPaymentGateway gateway;
     private final ProcessedGatewayEventRepository processedEvents;
     private final ITripPaymentService tripPayments;
+    private final IClaimChargeService claimCharges;
     private final Clock clock;
 
     @Override
@@ -50,7 +52,8 @@ public class PaymentWebhookServiceImpl implements IPaymentWebhookService {
         log.info("Payment event {} ({}): {}", event.id(), event.type(), event.kind());
         switch (event.kind()) {
             case HOLD_SUCCEEDED, HOLD_FAILED, HOLD_CANCELED, CHARGE_SUCCEEDED -> {
-                if (Objects.nonNull(event.reference())) {
+                // A claim charge (claims v2) or else a trip payment's hold.
+                if (Objects.nonNull(event.reference()) && !claimCharges.refreshFromProvider(event.reference())) {
                     tripPayments.refreshFromProvider(event.reference());
                 }
             }

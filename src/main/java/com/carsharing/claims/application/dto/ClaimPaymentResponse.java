@@ -1,0 +1,12 @@
+package com.carsharing.claims.application.dto;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * How the renter's payment of what they owe stands (claims v2), from Payments.
+ *
+ * @param status {@code DUE}, {@code PAYING}, {@code ACTION_REQUIRED}, {@code PROCESSING} or {@code PAID}
+ */
+public record ClaimPaymentResponse(String status, BigDecimal amount, String currency, Instant paidAt) {
+}
