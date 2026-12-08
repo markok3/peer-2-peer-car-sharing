@@ -2,6 +2,7 @@ package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.TripSnapshot;
 import com.carsharing.booking.Trips;
+import com.carsharing.booking.application.config.BookingProperties;
 import com.carsharing.booking.domain.model.BookingId;
 import com.carsharing.booking.domain.repository.BookingRepository;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TripsImpl implements Trips {
 
     private final BookingRepository bookings;
+    private final BookingProperties properties;
 
     @Override
     public Optional<TripSnapshot> tripOf(UUID bookingId) {
@@ -27,6 +29,7 @@ public class TripsImpl implements Trips {
                         booking.getRenterId().value(),
                         booking.getHostId().value(), booking.getPeriod().startDate(),
                         booking.returnDay(), booking.getStatus().name(), booking.carName(),
-                        !booking.isDelivered() ? null : booking.getDelivery().isAirport() ? "AIRPORT" : "ADDRESS"));
+                        !booking.isDelivered() ? null : booking.getDelivery().isAirport() ? "AIRPORT" : "ADDRESS",
+                        booking.endableFrom(properties.sameDayReturn())));
     }
 }
