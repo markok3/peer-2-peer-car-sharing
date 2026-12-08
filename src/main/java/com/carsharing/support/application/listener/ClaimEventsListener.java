@@ -9,6 +9,8 @@ import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargeEscalated;
 import com.carsharing.payments.events.ClaimChargeOverdue;
 import com.carsharing.payments.events.ClaimChargePaid;
+import com.carsharing.payments.events.SecurityDepositApplied;
+import com.carsharing.payments.events.SecurityDepositKeptForClaim;
 import com.carsharing.support.application.service.IClaimCaseService;
 import com.carsharing.support.domain.enums.ClaimCaseStage;
 import java.math.BigDecimal;
@@ -20,8 +22,11 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Every damage claim is support's work from the start (claims v2, like an escalated Airbnb Resolution Center
@@ -83,13 +88,59 @@ public class ClaimEventsListener {
     @ApplicationModuleListener
     void on(ClaimChargePaid event) {
         String paid = money(minor(event.amountMinor()), event.currency());
-        String how = event.automatic() ? "Their card was charged automatically: %s." : "The renter paid %s.";
+        if (event.amountMinor() <= 0) {
+            // Security deposit v1: the renter's deposit paid all of it.
+            String fromDeposit = money(minor(event.depositMinor()), event.currency());
+            progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(),
+                    subject(event.carName(), fromDeposit), ("The renter's security deposit paid the whole claim (%s). "
+                            + "It is in the host's balance and goes out with their payouts.").formatted(fromDeposit),
+                    ClaimCaseStage.SETTLED);
+            return;
+        }
+        String how = event.automatic() ? "Their card was charged automatically: " + paid + "."
+                : "The renter paid " + paid + ".";
+        if (event.depositMinor() > 0) {
+            how += " Their security deposit had paid " + money(minor(event.depositMinor()), event.currency())
+                    + " of the claim.";
+        }
         String line = event.coveredByPlatform()
-                ? (how + " The protection fund had already paid the host; the money goes back to the fund.")
-                        .formatted(paid)
-                : (how + " It is in the host's balance and goes out with their payouts.").formatted(paid);
+                ? how + " The protection fund had already paid the host; the money goes back to the fund."
+                : how + " It is in the host's balance and goes out with their payouts.";
         progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject(event.carName(), paid),
                 line, ClaimCaseStage.SETTLED);
+    }
+
+    // --- The renter's security deposit (security deposit v1) --------------------------------------------------------
+
+    /**
+     * Published the moment the claim is filed, so it races the filing that opens the case. Not in a transaction of
+     * its own: each try is one, and a try that lost the race to open the case finds it the second time.
+     */
+    @Async
+    @TransactionalEventListener
+    void on(SecurityDepositKeptForClaim event) {
+        String held = money(minor(event.amountMinor()), event.currency());
+        Runnable line = () -> progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(),
+                "Damage claim: " + event.carName(),
+                "The renter's security deposit of %s stays on hold on their card until the claim is settled."
+                        .formatted(held), ClaimCaseStage.UNCHANGED);
+        try {
+            line.run();
+        } catch (DataIntegrityViolationException openedMeanwhile) {
+            line.run();
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(SecurityDepositApplied event) {
+        if (event.appliedMinor() >= event.claimOwedMinor()) {
+            return; // the claim is paid in full: ClaimChargePaid says so
+        }
+        String applied = money(minor(event.appliedMinor()), event.currency());
+        String rest = money(minor(event.claimOwedMinor() - event.appliedMinor()), event.currency());
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject(event.carName(), rest),
+                "The renter's security deposit paid %s of the claim. They owe the other %s, to pay in their Resolution centre."
+                        .formatted(applied, rest), ClaimCaseStage.WAITING);
     }
 
     // --- Collecting an unpaid claim (claims v3) ---------------------------------------------------------------------

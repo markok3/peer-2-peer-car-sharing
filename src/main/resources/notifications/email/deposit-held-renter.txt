@@ -1,0 +1,12 @@
+Subject: Your security deposit for the {carName} is on hold
+
+Hi {firstName},
+
+We've put a hold of {amount} on your card ending in {cardLast4} as the security deposit for your trip in the
+{carName}. Nothing has been charged: the money stays on your card.
+
+We release the hold {releaseAfter} after you return the car, unless the host reports damage by then.
+
+Your trip: {appUrl}/trips/{bookingId}
+
+The Car Sharing team

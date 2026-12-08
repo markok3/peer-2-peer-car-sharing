@@ -5,6 +5,7 @@ import com.carsharing.listing.application.dto.ArrangePhotosRequest;
 import com.carsharing.listing.application.dto.AirportResponse;
 import com.carsharing.listing.application.dto.ChangeDeliveryRequest;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
+import com.carsharing.listing.application.dto.ChangeSecurityDepositRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
 import com.carsharing.listing.application.dto.DescribeVehicleRequest;
@@ -54,6 +55,9 @@ public interface IListingService {
 
     /** How the host delivers the car: to addresses within a radius and at airports (delivery v1). */
     ListingResponse changeDelivery(UUID actor, UUID listingId, ChangeDeliveryRequest request);
+
+    /** Security deposit v1: the owner sets what renters leave on their card, or none. */
+    ListingResponse changeSecurityDeposit(UUID actor, UUID listingId, ChangeSecurityDepositRequest request);
 
     /** The airports hosts may hand cars over at. */
     List<AirportResponse> airports();

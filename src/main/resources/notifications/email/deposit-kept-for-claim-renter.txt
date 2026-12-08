@@ -1,0 +1,11 @@
+Subject: Your security deposit stays on hold while a damage claim is open
+
+Hi {firstName},
+
+The host of the {carName} has filed a damage claim about your trip, so we keep the {amount} hold on your card until
+the claim is settled. If the claim is withdrawn or denied, we release it. Whatever the claim doesn't need goes back
+to you.
+
+See the claim: {appUrl}/claims/{claimId}
+
+The Car Sharing team

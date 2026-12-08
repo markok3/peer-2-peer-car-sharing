@@ -18,9 +18,11 @@ import java.util.UUID;
  * @param lastFailure           why the latest attempt failed, in the renter's words
  * @param escalatedAt           claims v3: when it went to our team for a decision on the renter's account
  * @param coveredAt             claims v3: when the platform's protection fund paid the host
+ * @param fromDeposit           security deposit v1: what the trip's security deposit paid of {@code amount}
+ * @param due                   what the renter pays: {@code amount} less {@code fromDeposit}
  */
 public record ClaimPayment(UUID claimId, String status, BigDecimal amount, String currency, Instant paidAt,
                            Instant payBy, boolean overdue, boolean autoChargeAllowed, String cardLast4,
                            Instant nextAutomaticChargeAt, int autoAttempts, String lastFailure, Instant escalatedAt,
-                           Instant coveredAt) {
+                           Instant coveredAt, BigDecimal fromDeposit, BigDecimal due) {
 }

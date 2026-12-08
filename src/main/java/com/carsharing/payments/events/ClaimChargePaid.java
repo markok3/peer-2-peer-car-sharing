@@ -12,15 +12,19 @@ import java.util.UUID;
  * Claims v3: {@code automatic} when the saved card was charged without the renter (they agreed at checkout);
  * {@code coveredByPlatform} when the platform had already paid the host ({@link ClaimChargeCoveredByPlatform}), so the
  * money goes back to the protection fund instead of to the host again.
+ * <p>
+ * Security deposit v1: {@code amountMinor} is what the renter's card paid (0 when the trip's security deposit paid all of
+ * it), {@code depositMinor} what the deposit paid (it reached the host through {@code SecurityDepositApplied}).
  */
 public record ClaimChargePaid(UUID eventId, Instant occurredAt, UUID claimId, UUID bookingId, UUID renterId,
                               UUID hostId, String carName, long amountMinor, String currency, String chargeReference,
-                              Instant paidAt, boolean automatic, boolean coveredByPlatform) implements DomainEvent {
+                              Instant paidAt, boolean automatic, boolean coveredByPlatform, long depositMinor)
+        implements DomainEvent {
 
     public static ClaimChargePaid of(UUID claimId, UUID bookingId, UUID renterId, UUID hostId, String carName,
                                      long amountMinor, String currency, String chargeReference, Instant paidAt,
-                                     boolean automatic, boolean coveredByPlatform) {
+                                     boolean automatic, boolean coveredByPlatform, long depositMinor) {
         return new ClaimChargePaid(UUID.randomUUID(), Instant.now(), claimId, bookingId, renterId, hostId, carName,
-                amountMinor, currency, chargeReference, paidAt, automatic, coveredByPlatform);
+                amountMinor, currency, chargeReference, paidAt, automatic, coveredByPlatform, depositMinor);
     }
 }

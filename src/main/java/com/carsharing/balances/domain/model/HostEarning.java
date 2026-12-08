@@ -172,13 +172,31 @@ public class HostEarning extends BaseAggregateRoot {
     public static HostEarning recordClaim(HostEarningId id, HostId host, BookingId booking, UUID claimId,
                                           String carName, long amountMinor, String currency, Instant paidAt,
                                           GatewayReference sourceCharge, Duration disputeWindow) {
+        return recordForClaim(EarningKind.CLAIM, id, host, booking, claimId, carName, amountMinor, currency, paidAt,
+                sourceCharge, disputeWindow);
+    }
+
+    /**
+     * {@code amountMinor} of the renter's security deposit, taken from their card, paid a damage claim about the
+     * host's car (security deposit v1): all of it is the host's, paid out from the deposit's charge like a claim.
+     */
+    public static HostEarning recordDeposit(HostEarningId id, HostId host, BookingId booking, UUID claimId,
+                                            String carName, long amountMinor, String currency, Instant appliedAt,
+                                            GatewayReference depositCharge, Duration disputeWindow) {
+        return recordForClaim(EarningKind.DEPOSIT, id, host, booking, claimId, carName, amountMinor, currency,
+                appliedAt, depositCharge, disputeWindow);
+    }
+
+    private static HostEarning recordForClaim(EarningKind kind, HostEarningId id, HostId host, BookingId booking,
+                                              UUID claimId, String carName, long amountMinor, String currency,
+                                              Instant paidAt, GatewayReference sourceCharge, Duration disputeWindow) {
         Guard.isTrue(amountMinor > 0, "a claim earning needs a positive amount");
         FeePolicy policy = FeePolicy.DAMAGE_CLAIMS;
         HostEarning earning = new HostEarning();
         earning.id = Guard.notNull(id, "id");
         earning.hostId = Guard.notNull(host, "hostId");
         earning.bookingId = Guard.notNull(booking, "bookingId");
-        earning.kind = EarningKind.CLAIM;
+        earning.kind = kind;
         earning.claimId = Guard.notNull(claimId, "claimId");
         earning.carName = carName;
         earning.currency = Currency.getInstance(Guard.notBlank(currency, "currency")).getCurrencyCode();
@@ -199,7 +217,7 @@ public class HostEarning extends BaseAggregateRoot {
 
     /** The group the host's transfer joins at the provider: the renter's payment it comes from. */
     public String transferGroup() {
-        return kind == EarningKind.CLAIM ? "claim_" + claimId : "trip_payment_" + tripPaymentId;
+        return kind != EarningKind.TRIP ? "claim_" + claimId : "trip_payment_" + tripPaymentId;
     }
 
     public void settle(Instant at, Duration disputeWindow) {

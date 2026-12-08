@@ -17,6 +17,8 @@ import java.util.UUID;
  *   <li>{@code PLATFORM_LOSSES}: lost disputes, which the platform bears (debit balance = cost).</li>
  *   <li>{@code PROTECTION_FUND}: damage claims the platform paid hosts because the renter didn't (claims v3); a debit
  *       balance is what renters still owe the platform for them.</li>
+ *   <li>{@code RENTER_DEPOSITS}: security deposits taken from renters' cards for a damage claim (security deposit v1),
+ *       until they pay the claim or go back to the renter (credit balance = what we hold for renters).</li>
  * </ul>
  *
  * @param code as stored, for example {@code HOST_PENDING:9f49e8ca-...}
@@ -32,11 +34,12 @@ public record LedgerAccount(String code) {
     public static final LedgerAccount PROVIDER_FEES = new LedgerAccount("PROVIDER_FEES");
     public static final LedgerAccount PLATFORM_LOSSES = new LedgerAccount("PLATFORM_LOSSES");
     public static final LedgerAccount PROTECTION_FUND = new LedgerAccount("PROTECTION_FUND");
+    public static final LedgerAccount RENTER_DEPOSITS = new LedgerAccount("RENTER_DEPOSITS");
 
     public LedgerAccount {
         Guard.notBlank(code, "account");
         Guard.isTrue(code.matches(
-                "PROVIDER_CLEARING|PLATFORM_FEES|PROVIDER_FEES|PLATFORM_LOSSES|PROTECTION_FUND"
+                "PROVIDER_CLEARING|PLATFORM_FEES|PROVIDER_FEES|PLATFORM_LOSSES|PROTECTION_FUND|RENTER_DEPOSITS"
                         + "|HOST_(PENDING|AVAILABLE|DISPUTED):[0-9a-f-]{36}"),
                 "unknown ledger account " + code);
     }

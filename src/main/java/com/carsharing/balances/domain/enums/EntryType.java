@@ -29,6 +29,15 @@ public enum EntryType {
     CLAIM_COVERED,
     /** The renter paid a claim the protection fund had already covered (claims v3): the fund gets it back. */
     CLAIM_RECOVERED,
+    /**
+     * A renter's security deposit was taken from their card for a damage claim (security deposit v1): we hold it for
+     * the renter until the claim is settled.
+     */
+    DEPOSIT_CAPTURED,
+    /** Part or all of a taken deposit paid the damage claim: it is the host's, pending like a trip's share. */
+    DEPOSIT_APPLIED,
+    /** What the claim didn't need of a taken deposit went back to the renter's card. */
+    DEPOSIT_REFUNDED,
     /** A correction by staff (staff tools come later). */
     ADJUSTMENT
 }

@@ -1,6 +1,7 @@
 package com.carsharing.booking.application.service.impl;
 
 import com.carsharing.booking.PaymentAuthorizations;
+import com.carsharing.booking.TripDeposits;
 import com.carsharing.booking.TripInspections;
 import com.carsharing.booking.application.config.BookingProperties;
 import com.carsharing.booking.application.dto.AcceptEarlyReturnRequest;
@@ -66,6 +67,7 @@ public class BookingServiceImpl implements IBookingService {
     private final Clock clock;
     private final BookingProperties properties;
     private final TripInspections tripInspections;
+    private final TripDeposits tripDeposits;
     private final PaymentAuthorizations paymentAuthorizations;
 
     @Override
@@ -132,7 +134,8 @@ public class BookingServiceImpl implements IBookingService {
     @Override
     public BookingResponse startTrip(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
-        booking.startTrip(actor, today(), tripInspections.isCheckInCompleted(id));
+        booking.startTrip(actor, today(), tripInspections.isCheckInCompleted(id),
+                booking.hasSecurityDeposit() && tripDeposits.isSecured(id));
         return withHost(mapper.toResponse(bookings.save(booking)));
     }
 

@@ -25,6 +25,9 @@ public interface ICarCalendarService extends ListingAvailability {
     /** Delivery v1: the host changed how they deliver the car. */
     void deliveryChanged(ListingId listingId, DeliveryTerms addressDelivery, List<AirportTerms> airports);
 
+    /** Security deposit v1: the host changed what renters leave on their card ({@code null} for none). */
+    void securityDepositChanged(ListingId listingId, Money deposit);
+
     void summaryChanged(ListingId listingId, CarSummary summary);
 
     void priceChanged(ListingId listingId, Money dailyPrice);

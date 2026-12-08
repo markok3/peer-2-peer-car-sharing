@@ -16,6 +16,9 @@ import java.util.UUID;
  * <p>
  * {@code delivery}: {@code ADDRESS} or {@code AIRPORT} when the host brings the car (delivery v1), {@code null} when
  * the renter picks it up at its spot, and in events published before context map decisions v1.
+ * <p>
+ * {@code securityDeposit}: what the renter leaves on their card during the trip (security deposit v1); {@code null}
+ * when the car asks for none and on bookings placed before.
  */
 public record BookingConfirmed(
         UUID eventId,
@@ -31,13 +34,16 @@ public record BookingConfirmed(
         String carName,
         String city,
         UUID paymentAuthorizationId,
+        Money securityDeposit,
         String delivery
 ) implements DomainEvent {
 
     public static BookingConfirmed of(UUID bookingId, UUID listingId, UUID renterId, UUID hostId, LocalDate startDate,
                                       LocalDate endDate, Money totalPrice, String confirmation, String carName,
-                                      String city, UUID paymentAuthorizationId, String delivery) {
+                                      String city, UUID paymentAuthorizationId, Money securityDeposit,
+                                      String delivery) {
         return new BookingConfirmed(UUID.randomUUID(), Instant.now(), bookingId, listingId, renterId, hostId,
-                startDate, endDate, totalPrice, confirmation, carName, city, paymentAuthorizationId, delivery);
+                startDate, endDate, totalPrice, confirmation, carName, city, paymentAuthorizationId, securityDeposit,
+                delivery);
     }
 }

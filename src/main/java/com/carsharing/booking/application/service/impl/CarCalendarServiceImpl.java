@@ -63,6 +63,14 @@ public class CarCalendarServiceImpl implements ICarCalendarService {
     }
 
     @Override
+    public void securityDepositChanged(ListingId listingId, Money deposit) {
+        calendars.findById(listingId).ifPresent(calendar -> {
+            calendar.changeSecurityDeposit(deposit);
+            calendars.save(calendar);
+        });
+    }
+
+    @Override
     public void summaryChanged(ListingId listingId, CarSummary summary) {
         calendars.findById(listingId).ifPresent(calendar -> {
             calendar.changeSummary(summary);
