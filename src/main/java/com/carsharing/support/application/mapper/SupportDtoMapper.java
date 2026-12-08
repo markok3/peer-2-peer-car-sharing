@@ -96,6 +96,7 @@ public interface SupportDtoMapper {
     @Mapping(target = "requesterId", source = "supportCase.requester.accountId")
     @Mapping(target = "requesterName", source = "supportCase.requester.displayName")
     @Mapping(target = "requesterAccountState", source = "supportCase.requesterAccountState")
+    @Mapping(target = "restrictedBy", source = "supportCase.restrictedBy")
     @Mapping(target = "topic", source = "supportCase.topic")
     @Mapping(target = "subject", source = "supportCase.subject")
     @Mapping(target = "priority", source = "supportCase.priority")

@@ -52,6 +52,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import com.carsharing.support.domain.model.StandingId;
+import com.carsharing.support.domain.repository.RequesterStandingRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Sort;
@@ -82,6 +84,7 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
     private final SupportDtoMapper mapper;
     private final SlaPolicy sla;
     private final SupportProperties properties;
+    private final RequesterStandingRepository standings;
     private final Clock clock;
 
     @Override
@@ -119,7 +122,8 @@ public class StaffCaseServiceImpl implements IStaffCaseService {
                 .map(bookingId -> trips.tripOf(bookingId).orElseThrow(() -> new TripNotFoundException(bookingId)));
         Instant now = clock.instant();
         CaseOpening opening = SupportCase.openByStaff(SupportCaseId.newId(), CaseEntryId.newId(), requester,
-                request.topic(), request.subject(), trip, me, request.message(), now,
+                request.topic(), request.subject(), trip, me, request.message(),
+                standings.findById(StandingId.of(request.requesterKind(), request.requesterId())), now,
                 LocalDate.ofInstant(now, properties.zone()));
         SupportCase saved = cases.save(opening.supportCase());
         entries.save(opening.firstEntry());

@@ -30,6 +30,7 @@ public record HostAccountResponse(
         EmailPreferencesResponse emailPreferences,
         SmsPreferencesResponse smsPreferences,
         String pendingEmail,
-        Instant pendingEmailExpiresAt
+        Instant pendingEmailExpiresAt,
+        AccountRestrictionResponse restriction
 ) {
 }

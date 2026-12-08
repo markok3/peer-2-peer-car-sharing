@@ -16,6 +16,10 @@ import com.carsharing.hosts.application.dto.ChangePasswordRequest;
 import com.carsharing.hosts.application.dto.ConfirmEmailChangeRequest;
 import com.carsharing.hosts.application.dto.RequestEmailChangeRequest;
 import java.util.List;
+import com.carsharing.hosts.application.dto.HostSearchResponse;
+import com.carsharing.hosts.application.dto.ReinstateAccountRequest;
+import com.carsharing.hosts.application.dto.RestrictAccountRequest;
+import com.carsharing.hosts.domain.enums.HostStatus;
 import java.util.UUID;
 
 /**
@@ -90,6 +94,16 @@ public interface IHostAccountService {
     /** Staff only (enforced by Spring Security on {@code /api/v1/admin/**}). */
     HostAccountResponse getHost(UUID hostId);
 
-    /** Staff only. */
-    HostAccountResponse suspend(UUID hostId);
+
+    /** Staff only: hosts by part of the name or email, or by id (support v6). */
+    HostSearchResponse search(String query, HostStatus status, int page, int size);
+
+    /** Staff only: suspend with a statement of reasons (support v6). */
+    HostAccountResponse suspend(UUID hostId, UUID staffId, RestrictAccountRequest request);
+
+    /** Supervisors only (Spring Security): terminate with a statement of reasons (support v6). */
+    HostAccountResponse terminate(UUID hostId, UUID staffId, RestrictAccountRequest request);
+
+    /** Staff only: lift a suspension or termination (support v6). */
+    HostAccountResponse reinstate(UUID hostId, UUID staffId, ReinstateAccountRequest request);
 }

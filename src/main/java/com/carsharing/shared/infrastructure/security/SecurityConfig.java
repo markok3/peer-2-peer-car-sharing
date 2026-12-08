@@ -1,6 +1,7 @@
 package com.carsharing.shared.infrastructure.security;
 
 import com.carsharing.shared.infrastructure.security.keycloak.KeycloakAdminProperties;
+import com.carsharing.shared.security.StaffRoles;
 import com.carsharing.shared.security.enums.AccountKind;
 import java.util.Arrays;
 import java.util.List;
@@ -75,6 +76,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/config").permitAll()
                         .requestMatchers("/api/v1/payments/me/**").hasRole(RENTER)
                         .requestMatchers("/api/v1/balances/me", "/api/v1/balances/me/**").hasRole(HOST)
+                        // Support v6: supervisors read the staff audit log and terminate accounts.
+                        .requestMatchers("/api/v1/admin/audit-log", "/api/v1/admin/audit-log/**",
+                                "/api/v1/admin/renters/*/termination", "/api/v1/admin/hosts/*/termination")
+                        .hasRole(StaffRoles.SUPERVISOR)
                         .requestMatchers("/api/v1/admin/**").hasRole(STAFF)
                         .requestMatchers("/api/v1/renters/**").hasRole(RENTER)
                         .requestMatchers("/api/v1/hosts/**").hasRole(HOST)
@@ -158,7 +163,7 @@ public class SecurityConfig {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(properties.corsAllowedOrigins());
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Support-Case"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", cors);
         return source;

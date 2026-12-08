@@ -2,6 +2,8 @@ package com.carsharing.renters.domain.model;
 
 import com.carsharing.renters.domain.enums.RenterStatus;
 import com.carsharing.renters.domain.enums.LicenseCheckStatus;
+import com.carsharing.renters.domain.enums.RestrictionKind;
+import com.carsharing.renters.domain.enums.RestrictionReason;
 import com.carsharing.renters.events.DriverLicenseVerified;
 import com.carsharing.renters.events.LicenseCheckNeedsRetry;
 import com.carsharing.renters.events.RenterClosed;
@@ -9,6 +11,8 @@ import com.carsharing.renters.events.RenterEmailChangeRequested;
 import com.carsharing.renters.events.RenterEmailChanged;
 import com.carsharing.renters.events.RenterPasswordChanged;
 import com.carsharing.renters.events.RenterRegistered;
+import com.carsharing.renters.events.RenterReinstated;
+import com.carsharing.renters.events.RenterTerminated;
 import com.carsharing.renters.events.RenterSuspended;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
@@ -27,6 +31,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -60,6 +65,9 @@ public class RenterAccount extends BaseAggregateRoot {
 
     /** A verified license is checked again only when it expires within this many days. */
     public static final int RECHECK_DAYS = 30;
+
+    /** The longest note staff may give when they reinstate an account. */
+    public static final int MAX_REINSTATEMENT_NOTE = 1000;
 
     @EmbeddedId
     @AttributeOverride(name = "value", column = @Column(name = "id"))
@@ -106,6 +114,19 @@ public class RenterAccount extends BaseAggregateRoot {
 
     @Enumerated(EnumType.STRING)
     private RenterStatus status;
+
+    /**
+     * Staff's current suspension or termination with its statement of reasons (support v6); {@code null} while the
+     * account is not restricted. Earlier ones are in the change history.
+     */
+    @Embedded
+    @AttributeOverride(name = "kind", column = @Column(name = "restriction_kind"))
+    @AttributeOverride(name = "reason", column = @Column(name = "restriction_reason"))
+    @AttributeOverride(name = "statement", column = @Column(name = "restriction_statement"))
+    @AttributeOverride(name = "decidedBy", column = @Column(name = "restriction_decided_by"))
+    @AttributeOverride(name = "decidedAt", column = @Column(name = "restriction_decided_at"))
+    @AttributeOverride(name = "appealUntil", column = @Column(name = "restriction_appeal_until"))
+    private AccountRestriction restriction;
 
     private RenterAccount(RenterId id, PersonName name, Email email, RenterStatus status) {
         this.id = Guard.notNull(id, "id");
@@ -191,12 +212,57 @@ public class RenterAccount extends BaseAggregateRoot {
     }
 
     /**
-     * Staff blocks the account. Booking reacts by refusing new bookings.
+     * Staff suspend the account with a statement of reasons (support v6). Booking refuses new bookings; the renter is
+     * told why and how to appeal.
      */
-    public void suspend() {
+    public void suspend(RestrictionReason reason, String statement, UUID staffId, Instant now) {
         ensureActive();
-        this.status = RenterStatus.SUSPENDED;
-        registerEvent(RenterSuspended.of(id.value()));
+        restrict(AccountRestriction.decided(RestrictionKind.SUSPENSION, reason, statement, staffId, now),
+                RenterStatus.SUSPENDED);
+        registerEvent(RenterSuspended.of(id.value(), reason.name(), restriction.statement(), staffId,
+                restriction.appealUntil()));
+    }
+
+    /**
+     * Staff terminate the account (support v6): an active or suspended account is removed from the platform. Not
+     * final: an appeal can reinstate it ({@link #reinstate}).
+     */
+    public void terminate(RestrictionReason reason, String statement, UUID staffId, Instant now) {
+        if (status != RenterStatus.ACTIVE && status != RenterStatus.SUSPENDED) {
+            throw new BusinessRuleViolationException("Only an active or suspended account can be terminated; "
+                    + "renter account %s is %s".formatted(id, status.name().toLowerCase()));
+        }
+        restrict(AccountRestriction.decided(RestrictionKind.TERMINATION, reason, statement, staffId, now),
+                RenterStatus.TERMINATED);
+        registerEvent(RenterTerminated.of(id.value(), reason.name(), restriction.statement(), staffId,
+                restriction.appealUntil()));
+    }
+
+    /**
+     * Staff lift the suspension or termination (support v6), usually after an appeal: the account is active again.
+     */
+    public void reinstate(UUID staffId, String note) {
+        if (!isRestricted()) {
+            throw new BusinessRuleViolationException("Renter account %s is %s, not suspended or terminated"
+                    .formatted(id, status.name().toLowerCase()));
+        }
+        Guard.notNull(staffId, "staffId");
+        Guard.isTrue(Objects.isNull(note) || note.strip().length() <= MAX_REINSTATEMENT_NOTE,
+                "The note may have at most %d characters".formatted(MAX_REINSTATEMENT_NOTE));
+        this.status = RenterStatus.ACTIVE;
+        this.restriction = null;
+        registerEvent(RenterReinstated.of(id.value(), staffId, Objects.isNull(note) || note.isBlank() ? null
+                : note.strip()));
+    }
+
+    /** Suspended or terminated by staff. */
+    public boolean isRestricted() {
+        return status == RenterStatus.SUSPENDED || status == RenterStatus.TERMINATED;
+    }
+
+    private void restrict(AccountRestriction decision, RenterStatus newStatus) {
+        this.restriction = decision;
+        this.status = newStatus;
     }
 
     /**

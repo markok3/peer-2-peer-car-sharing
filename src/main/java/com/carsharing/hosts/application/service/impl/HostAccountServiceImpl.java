@@ -40,6 +40,15 @@ import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import com.carsharing.hosts.application.dto.HostSearchResponse;
+import com.carsharing.hosts.application.dto.ReinstateAccountRequest;
+import com.carsharing.hosts.application.dto.RestrictAccountRequest;
+import com.carsharing.hosts.domain.enums.HostStatus;
+import com.carsharing.hosts.domain.repository.HostAccountSpecifications;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -57,6 +66,7 @@ public class HostAccountServiceImpl implements IHostAccountService {
 
     private static final AccountKind KIND = AccountKind.HOST;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_SEARCH_PAGE = 50;
 
     private final HostAccountRepository hosts;
     private final PayoutReadiness payoutReadiness;
@@ -224,8 +234,32 @@ public class HostAccountServiceImpl implements IHostAccountService {
     }
 
     @Override
-    public HostAccountResponse suspend(UUID hostId) {
-        return change(hostId, HostAccount::suspend);
+    @Transactional(readOnly = true)
+    public HostSearchResponse search(String query, HostStatus status, int page, int size) {
+        Page<HostAccount> found = hosts.findAll(
+                Specification.allOf(HostAccountSpecifications.matching(query),
+                        HostAccountSpecifications.withStatus(status)),
+                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_SEARCH_PAGE),
+                        Sort.by(Sort.Direction.DESC, "createdAt")));
+        return new HostSearchResponse(found.map(mapper::toSummary).getContent(), found.getNumber(),
+                found.getSize(), found.getTotalElements(), found.getTotalPages());
+    }
+
+    @Override
+    public HostAccountResponse suspend(UUID hostId, UUID staffId, RestrictAccountRequest request) {
+        return change(hostId, host -> host.suspend(request.reason(), request.statement(), staffId,
+                clock.instant()));
+    }
+
+    @Override
+    public HostAccountResponse terminate(UUID hostId, UUID staffId, RestrictAccountRequest request) {
+        return change(hostId, host -> host.terminate(request.reason(), request.statement(), staffId,
+                clock.instant()));
+    }
+
+    @Override
+    public HostAccountResponse reinstate(UUID hostId, UUID staffId, ReinstateAccountRequest request) {
+        return change(hostId, host -> host.reinstate(staffId, request.note()));
     }
 
     /** 32 random bytes, URL-safe: the token in the confirmation link. */

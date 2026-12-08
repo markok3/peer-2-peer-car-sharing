@@ -20,6 +20,12 @@ public interface IHostService {
     void deactivate(HostId hostId);
 
     /**
+     * Staff reinstated a host account (support v6): a host Listing knew may list again. Cars delisted when the host
+     * was suspended stay delisted until the host lists them again.
+     */
+    void reinstated(HostId hostId);
+
+    /**
      * Media processed (or reprocessed) a public image a host uploaded: Listing keeps its URLs, and photos of that
      * host's listings showing it are filled in.
      */
