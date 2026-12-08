@@ -42,6 +42,11 @@ public enum EmailTemplate {
     BOOKING_REQUEST_EXPIRED_RENTER("booking-request-expired-renter", "carName", "startDate", "endDate"),
     BOOKING_REQUEST_EXPIRED_HOST("booking-request-expired-host", "carName", "startDate", "endDate"),
     BOOKING_CANCELLED("booking-cancelled", "bookingId", "startDate", "endDate", "cancelledBy"),
+    /** Our support team cancelled the trip (support v6): one wording for each side. */
+    BOOKING_CANCELLED_BY_SUPPORT_RENTER("booking-cancelled-by-support-renter", "carName", "startDate", "endDate",
+            "reason", "supportMessage"),
+    BOOKING_CANCELLED_BY_SUPPORT_HOST("booking-cancelled-by-support-host", "carName", "startDate", "endDate",
+            "reason", "supportMessage"),
     BOOKING_CANCELLED_BY_HOST_RENTER("booking-cancelled-by-host-renter", "carName", "startDate", "endDate", "reason",
             "hostMessage"),
     BOOKING_COMPLETED("booking-completed", "bookingId"),
