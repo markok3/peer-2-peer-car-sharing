@@ -191,6 +191,9 @@ app:
     request-response-window: ${BOOKING_REQUEST_RESPONSE_WINDOW:PT24H}
     # Development only: ignore the hosts' advance notice so a trip can start today. Set SAME_DAY_BOOKING=false in production.
     same-day-booking: ${SAME_DAY_BOOKING:true}
+    # Development only: the car may come back on its pick-up day, so one trip can be booked, started, checked out and
+    # ended (or ended early) today. Set SAME_DAY_RETURN=false in production.
+    same-day-return: ${SAME_DAY_RETURN:true}
     # A booking needs an authorized payment hold (Payments). false only to book without paying while developing.
     payment-required: ${BOOKING_PAYMENT_REQUIRED:true}
     # Reminders of tomorrow's pick-ups and returns (renter email, host text) go out from this hour, local time.

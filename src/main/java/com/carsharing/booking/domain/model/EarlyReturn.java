@@ -75,6 +75,15 @@ public record EarlyReturn(
         return Math.max(0, bookedReturnDate.toEpochDay() - returnDate.toEpochDay() - 1);
     }
 
+    /**
+     * The trip's new end once the car came back on {@link #returnDate()}: that day, but never before the day after the
+     * pick-up day, because a trip keeps at least its first day (a same-day return, a development setting, keeps it).
+     */
+    public LocalDate endOfTripStartedOn(LocalDate pickUpDay) {
+        LocalDate firstPossibleEnd = pickUpDay.plusDays(1);
+        return returnDate.isBefore(firstPossibleEnd) ? firstPossibleEnd : returnDate;
+    }
+
     /** What the host gave back; {@code null} unless accepted. */
     public Money refund() {
         return Objects.isNull(refundAmount) ? null : Money.of(refundAmount, refundCurrency);

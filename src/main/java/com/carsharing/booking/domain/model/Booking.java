@@ -561,16 +561,17 @@ public class Booking extends BaseAggregateRoot {
      *
      * @param checkOutCompleted whether the renter completed the check-out inspection (asked through
      *                          {@link com.carsharing.booking.TripInspections})
+     * @param sameDayReturn     development setting: the trip may end from its pick-up day ({@link #endableFrom})
      */
-    public void complete(UUID actor, LocalDate today, boolean checkOutCompleted, Instant now) {
+    public void complete(UUID actor, LocalDate today, boolean checkOutCompleted, Instant now, boolean sameDayReturn) {
         ensureRenter(actor, "end");
         if (status != BookingStatus.IN_PROGRESS) {
             throw new BusinessRuleViolationException("Only a trip under way can be ended");
         }
         earlyReturnDayPassed(today, now);
-        if (today.isBefore(returnDay())) {
+        if (today.isBefore(endableFrom(sameDayReturn))) {
             throw new BusinessRuleViolationException("The trip can be ended from %s, the return day"
-                    .formatted(returnDay()));
+                    .formatted(endableFrom(sameDayReturn)));
         }
         if (!checkOutCompleted) {
             throw new BusinessRuleViolationException("Finish the check-out inspection of the car before you end "
@@ -582,7 +583,7 @@ public class Booking extends BaseAggregateRoot {
         }
         if (hasAcceptedEarlyReturn()) {
             LocalDate bookedReturn = period.endDate();
-            this.period = DateRange.of(period.startDate(), earlyReturn.returnDate());
+            this.period = DateRange.of(period.startDate(), earlyReturn.endOfTripStartedOn(period.startDate()));
             this.earlyReturn = earlyReturn.returned();
             registerEvent(TripEndedEarly.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
                     period.startDate(), period.endDate(), bookedReturn, earlyReturn.refund(), carName(),
@@ -597,8 +598,12 @@ public class Booking extends BaseAggregateRoot {
      * trip"). Only during the trip, one open request at a time, and only for a day that keeps at least one trip day,
      * is not in the past and comes before the booked return day. The host accepts or declines; until then nothing
      * changes.
+     *
+     * @param sameDayReturn development setting: the car may also come back on the pick-up day (the trip still keeps
+     *                      that one day)
      */
-    public void requestEarlyReturn(UUID actor, LocalDate returnDate, String message, LocalDate today, Instant now) {
+    public void requestEarlyReturn(UUID actor, LocalDate returnDate, String message, LocalDate today, Instant now,
+                                   boolean sameDayReturn) {
         ensureRenter(actor, "shorten");
         Guard.notNull(returnDate, "returnDate");
         if (status != BookingStatus.IN_PROGRESS) {
@@ -614,9 +619,10 @@ public class Booking extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("The host already agreed that you return the car on %s"
                     .formatted(earlyReturn.returnDate()));
         }
-        if (!returnDate.isAfter(period.startDate())) {
+        LocalDate earliest = sameDayReturn ? period.startDate() : period.startDate().plusDays(1);
+        if (returnDate.isBefore(earliest)) {
             throw new BusinessRuleViolationException("A trip lasts at least one day: return on %s or later"
-                    .formatted(period.startDate().plusDays(1)));
+                    .formatted(earliest));
         }
         if (returnDate.isBefore(today)) {
             throw new BusinessRuleViolationException("The return day can't be in the past");
@@ -696,6 +702,15 @@ public class Booking extends BaseAggregateRoot {
     /** The day the car is due back: the agreed early return day while one is accepted, otherwise the booked one. */
     public LocalDate returnDay() {
         return hasAcceptedEarlyReturn() ? earlyReturn.returnDate() : period.endDate();
+    }
+
+    /**
+     * The first day the renter may check out and end the trip: the return day ({@link #returnDay()}), or the pick-up
+     * day while the development setting same-day return is on (the car comes back whenever the renter is done; the
+     * trip's dates and price stay as booked unless an early return was agreed).
+     */
+    public LocalDate endableFrom(boolean sameDayReturn) {
+        return sameDayReturn ? period.startDate() : returnDay();
     }
 
     /** The host keeps the booked return day; the renter may ask again. */
