@@ -27,6 +27,9 @@ public interface HostEarningRepository extends Repository<HostEarning, HostEarni
     /** At most one per booking (unique). */
     Optional<HostEarning> findByBookingIdAndKind(BookingId bookingId, EarningKind kind);
 
+    /** Every earning from one trip, oldest first: the trip's and any damage claim's (staff). */
+    List<HostEarning> findByBookingIdOrderByChargedAtAsc(BookingId bookingId);
+
     /** The earning of a damage claim's payment (claims v2). */
     Optional<HostEarning> findByClaimId(UUID claimId);
 

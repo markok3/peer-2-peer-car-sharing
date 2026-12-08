@@ -6,6 +6,7 @@ import com.carsharing.balances.application.dto.HostBalanceResponse;
 import com.carsharing.balances.application.dto.HostEarningResponse;
 import com.carsharing.balances.application.dto.PayoutAccountResponse;
 import com.carsharing.balances.application.dto.PayoutResponse;
+import com.carsharing.balances.application.dto.StaffPayoutResponse;
 import com.carsharing.balances.domain.model.EarningsHistory;
 import com.carsharing.balances.domain.model.HostBalance;
 import com.carsharing.balances.domain.model.HostEarning;
@@ -83,6 +84,16 @@ public interface BalancesDtoMapper {
                 known ? earning.getCarName() : null, known ? earning.getTripStart() : null,
                 known ? earning.getTripEnd() : null, amount(payout.getAmountMinor(), payout.getCurrency()),
                 payout.getStatus().name(), payout.getRequestedAt(), payout.getSentAt());
+    }
+
+    /** A payout for staff: with its attempts and the provider's last refusal. */
+    default StaffPayoutResponse toStaffResponse(Payout payout, HostEarning earning) {
+        boolean known = Objects.nonNull(earning);
+        return new StaffPayoutResponse(payout.getId().value(), payout.getBookingId().value(),
+                payout.getEarningId().value(), known ? earning.getCarName() : null,
+                known ? earning.getTripStart() : null, known ? earning.getTripEnd() : null,
+                amount(payout.getAmountMinor(), payout.getCurrency()), payout.getStatus().name(), payout.getAttempts(),
+                payout.getRequestedAt(), payout.getSentAt(), payout.getFailedAt(), payout.getFailureReason());
     }
 
     /** Minor units (cents) to the API's decimal amount. */
