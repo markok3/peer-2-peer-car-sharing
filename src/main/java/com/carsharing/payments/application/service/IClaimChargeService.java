@@ -34,4 +34,10 @@ public interface IClaimChargeService {
 
     /** How the claims stand (for Claims' port), by claim id; claims nobody owes anything for are left out. */
     Map<UUID, ClaimChargeResponse> chargesOf(Collection<UUID> claimIds);
+
+    /** Claims v3: the claims still to be paid, for the collection job. */
+    List<UUID> unpaidClaimIds();
+
+    /** Claims v3: takes the collection steps due for this claim now (reminder, overdue, automatic charge, ...). */
+    void collect(UUID claimId);
 }

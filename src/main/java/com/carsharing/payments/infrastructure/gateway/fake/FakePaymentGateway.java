@@ -120,6 +120,13 @@ public class FakePaymentGateway implements IPaymentGateway {
         return result(intent);
     }
 
+    /** Every automatic charge succeeds at once. */
+    @Override
+    public HoldResult chargeClaimOffSession(ClaimChargeId claim, String idempotencyKey, GatewayReference payer,
+                                            GatewayReference card, Amount amount) {
+        return chargeClaim(claim, idempotencyKey, payer, card, amount);
+    }
+
     @Override
     public HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent) {
         holds.compute(intent.value(), (id, status) -> status == HoldStatus.CAPTURED ? status : HoldStatus.CANCELED);
