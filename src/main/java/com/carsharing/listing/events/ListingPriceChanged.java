@@ -4,7 +4,9 @@ import com.carsharing.shared.domain.DomainEvent;
 import com.carsharing.shared.domain.Money;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
+@Externalized("carsharing.listing.listings::#{listingId()}")
 public record ListingPriceChanged(UUID eventId, Instant occurredAt, UUID listingId, Money dailyPrice)
         implements DomainEvent {
 

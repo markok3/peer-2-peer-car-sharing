@@ -4,6 +4,7 @@ import com.carsharing.shared.domain.DomainEvent;
 import com.carsharing.shared.domain.Money;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * A listing became active and can be booked (first publication, relisting or resuming).
@@ -23,6 +24,7 @@ import java.util.UUID;
  * @param delivery           how the host delivers the car (delivery v1), {@code null} when not at all
  * @param securityDeposit    what renters leave on their card (security deposit v1), {@code null} for none
  */
+@Externalized("carsharing.listing.listings::#{listingId()}")
 public record CarListed(
         UUID eventId,
         Instant occurredAt,

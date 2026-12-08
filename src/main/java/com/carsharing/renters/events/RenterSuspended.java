@@ -3,6 +3,7 @@ package com.carsharing.renters.events;
 import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * Staff suspended the renter account: it can no longer book.
@@ -11,6 +12,7 @@ import java.util.UUID;
  * the renter reads), {@code decidedBy} (staff id) and {@code appealUntil}. All four are {@code null} on events from
  * before v6.
  */
+@Externalized("carsharing.renters.renter-accounts::#{renterId()}")
 public record RenterSuspended(UUID eventId, Instant occurredAt, UUID renterId, String reason, String statement,
                               UUID decidedBy, Instant appealUntil) implements DomainEvent {
 

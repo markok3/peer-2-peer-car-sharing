@@ -4,6 +4,7 @@ import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * An image passed the checks and its variants exist: it can be shown and referenced. Published the first time and
@@ -22,6 +23,7 @@ import java.util.UUID;
  * @param height       height of the full image in pixels
  * @param variants     thumbnail, small, medium and large
  */
+@Externalized("carsharing.media.images::#{imageId()}")
 public record ImageProcessed(UUID eventId, Instant occurredAt, UUID imageId, String uploaderKind, UUID uploaderId,
                              String access, int specVersion, int width, int height, List<Variant> variants)
         implements DomainEvent {

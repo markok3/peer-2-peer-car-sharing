@@ -3,6 +3,7 @@ package com.carsharing.payments.events;
 import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * The bank decided a dispute of a trip payment. {@code WON}: the money stays with us. {@code LOST}: the bank gave
@@ -10,6 +11,7 @@ import java.util.UUID;
  *
  * @param outcome {@code WON} or {@code LOST}
  */
+@Externalized("carsharing.payments.trip-payments::#{tripPaymentId()}")
 public record TripPaymentDisputeClosed(UUID eventId, Instant occurredAt, UUID tripPaymentId, UUID disputeId,
                                        UUID bookingId, UUID renterId, UUID hostId, String outcome, long amountMinor,
                                        String currency, String disputeReference, Instant closedAt)

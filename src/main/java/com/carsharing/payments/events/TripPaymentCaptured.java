@@ -4,6 +4,7 @@ import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * The renter was charged for a confirmed booking. Balances (slice 4) turns it into the host's earning.
@@ -14,6 +15,7 @@ import java.util.UUID;
  *                    understand (Balances hands it back to the provider as the source of the host's payout); may be
  *                    {@code null}
  */
+@Externalized("carsharing.payments.trip-payments::#{tripPaymentId()}")
 public record TripPaymentCaptured(UUID eventId, Instant occurredAt, UUID tripPaymentId, UUID bookingId,
                                   UUID renterId, UUID hostId, UUID listingId, LocalDate startDate, LocalDate endDate,
                                   long amountMinor, String currency, Instant capturedAt, String carName,

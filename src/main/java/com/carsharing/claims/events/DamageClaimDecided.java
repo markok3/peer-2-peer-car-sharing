@@ -4,6 +4,7 @@ import com.carsharing.shared.domain.DomainEvent;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * Our team decided a disputed damage claim. Final.
@@ -12,6 +13,7 @@ import java.util.UUID;
  * @param reason  a {@code DecisionReason} name
  * @param note    the team's note to both sides
  */
+@Externalized("carsharing.claims.damage-claims::#{claimId()}")
 public record DamageClaimDecided(UUID eventId, Instant occurredAt, UUID claimId, UUID bookingId, UUID hostId,
                                  UUID renterId, String carName, String outcome, BigDecimal approvedAmount,
                                  BigDecimal claimedAmount, String currency, String reason, String note)
