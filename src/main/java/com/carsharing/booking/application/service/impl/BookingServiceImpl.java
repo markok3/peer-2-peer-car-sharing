@@ -139,14 +139,16 @@ public class BookingServiceImpl implements IBookingService {
     @Override
     public BookingResponse complete(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
-        booking.complete(actor, today(), tripInspections.isCheckOutCompleted(id), clock.instant());
+        booking.complete(actor, today(), tripInspections.isCheckOutCompleted(id), clock.instant(),
+                properties.sameDayReturn());
         return withHost(mapper.toResponse(bookings.save(booking)));
     }
 
     @Override
     public BookingResponse requestEarlyReturn(UUID actor, UUID id, RequestEarlyReturnRequest request) {
         Booking booking = load(mapper.toBookingId(id));
-        booking.requestEarlyReturn(actor, request.returnDate(), request.message(), today(), clock.instant());
+        booking.requestEarlyReturn(actor, request.returnDate(), request.message(), today(), clock.instant(),
+                properties.sameDayReturn());
         return withHost(mapper.toResponse(bookings.save(booking)));
     }
 

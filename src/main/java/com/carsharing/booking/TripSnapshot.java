@@ -10,6 +10,8 @@ import java.util.UUID;
  * @param startDate the pick-up day
  * @param endDate   the return day: the early return day the host agreed to while the trip runs, if any (the
  *                  check-out opens that day)
+ * @param checkOutFrom the first day the renter may check out and end the trip: the return day, or the pick-up day
+ *                     while Booking's development setting same-day return is on
  * @param status    the booking's status: {@code REQUESTED}, {@code CONFIRMED}, {@code IN_PROGRESS}, {@code COMPLETED},
  *                  {@code CANCELLED}, {@code DECLINED} or {@code EXPIRED}
  * @param carName   the car as the renter booked it; {@code null} on bookings before booking plan v5
@@ -17,5 +19,5 @@ import java.util.UUID;
  *                  the renter picks it up at its spot
  */
 public record TripSnapshot(UUID bookingId, UUID listingId, UUID renterId, UUID hostId, LocalDate startDate, LocalDate endDate,
-                           String status, String carName, String delivery) {
+                           String status, String carName, String delivery, LocalDate checkOutFrom) {
 }

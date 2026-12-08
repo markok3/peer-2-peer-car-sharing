@@ -32,7 +32,7 @@ public class BookingTripDirectory implements ITripDirectory {
         return new Trip(new BookingId(snapshot.bookingId()), new ListingId(snapshot.listingId()),
                 new RenterId(snapshot.renterId()),
                 new HostId(snapshot.hostId()), snapshot.startDate(), snapshot.endDate(), toStatus(snapshot.status()),
-                snapshot.delivery());
+                snapshot.delivery(), snapshot.checkOutFrom());
     }
 
     private TripStatus toStatus(String bookingStatus) {
