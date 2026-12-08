@@ -8,6 +8,7 @@ import com.carsharing.listing.application.dto.DeliveryOfferDto;
 import com.carsharing.listing.application.dto.DeliveryResponse;
 import com.carsharing.listing.application.dto.FeeDto;
 import com.carsharing.listing.application.dto.PublicAirportDeliveryResponse;
+import com.carsharing.listing.application.dto.PublicDeliveryEstimateResponse;
 import com.carsharing.listing.application.dto.PublicDeliveryResponse;
 import com.carsharing.listing.domain.enums.Airport;
 import com.carsharing.listing.domain.model.AirportDelivery;
@@ -40,6 +41,7 @@ import com.carsharing.listing.application.service.ListingSearch;
 import com.carsharing.listing.domain.model.ApproximateLocation;
 import com.carsharing.listing.domain.model.Availability;
 import com.carsharing.listing.domain.model.Car;
+import com.carsharing.listing.domain.model.DeliveryEstimate;
 import com.carsharing.listing.domain.model.CarPhoto;
 import com.carsharing.listing.domain.model.CarCondition;
 import com.carsharing.listing.domain.model.CarSpecs;
@@ -142,6 +144,11 @@ public interface ListingDtoMapper {
                 : match.listing().airportDelivery(match.airport()).map(this::toPublicAirport).orElse(null);
     }
 
+    default PublicDeliveryEstimateResponse toPublicDeliveryEstimate(DeliveryEstimate estimate) {
+        return Objects.isNull(estimate) ? null
+                : new PublicDeliveryEstimateResponse(estimate.distanceKm(), toFee(estimate.fee()), estimate.freeFromDays());
+    }
+
     default List<AirportResponse> toAirportResponses(List<Airport> airports) {
         return airports.stream().map(airport -> new AirportResponse(airport.name(), airport.displayName(),
                 airport.city(), airport.latitude(), airport.longitude())).toList();
@@ -226,6 +233,7 @@ public interface ListingDtoMapper {
     CarPhotoDto toDto(CarPhoto photo);
 
     @Mapping(target = "airport", expression = "java(toPublicAirport(match))")
+    @Mapping(target = "delivery", expression = "java(toPublicDeliveryEstimate(match.delivery()))")
     ListingSearchResultResponse toResponse(ListingMatch match);
 
     List<ListingSearchResultResponse> toSearchResponses(List<ListingMatch> matches);
