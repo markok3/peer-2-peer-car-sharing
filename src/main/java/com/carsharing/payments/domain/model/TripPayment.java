@@ -262,6 +262,11 @@ public class TripPayment extends BaseAggregateRoot {
         this.claimTermsAcceptedAt = Guard.notNull(now, "now");
     }
 
+    /** Whether the trip's security deposit hold may be renewed without the renter (security deposit v1). */
+    public boolean allowsDepositRenewals() {
+        return Objects.nonNull(claimTermsVersion) && claimTermsVersion >= ClaimCollectionPolicy.DEPOSIT_TERMS_VERSION;
+    }
+
     /** Whether a damage claim about this trip may be charged to the renter's saved card (claims v3). */
     public boolean allowsAutomaticClaimCharges() {
         return Objects.nonNull(claimTermsVersion);

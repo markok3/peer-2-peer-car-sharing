@@ -18,12 +18,15 @@ import java.util.UUID;
  * @param autoAttempts          automatic charges tried so far
  * @param escalatedAt           when our team was asked to look at it
  * @param coveredAt             when the platform paid the host itself (the renter still owes it)
+ * @param fromDeposit           security deposit v1: what the trip's security deposit paid of {@code amount}
+ * @param due                   what the renter pays: {@code amount} less {@code fromDeposit}
  */
 public record ClaimChargeResponse(UUID claimId, UUID bookingId, String carName, AmountResponse amount, String status,
                                   String cardBrand, String cardLast4, String lastFailure, Instant dueSince,
                                   Instant paidAt, String clientToken, Instant payBy, boolean overdue,
                                   boolean autoChargeAllowed, Instant nextAutomaticChargeAt, int autoAttempts,
-                                  Instant escalatedAt, Instant coveredAt) {
+                                  Instant escalatedAt, Instant coveredAt, AmountResponse fromDeposit,
+                                  AmountResponse due) {
 
     @Override
     public String toString() {

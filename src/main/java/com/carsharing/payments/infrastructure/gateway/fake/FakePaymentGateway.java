@@ -17,6 +17,7 @@ import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
+import com.carsharing.payments.domain.model.SecurityDepositId;
 import com.carsharing.payments.domain.model.TripPaymentId;
 import java.time.Duration;
 import java.time.Instant;
@@ -131,6 +132,31 @@ public class FakePaymentGateway implements IPaymentGateway {
     public HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent) {
         holds.compute(intent.value(), (id, status) -> status == HoldStatus.CAPTURED ? status : HoldStatus.CANCELED);
         return result(intent.value());
+    }
+
+    /** Every deposit hold is authorized at once (security deposit v1). */
+    @Override
+    public HoldResult holdDeposit(SecurityDepositId deposit, String idempotencyKey, GatewayReference payer,
+                                  GatewayReference card, Amount amount, boolean offSession) {
+        String hold = "fake_deposit_" + idempotencyKey.replace(':', '_');
+        holds.putIfAbsent(hold, HoldStatus.AUTHORIZED);
+        return result(hold);
+    }
+
+    @Override
+    public HoldResult captureDeposit(String idempotencyKey, GatewayReference hold, long amountMinor) {
+        return capture(null, hold);
+    }
+
+    @Override
+    public HoldResult releaseDeposit(String idempotencyKey, GatewayReference hold) {
+        return release(null, hold);
+    }
+
+    @Override
+    public RefundResult refundDeposit(String idempotencyKey, GatewayReference payment, Amount amount) {
+        return new RefundResult(new GatewayReference("fake_refund_" + idempotencyKey.replace(':', '_')),
+                RefundOutcome.SUCCEEDED, null);
     }
 
     /** Every refund succeeds at once. */
