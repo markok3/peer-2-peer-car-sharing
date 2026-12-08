@@ -1,6 +1,9 @@
 package com.carsharing.booking.domain.enums;
 
-/** Why a confirmed booking was cancelled. The host always gives one; the renter may. */
+/**
+ * Why a confirmed booking was cancelled. The host always gives one; the renter may; our team always does and may also
+ * use the reasons only it gives ({@link #onlyForSupport()}, support v6).
+ */
 public enum CancellationReason {
     /** The host needs the car on these days (they blocked them, they use it themselves). */
     CAR_UNAVAILABLE,
@@ -10,5 +13,16 @@ public enum CancellationReason {
     PERSONAL_REASONS,
     /** The renter's plans changed. */
     PLANS_CHANGED,
-    OTHER
+    OTHER,
+    /** Our team: the car or the trip may not be safe. */
+    SAFETY_CONCERN,
+    /** Our team removed the car from the platform. */
+    LISTING_REMOVED,
+    /** Our team suspended or closed the renter's or the host's account. */
+    ACCOUNT_RESTRICTED;
+
+    /** Reasons only our team gives; a renter or a host can't pick them. */
+    public boolean onlyForSupport() {
+        return this == SAFETY_CONCERN || this == LISTING_REMOVED || this == ACCOUNT_RESTRICTED;
+    }
 }

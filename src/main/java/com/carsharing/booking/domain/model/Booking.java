@@ -492,6 +492,32 @@ public class Booking extends BaseAggregateRoot {
         if (party == CancellingParty.HOST && Objects.isNull(reason)) {
             throw new BusinessRuleViolationException("Tell the renter why you cancel");
         }
+        if (Objects.nonNull(reason) && reason.onlyForSupport()) {
+            throw new BusinessRuleViolationException("Pick one of the reasons offered");
+        }
+        cancelled(party, actor, reason, message, now);
+    }
+
+    /**
+     * Our team cancels a confirmed booking (support v6): also on or after the pick-up day, as long as the renter
+     * never started the trip. Our team always says why; the renter gets everything back (Payments, on
+     * {@link BookingCancelled} with party SUPPORT) and the cancellation counts against neither side.
+     */
+    public void cancelBySupport(UUID staffId, CancellationReason reason, String message, Instant now) {
+        Guard.notNull(staffId, "staffId");
+        if (status != BookingStatus.CONFIRMED) {
+            throw new BusinessRuleViolationException(status == BookingStatus.IN_PROGRESS
+                    ? "The trip has started: it can't be cancelled any more, offer a goodwill refund instead"
+                    : "Only a confirmed booking can be cancelled");
+        }
+        if (Objects.isNull(reason)) {
+            throw new BusinessRuleViolationException("Say why our team cancels the trip");
+        }
+        cancelled(CancellingParty.SUPPORT, staffId, reason, message, now);
+    }
+
+    private void cancelled(CancellingParty party, UUID actor, CancellationReason reason, String message,
+                           Instant now) {
         this.status = BookingStatus.CANCELLED;
         this.cancelledBy = party;
         this.cancelledAt = Guard.notNull(now, "now");
