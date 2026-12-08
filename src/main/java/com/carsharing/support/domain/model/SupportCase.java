@@ -180,6 +180,12 @@ public class SupportCase extends BaseAggregateRoot {
     @Enumerated(EnumType.STRING)
     private RequesterAccountState requesterAccountState;
 
+    /**
+     * The staff member who suspended or terminated the requester's account (support v6). An appeal is never assigned
+     * to them nor answered by them.
+     */
+    private UUID restrictedBy;
+
     private SupportCase(SupportCaseId id, Requester requester, CaseTopic topic, String subject, Optional<Trip> trip,
                         CaseOrigin origin, boolean internal, CasePriority priority, Instant now) {
         this.id = Guard.notNull(id, "id");
@@ -212,8 +218,9 @@ public class SupportCase extends BaseAggregateRoot {
      */
     public static CaseOpening openByRequester(SupportCaseId id, CaseEntryId entryId, Requester requester,
                                               CaseTopic topic, String subject, Optional<Trip> trip, String message,
-                                              long activeCasesOfRequester, SlaPolicy sla, Instant now,
-                                              LocalDate today) {
+                                              long activeCasesOfRequester, Optional<RequesterStanding> standing,
+                                              SlaPolicy sla, Instant now, LocalDate today) {
+        RequesterStanding.ensureMayOpen(standing, topic, now);
         if (activeCasesOfRequester >= MAX_ACTIVE_PER_REQUESTER) {
             throw new BusinessRuleViolationException(("You have %d open requests. Reply in one of them, or wait "
                     + "until one is solved.").formatted(activeCasesOfRequester));
@@ -221,6 +228,7 @@ public class SupportCase extends BaseAggregateRoot {
         Guard.notNull(trip, "trip");
         SupportCase opened = new SupportCase(id, requester, topic, subject, trip, CaseOrigin.REQUESTER, false,
                 PriorityRules.of(topic, trip, today), now);
+        opened.copyStanding(standing);
         CaseEntry first = opened.requesterWrites(entryId, message, sla, now);
         opened.recordOpened(now);
         return new CaseOpening(opened, first);
@@ -232,11 +240,13 @@ public class SupportCase extends BaseAggregateRoot {
      */
     public static CaseOpening openByStaff(SupportCaseId id, CaseEntryId entryId, Requester requester,
                                           CaseTopic topic, String subject, Optional<Trip> trip, Assignee agent,
-                                          String message, Instant now, LocalDate today) {
+                                          String message, Optional<RequesterStanding> standing, Instant now,
+                                          LocalDate today) {
         Guard.notNull(agent, "agent");
         Guard.notNull(trip, "trip");
         SupportCase opened = new SupportCase(id, requester, topic, subject, trip, CaseOrigin.STAFF, false,
                 PriorityRules.of(topic, trip, today), now);
+        opened.copyStanding(standing);
         opened.recordOpened(now);
         CaseEntry first = opened.agentReplies(entryId, agent, message, CaseStatus.PENDING, now);
         return new CaseOpening(opened, first);
@@ -292,6 +302,7 @@ public class SupportCase extends BaseAggregateRoot {
         if (requesterAccountState == RequesterAccountState.CLOSED) {
             throw new BusinessRuleViolationException("The account is closed and nobody would read a reply: add a note");
         }
+        ensureNotTheDecider(agent);
         CaseStatus next = Objects.requireNonNullElse(then, CaseStatus.PENDING);
         ensureAgentMaySet(next);
         if (Objects.isNull(assignee)) {
@@ -337,6 +348,9 @@ public class SupportCase extends BaseAggregateRoot {
     /** Gives the case to an agent ({@code null}: nobody). A new case taken by someone is open. */
     public void assign(Assignee agent, Instant now) {
         ensureNotClosed("This case is closed");
+        if (Objects.nonNull(agent)) {
+            ensureNotTheDecider(agent);
+        }
         this.assignee = agent;
         if (Objects.nonNull(agent) && status == CaseStatus.NEW) {
             changeStatus(CaseStatus.OPEN, now);
@@ -400,16 +414,22 @@ public class SupportCase extends BaseAggregateRoot {
      * closed, a case waiting for the requester is solved, without an email, because nobody can answer any more.
      * Idempotent: the same state again changes nothing. Returns the system line.
      */
-    public Optional<CaseEntry> requesterAccountChanged(CaseEntryId entryId, RequesterAccountState state, Instant now) {
+    public Optional<CaseEntry> requesterAccountChanged(CaseEntryId entryId, RequesterAccountState state,
+                                                       UUID decidedBy, Instant now) {
         Guard.notNull(state, "state");
         if (!status.isActive() || state == requesterAccountState) {
             return Optional.empty();
         }
         this.requesterAccountState = state;
+        if (state != RequesterAccountState.CLOSED) {
+            this.restrictedBy = decidedBy;
+        }
         String whose = requester.kind() == RequesterKind.RENTER ? "renter" : "host";
-        String line = state == RequesterAccountState.CLOSED
-                ? "The %s's account was closed.".formatted(whose)
-                : "The %s's account was suspended.".formatted(whose);
+        String line = switch (state) {
+            case CLOSED -> "The %s's account was closed.".formatted(whose);
+            case TERMINATED -> "The %s's account was terminated by staff.".formatted(whose);
+            case SUSPENDED -> "The %s's account was suspended.".formatted(whose);
+        };
         if (state == RequesterAccountState.CLOSED && status == CaseStatus.PENDING) {
             stopWaiting();
             solve(EntryAuthor.SYSTEM, now, false);
@@ -417,6 +437,26 @@ public class SupportCase extends BaseAggregateRoot {
         }
         long sequence = next(EntryVisibility.INTERNAL, EntryAuthor.SYSTEM, line, now);
         return Optional.of(CaseEntry.bySystem(entryId, id, sequence, EntryVisibility.INTERNAL, line, now));
+    }
+
+    /**
+     * Staff lifted the suspension or termination (support v6): the account is usable again. A system line tells staff;
+     * idempotent.
+     */
+    public Optional<CaseEntry> requesterReinstated(CaseEntryId entryId, Instant now) {
+        if (!status.isActive() || Objects.isNull(requesterAccountState)
+                || requesterAccountState == RequesterAccountState.CLOSED) {
+            return Optional.empty();
+        }
+        this.requesterAccountState = null;
+        String whose = requester.kind() == RequesterKind.RENTER ? "renter" : "host";
+        String line = "The %s's account was reinstated.".formatted(whose);
+        long sequence = next(EntryVisibility.INTERNAL, EntryAuthor.SYSTEM, line, now);
+        return Optional.of(CaseEntry.bySystem(entryId, id, sequence, EntryVisibility.INTERNAL, line, now));
+    }
+
+    public boolean isAppeal() {
+        return topic == CaseTopic.APPEAL;
     }
 
     /**
@@ -626,5 +666,21 @@ public class SupportCase extends BaseAggregateRoot {
     private static String preview(String text) {
         String line = text.replaceAll("\\s+", " ").strip();
         return line.length() <= MAX_PREVIEW ? line : line.substring(0, MAX_PREVIEW - 1) + "…";
+    }
+
+    /** A new case of an account staff restricted carries its state, and who decided for an appeal. */
+    private void copyStanding(Optional<RequesterStanding> standing) {
+        Guard.notNull(standing, "standing");
+        standing.filter(RequesterStanding::isRestricted).ifPresent(known -> {
+            this.requesterAccountState = known.getState();
+            this.restrictedBy = known.getRestrictedBy();
+        });
+    }
+
+    /** An appeal goes to someone who didn't take the decision (EU DSA Article 20). */
+    private void ensureNotTheDecider(Assignee agent) {
+        if (isAppeal() && Objects.nonNull(restrictedBy) && restrictedBy.equals(agent.agentId())) {
+            throw new BusinessRuleViolationException("You took this decision: someone else must handle the appeal");
+        }
     }
 }

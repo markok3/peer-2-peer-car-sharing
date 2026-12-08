@@ -37,6 +37,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import com.carsharing.support.domain.model.StandingId;
+import com.carsharing.support.domain.repository.RequesterStandingRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -58,6 +60,7 @@ public class SupportCaseServiceImpl implements ISupportCaseService {
     private final SupportDtoMapper mapper;
     private final SlaPolicy sla;
     private final SupportProperties properties;
+    private final RequesterStandingRepository standings;
     private final Clock clock;
 
     @Override
@@ -77,7 +80,8 @@ public class SupportCaseServiceImpl implements ISupportCaseService {
                 requester.accountId(), CaseStatus.ACTIVE);
         Instant now = clock.instant();
         CaseOpening opening = SupportCase.openByRequester(SupportCaseId.newId(), CaseEntryId.newId(), requester,
-                request.topic(), request.subject(), trip, request.message(), active, sla, now, today(now));
+                request.topic(), request.subject(), trip, request.message(), active,
+                standings.findById(StandingId.of(requester.kind(), requester.accountId())), sla, now, today(now));
         SupportCase saved = cases.save(opening.supportCase());
         entries.save(opening.firstEntry());
         return mapper.toCaseResponse(saved);
