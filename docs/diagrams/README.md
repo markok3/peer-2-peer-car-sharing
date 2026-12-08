@@ -253,6 +253,26 @@ runtime calls on main. The verdict is in `docs/architecture/microservices-groupi
 | 19-microservices-grouping-v2-review-media-first | The same eight services with the v2 order, the runtime reasons behind Trips, step 0 and the decisions D1 to D6 |
 | diagrams-viewer-v5-microservices-grouping-v2-review.html | Every diagram, with the v2 review as the first tab. The v4 viewer is unchanged |
 
+## Microservices migration roadmap v1: the plan for approval
+
+Question asked: "Make a detailed, step-by-step plan for moving out into microservices that I can read and approve."
+
+The plan is in `docs/architecture/microservices-migration-plan-v1.md`. Nothing is built yet.
+
+- A strangler fig in the same repository, which becomes a monorepo: first the tag `v1-modular-monolith`, then a
+  parent pom with `monolith/`, `services/<name>/`, `gateway/`, `shared-lib/`, `contracts/` and `deploy/`.
+- Step 0b (contact copies) first. Then the platform steps: monorepo, gateway, messaging plumbing. Then Media,
+  Notifications, Community, Support, Host payouts (optional), Catalog and Accounts. The monolith becomes Trips last.
+  Production hardening in Kubernetes comes at the end.
+- Each step gives its goal, exact changes, data migration, what happens to the synchronous ports, a rollback, a
+  verification and a size. One shared extraction recipe covers steps 4 to 10.
+- New open decisions D7 to D17, each with a recommendation, and seventeen risks.
+
+| File | What it shows |
+|------|---------------|
+| 20-microservices-migration-roadmap-v1 | The steps 0a to 12 in order, with sizes and how the monolith shrinks, the extraction recipe, where it ends, the decisions D1 to D17 and the rules for every step |
+| diagrams-viewer-v6-migration-roadmap.html | Every diagram, with the roadmap as the first tab. The v5 viewer is unchanged |
+
 ## Frontend counterpart
 
 In the frontend repository, `docs/screenshots/login-v1-double-slider/` holds the
