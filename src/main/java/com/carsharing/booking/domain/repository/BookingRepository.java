@@ -54,6 +54,12 @@ public interface BookingRepository extends Repository<Booking, BookingId>, JpaSp
     List<Booking> findByStatusAndEarlyReturn_StatusInAndEarlyReturn_ReturnDateBefore(BookingStatus status,
             Collection<EarlyReturnStatus> earlyReturnStatuses, LocalDate day);
 
+    /** A renter's bookings in these statuses (their open requests and confirmed trips when the account ends). */
+    List<Booking> findByRenterIdAndStatusIn(RenterId renterId, Collection<BookingStatus> statuses);
+
+    /** A host's bookings in these statuses (open requests and confirmed trips when the account ends). */
+    List<Booking> findByHostIdAndStatusIn(HostId hostId, Collection<BookingStatus> statuses);
+
     default List<Booking> findByRenterId(RenterId renterId) {
         return findByRenterIdOrderByPeriodStartDateDesc(renterId);
     }
