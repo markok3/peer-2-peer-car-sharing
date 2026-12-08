@@ -4,7 +4,6 @@ import com.carsharing.balances.domain.model.GatewayReference;
 import com.carsharing.balances.domain.model.HostId;
 import com.carsharing.balances.domain.model.PayoutId;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Balances' port to the payout provider, in our words: payout account, onboarding session, transfer. Adapters:
@@ -30,10 +29,10 @@ public interface IPayoutGateway {
 
     /**
      * Sends {@code amountMinor} to the account, taken from the renter's charged money {@code source} if known, grouped
-     * with the renter's trip payment.
+     * with the renter's payment it comes from ({@code transferGroup}: a trip payment or a damage claim).
      */
     TransferResult transfer(PayoutId payout, String idempotencyKey, GatewayReference account, long amountMinor,
-                            String currency, GatewayReference source, UUID tripPayment);
+                            String currency, GatewayReference source, String transferGroup);
 
     /**
      * Checks the signature of a webhook (raw body) and tells which account it is about.

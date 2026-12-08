@@ -11,6 +11,7 @@ import java.util.UUID;
  *
  * @param viewer     {@code HOST}, {@code RENTER} or {@code STAFF}
  * @param owedAmount what the renter owes: the claim once accepted, the approved amount once decided; else {@code null}
+ * @param payment    how paying it stands (claims v2); {@code null} until Payments opened it
  */
 public record DamageClaimResponse(UUID id, UUID bookingId, UUID listingId, String carName, UUID hostId,
                                   String hostName, UUID renterId, String renterName, LocalDate tripStartDate,
@@ -19,5 +20,6 @@ public record DamageClaimResponse(UUID id, UUID bookingId, UUID listingId, Strin
                                   Instant inReviewSince, DecisionResponse decision, Instant withdrawnAt,
                                   BigDecimal owedAmount, List<ClaimItemResponse> items,
                                   List<ClaimEntryResponse> entries, String viewer, boolean canAnswer,
-                                  boolean canComment, boolean canWithdraw, boolean canDecide) {
+                                  boolean canComment, boolean canWithdraw, boolean canDecide,
+                                  ClaimPaymentResponse payment) {
 }

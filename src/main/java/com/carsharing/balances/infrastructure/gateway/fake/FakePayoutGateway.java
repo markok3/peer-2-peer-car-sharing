@@ -9,7 +9,6 @@ import com.carsharing.balances.domain.model.GatewayReference;
 import com.carsharing.balances.domain.model.HostId;
 import com.carsharing.balances.domain.model.PayoutId;
 import java.util.Map;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -46,7 +45,7 @@ public class FakePayoutGateway implements IPayoutGateway {
 
     @Override
     public TransferResult transfer(PayoutId payout, String idempotencyKey, GatewayReference account, long amountMinor,
-                                   String currency, GatewayReference source, UUID tripPayment) {
+                                   String currency, GatewayReference source, String transferGroup) {
         log.info("Fake transfer of {} {} to {} for payout {}", amountMinor, currency, account, payout);
         return TransferResult.sent(new GatewayReference("fake_transfer_" + idempotencyKey));
     }

@@ -1,5 +1,7 @@
 package com.carsharing.claims.application.service.impl;
 
+import com.carsharing.claims.ClaimPayment;
+import com.carsharing.claims.ClaimPayments;
 import com.carsharing.claims.application.dto.ClaimStatsResponse;
 import com.carsharing.claims.application.dto.ClaimSummaryResponse;
 import com.carsharing.claims.application.dto.ClaimTextRequest;
@@ -20,6 +22,7 @@ import com.carsharing.shared.security.AuthenticatedUser;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +47,7 @@ public class StaffClaimServiceImpl implements IStaffClaimService {
     private final DamageClaimRepository claims;
     private final ClaimPhotoRepository claimPhotos;
     private final ClaimDtoMapper mapper;
+    private final ClaimPayments payments;
     private final Clock clock;
 
     @Override
@@ -60,9 +64,10 @@ public class StaffClaimServiceImpl implements IStaffClaimService {
         Sort order = statuses.equals(Set.of(ClaimStatus.IN_REVIEW))
                 ? Sort.by(Sort.Direction.ASC, "inReviewSince")
                 : Sort.by(Sort.Direction.DESC, "lastActivityAt");
-        return claims.findAll(filter, PageRequest.of(0, MAX_RESULTS, order)).stream()
-                .map(mapper::toSummary)
-                .toList();
+        List<DamageClaim> found = claims.findAll(filter, PageRequest.of(0, MAX_RESULTS, order)).getContent();
+        Map<UUID, ClaimPayment> paid = payments.paymentsOf(found.stream().map(claim -> claim.getId().value())
+                .toList());
+        return found.stream().map(claim -> mapper.toSummary(claim, paid)).toList();
     }
 
     @Override
@@ -99,7 +104,8 @@ public class StaffClaimServiceImpl implements IStaffClaimService {
         List<ClaimPhoto> images = claim.photoIds().isEmpty()
                 ? List.of()
                 : claimPhotos.findByIdIn(claim.photoIds().stream().map(mapper::toImageId).toList());
-        return mapper.toResponse(claim, Party.STAFF, DamageClaimServiceImpl.byId(images), now);
+        return mapper.toResponse(claim, Party.STAFF, DamageClaimServiceImpl.byId(images),
+                payments.paymentsOf(List.of(claim.getId().value())), now);
     }
 
     private DamageClaim existing(ClaimId id) {

@@ -9,5 +9,6 @@ import java.util.UUID;
 public record ClaimSummaryResponse(UUID id, UUID bookingId, UUID listingId, String carName, UUID hostId,
                                    String hostName, UUID renterId, String renterName, LocalDate tripEndDate,
                                    String status, BigDecimal claimedAmount, BigDecimal owedAmount, String currency,
-                                   int itemCount, Instant filedAt, Instant answerDueAt, Instant lastActivityAt) {
+                                   int itemCount, Instant filedAt, Instant answerDueAt, Instant lastActivityAt,
+                                   ClaimPaymentResponse payment) {
 }

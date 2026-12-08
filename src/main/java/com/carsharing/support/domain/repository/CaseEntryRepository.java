@@ -5,6 +5,7 @@ import com.carsharing.support.domain.model.CaseEntry;
 import com.carsharing.support.domain.model.CaseEntryId;
 import com.carsharing.support.domain.model.SupportCaseId;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.repository.Repository;
 
@@ -15,6 +16,9 @@ import org.springframework.data.repository.Repository;
 public interface CaseEntryRepository extends Repository<CaseEntry, CaseEntryId> {
 
     CaseEntry save(CaseEntry entry);
+
+    /** Whether a system line from this event was already added (claims v2). */
+    boolean existsBySourceEventId(UUID sourceEventId);
 
     /** The newest entries of a case, newest first (staff: notes included). */
     List<CaseEntry> findByCaseIdOrderBySequenceDesc(SupportCaseId caseId, Limit limit);

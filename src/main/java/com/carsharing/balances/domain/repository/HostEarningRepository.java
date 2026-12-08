@@ -1,5 +1,6 @@
 package com.carsharing.balances.domain.repository;
 
+import com.carsharing.balances.domain.enums.EarningKind;
 import com.carsharing.balances.domain.enums.EarningStatus;
 import com.carsharing.balances.domain.model.BookingId;
 import com.carsharing.balances.domain.model.HostEarning;
@@ -24,7 +25,10 @@ public interface HostEarningRepository extends Repository<HostEarning, HostEarni
     Optional<HostEarning> findByTripPaymentId(UUID tripPaymentId);
 
     /** At most one per booking (unique). */
-    Optional<HostEarning> findByBookingId(BookingId bookingId);
+    Optional<HostEarning> findByBookingIdAndKind(BookingId bookingId, EarningKind kind);
+
+    /** The earning of a damage claim's payment (claims v2). */
+    Optional<HostEarning> findByClaimId(UUID claimId);
 
     /** The host's latest earnings, newest trip first. */
     List<HostEarning> findTop100ByHostIdOrderByChargedAtDesc(HostId hostId);

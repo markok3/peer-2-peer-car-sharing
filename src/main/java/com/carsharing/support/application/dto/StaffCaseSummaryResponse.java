@@ -18,5 +18,5 @@ public record StaffCaseSummaryResponse(UUID id, RequesterKind requesterKind, UUI
                                        UUID bookingId, UUID listingId, String listingCarName,
                                        String lastPreview, EntryAuthor lastAuthor,
                                        Instant lastActivityAt, Instant openedAt, Instant replyDueAt,
-                                       boolean breached, Integer satisfactionRating) {
+                                       boolean breached, Integer satisfactionRating, UUID claimId) {
 }

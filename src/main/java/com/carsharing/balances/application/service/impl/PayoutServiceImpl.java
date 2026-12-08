@@ -100,7 +100,7 @@ public class PayoutServiceImpl implements IPayoutService {
         }
         Payout payout = toSend.get();
         TransferResult result = gateway.transfer(payout.getId(), payout.idempotencyKey(), payout.getDestination(),
-                payout.getAmountMinor(), payout.getCurrency(), payout.getSource(), earning.get().getTripPaymentId());
+                payout.getAmountMinor(), payout.getCurrency(), payout.getSource(), earning.get().transferGroup());
         inTransaction(() -> finish(payout.getId(), result));
     }
 

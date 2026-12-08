@@ -1,6 +1,7 @@
 package com.carsharing.balances.application.service;
 
 import com.carsharing.balances.domain.model.HostEarningId;
+import com.carsharing.payments.events.ClaimChargePaid;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentDisputeClosed;
 import com.carsharing.payments.events.TripPaymentDisputed;
@@ -17,6 +18,9 @@ public interface IHostEarningService {
 
     /** Money went back to the renter: taken back from the fee and the host's share. */
     void tripRefunded(TripPaymentRefunded event);
+
+    /** A renter paid for a damage claim (claims v2): the host earns all of it. Idempotent by the claim. */
+    void claimPaid(ClaimChargePaid event);
 
     /** A renter's bank disputes the trip's payment: the money is held against the host, whose payouts stop. */
     void disputeOpened(TripPaymentDisputed event);
