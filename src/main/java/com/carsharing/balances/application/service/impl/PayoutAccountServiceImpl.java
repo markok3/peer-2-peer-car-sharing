@@ -3,14 +3,15 @@ package com.carsharing.balances.application.service.impl;
 import com.carsharing.balances.application.dto.OnboardingSessionResponse;
 import com.carsharing.balances.application.dto.PayoutAccountResponse;
 import com.carsharing.balances.application.mapper.BalancesDtoMapper;
-import com.carsharing.balances.application.port.IHostDirectory;
 import com.carsharing.balances.application.port.IPayoutGateway;
 import com.carsharing.balances.application.port.PayoutAccountState;
 import com.carsharing.balances.application.service.IPayoutAccountService;
 import com.carsharing.balances.domain.model.GatewayReference;
 import com.carsharing.balances.domain.model.HostId;
 import com.carsharing.balances.domain.model.PayoutAccount;
+import com.carsharing.balances.domain.model.PayoutHost;
 import com.carsharing.balances.domain.repository.PayoutAccountRepository;
+import com.carsharing.balances.domain.repository.PayoutHostRepository;
 import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,17 +38,18 @@ public class PayoutAccountServiceImpl implements IPayoutAccountService {
 
     private final PayoutAccountRepository accounts;
     private final IPayoutGateway gateway;
-    private final IHostDirectory hosts;
+    private final PayoutHostRepository payoutHosts;
     private final BalancesDtoMapper mapper;
     private final Clock clock;
     private final TransactionTemplate transactions;
 
-    public PayoutAccountServiceImpl(PayoutAccountRepository accounts, IPayoutGateway gateway, IHostDirectory hosts,
+    public PayoutAccountServiceImpl(PayoutAccountRepository accounts, IPayoutGateway gateway,
+                                    PayoutHostRepository payoutHosts,
                                     BalancesDtoMapper mapper, Clock clock,
                                     PlatformTransactionManager transactionManager) {
         this.accounts = accounts;
         this.gateway = gateway;
-        this.hosts = hosts;
+        this.payoutHosts = payoutHosts;
         this.mapper = mapper;
         this.clock = clock;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -106,7 +108,7 @@ public class PayoutAccountServiceImpl implements IPayoutAccountService {
         if (existing.isPresent()) {
             return existing.get();
         }
-        String email = hosts.emailOf(host.value()).orElse(null);
+        String email = payoutHosts.findById(host).map(PayoutHost::getEmail).orElse(null);
         PayoutAccountState state = gateway.openAccount(host, email);
         try {
             inTransaction(() -> accounts.save(PayoutAccount.open(host, state.account(), clock.instant())));

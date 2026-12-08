@@ -275,9 +275,13 @@ public class HostAccountServiceImpl implements IHostAccountService {
         return respond(hosts.save(host));
     }
 
-    /** The response, with what is still missing (Balances says whether the payout account is ready). */
+    /**
+     * The response, with what is still missing. Only an onboarding host needs Balances' answer on the payout account;
+     * reading an active host's own account never waits on Balances (context map decisions v1).
+     */
     private HostAccountResponse respond(HostAccount host) {
-        return mapper.toResponse(host, payoutReadiness.isReady(host.getId().value()));
+        boolean payoutAccountReady = !host.isOnboarding() || payoutReadiness.isReady(host.getId().value());
+        return mapper.toResponse(host, payoutAccountReady);
     }
 
     private HostAccount load(UUID hostId) {
