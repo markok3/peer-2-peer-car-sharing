@@ -69,6 +69,9 @@ public class CaseEntry extends BaseAggregateRoot {
 
     private Instant writtenAt;
 
+    /** The other module's event this system line came from, so a redelivered event adds nothing (claims v2). */
+    private UUID sourceEventId;
+
     private CaseEntry(CaseEntryId id, SupportCaseId caseId, long sequence, EntryAuthor authorRole, UUID authorId,
                       String authorName, EntryVisibility visibility, String text, Instant writtenAt) {
         this.id = Guard.notNull(id, "id");
@@ -93,6 +96,13 @@ public class CaseEntry extends BaseAggregateRoot {
                              EntryVisibility visibility, String text, Instant now) {
         return new CaseEntry(id, caseId, sequence, EntryAuthor.AGENT, agent.agentId(), agent.name(), visibility,
                 text, now);
+    }
+
+    static CaseEntry bySystemFor(UUID sourceEventId, CaseEntryId id, SupportCaseId caseId, long sequence,
+                                 String text, Instant now) {
+        CaseEntry entry = bySystem(id, caseId, sequence, EntryVisibility.INTERNAL, text, now);
+        entry.sourceEventId = Guard.notNull(sourceEventId, "sourceEventId");
+        return entry;
     }
 
     static CaseEntry bySystem(CaseEntryId id, SupportCaseId caseId, long sequence, EntryVisibility visibility,
