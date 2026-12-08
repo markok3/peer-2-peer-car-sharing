@@ -42,6 +42,7 @@ final class AccountRestrictionEmails {
             case "POLICY_BREACH" -> "a breach of our policies";
             case "PAYMENT_ABUSE" -> "misuse of payments";
             case "FALSE_IDENTITY" -> "false or someone else's identity details";
+            case "UNPAID_CLAIM" -> "a damage claim you left unpaid";
             default -> "another breach of our terms";
         };
     }
