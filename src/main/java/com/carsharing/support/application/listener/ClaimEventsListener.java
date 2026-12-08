@@ -1,0 +1,109 @@
+package com.carsharing.support.application.listener;
+
+import com.carsharing.claims.events.DamageClaimAnswered;
+import com.carsharing.claims.events.DamageClaimDecided;
+import com.carsharing.claims.events.DamageClaimFiled;
+import com.carsharing.claims.events.DamageClaimWithdrawn;
+import com.carsharing.payments.events.ClaimChargePaid;
+import com.carsharing.support.application.service.IClaimCaseService;
+import com.carsharing.support.domain.enums.ClaimCaseStage;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.stereotype.Component;
+
+/**
+ * Every damage claim is support's work from the start (claims v2, like an escalated Airbnb Resolution Center
+ * request): filing it opens a staff-only case about the host, and each step of the claim and its payment adds a line
+ * and moves the case. Claims and Payments decide; Support only follows.
+ */
+@Component("supportClaimEventsListener")
+@RequiredArgsConstructor
+public class ClaimEventsListener {
+
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT)
+            .withZone(ZoneOffset.UTC);
+
+    private final IClaimCaseService claimCases;
+
+    @ApplicationModuleListener
+    void on(DamageClaimFiled event) {
+        claimCases.claimFiled(event.eventId(), event.claimId(), event.hostId(), event.hostName(), event.bookingId(),
+                subject(event.carName(), money(event.claimedAmount(), event.currency())),
+                ("%s filed a damage claim of %s for the %s. The renter can accept or dispute it until %s; nothing to "
+                        + "do until then. Claim %s.").formatted(event.hostName(),
+                        money(event.claimedAmount(), event.currency()), event.carName(), when(event.answerDueAt()),
+                        event.claimId()));
+    }
+
+    @ApplicationModuleListener
+    void on(DamageClaimAnswered event) {
+        String claimed = money(event.claimedAmount(), event.currency());
+        String subject = subject(event.carName(), claimed);
+        switch (event.answer()) {
+            case "ACCEPTED" -> progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject,
+                    "The renter accepted the claim of %s. Waiting for the renter's payment.".formatted(claimed),
+                    ClaimCaseStage.WAITING);
+            case "DISPUTED" -> progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject,
+                    "The renter disputed the claim. Decide it on the claim's page.", ClaimCaseStage.NEEDS_DECISION);
+            default -> progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject,
+                    "The renter didn't answer in time. Decide the claim on its page.", ClaimCaseStage.NEEDS_DECISION);
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(DamageClaimDecided event) {
+        String claimed = money(event.claimedAmount(), event.currency());
+        boolean denied = Objects.isNull(event.approvedAmount()) || event.approvedAmount().signum() == 0;
+        String line = denied
+                ? "Decided: denied (%s). The renter owes nothing.".formatted(label(event.reason()))
+                : "Decided: %s of %s approved (%s). Waiting for the renter's payment.".formatted(
+                        money(event.approvedAmount(), event.currency()), claimed, label(event.reason()));
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(), subject(event.carName(), claimed),
+                line, denied ? ClaimCaseStage.SETTLED : ClaimCaseStage.WAITING);
+    }
+
+    @ApplicationModuleListener
+    void on(DamageClaimWithdrawn event) {
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(),
+                "Damage claim: " + event.carName(), "The host withdrew the claim.", ClaimCaseStage.SETTLED);
+    }
+
+    @ApplicationModuleListener
+    void on(ClaimChargePaid event) {
+        String paid = money(BigDecimal.valueOf(event.amountMinor(), 2), event.currency());
+        progress(event.eventId(), event.claimId(), event.hostId(), event.bookingId(),
+                subject(event.carName(), paid),
+                "The renter paid %s. It is in the host's balance and goes out with their payouts.".formatted(paid),
+                ClaimCaseStage.SETTLED);
+    }
+
+    private void progress(UUID eventId, UUID claimId, UUID hostId,
+                          UUID bookingId, String subject, String line, ClaimCaseStage stage) {
+        claimCases.claimProgressed(eventId, claimId, hostId, bookingId, subject, line, stage);
+    }
+
+    private static String subject(String carName, String amount) {
+        return "Damage claim: %s, %s".formatted(carName, amount);
+    }
+
+    private static String money(BigDecimal amount, String currency) {
+        return "%s %s".formatted(Objects.requireNonNullElse(amount, BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP)
+                .toPlainString(), Objects.requireNonNullElse(currency, "").toUpperCase(Locale.ROOT));
+    }
+
+    private static String when(Instant at) {
+        return Objects.isNull(at) ? "the deadline" : WHEN.format(at);
+    }
+
+    private static String label(String value) {
+        return Objects.isNull(value) ? "no reason given" : value.toLowerCase(Locale.ROOT).replace('_', ' ');
+    }
+}

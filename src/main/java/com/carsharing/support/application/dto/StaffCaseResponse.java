@@ -15,7 +15,7 @@ import java.util.UUID;
  * knows it). {@code requesterRead}: the requester has read support's latest reply. {@code requesterAccountState}:
  * {@code SUSPENDED}, {@code TERMINATED} or {@code CLOSED} as the account's owner reported it, {@code null} while the
  * account is usable. {@code restrictedBy}: the staff member who suspended or terminated the requester; that agent can't
- * reply to or take an appeal (support v6).
+ * reply to or take an appeal (support v6). {@code claimId}: the damage claim this internal case follows (claims v2).
  */
 public record StaffCaseResponse(UUID id, RequesterKind requesterKind, UUID requesterId, String requesterName,
                                 RequesterAccountState requesterAccountState, UUID restrictedBy,
@@ -26,5 +26,5 @@ public record StaffCaseResponse(UUID id, RequesterKind requesterKind, UUID reque
                                 EntryAuthor lastAuthor, Instant lastActivityAt, Instant openedAt,
                                 Instant awaitingReplySince, Instant replyDueAt, boolean breached,
                                 Instant firstRepliedAt, Instant solvedAt, Instant closedAt, long lastSequence,
-                                boolean requesterRead, SatisfactionResponse satisfaction) {
+                                boolean requesterRead, SatisfactionResponse satisfaction, UUID claimId) {
 }
