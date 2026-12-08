@@ -3,6 +3,7 @@ package com.carsharing.hosts.events;
 import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * Staff lifted a suspension or termination (support v6, usually after an appeal): the host is back in the status
@@ -12,6 +13,7 @@ import java.util.UUID;
  * @param reinstatedBy the staff member who lifted it
  * @param note         why, as the host reads it; may be {@code null}
  */
+@Externalized("carsharing.hosts.host-accounts::#{hostId()}")
 public record HostReinstated(UUID eventId, Instant occurredAt, UUID hostId, UUID reinstatedBy, String note)
         implements DomainEvent {
 

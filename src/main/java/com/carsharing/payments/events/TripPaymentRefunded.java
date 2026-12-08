@@ -3,6 +3,7 @@ package com.carsharing.payments.events;
 import com.carsharing.shared.domain.DomainEvent;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * Money was paid back to the renter's card. Balances (slice 4) reduces the host's earning by it.
@@ -13,6 +14,7 @@ import java.util.UUID;
  * @param refundReference    the refund at the payment provider (opaque; reconciliation matches the provider's
  *                           records with it)
  */
+@Externalized("carsharing.payments.trip-payments::#{tripPaymentId()}")
 public record TripPaymentRefunded(UUID eventId, Instant occurredAt, UUID tripPaymentId, UUID refundId,
                                   UUID bookingId, UUID renterId, UUID hostId, long amountMinor,
                                   long refundedTotalMinor, long chargedMinor, String currency, String reason,

@@ -5,6 +5,7 @@ import com.carsharing.shared.domain.Money;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.springframework.modulith.events.Externalized;
 
 /**
  * The host accepted the renter's request to return early: the car is now due on {@code returnDate} instead of
@@ -14,6 +15,7 @@ import java.util.UUID;
  * @param refund  what the host will give back for the unused days once the car is back; zero for nothing
  * @param message the host's note to the renter; may be {@code null}
  */
+@Externalized("carsharing.booking.bookings::#{bookingId()}")
 public record EarlyReturnAccepted(UUID eventId, Instant occurredAt, UUID bookingId, UUID listingId, UUID renterId,
                                   UUID hostId, LocalDate startDate, LocalDate returnDate, LocalDate bookedReturnDate,
                                   Money refund, String message, String carName)
