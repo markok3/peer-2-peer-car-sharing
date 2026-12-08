@@ -3,6 +3,7 @@ package com.carsharing.listing.domain.model;
 import com.carsharing.listing.domain.enums.Airport;
 import com.carsharing.listing.domain.enums.CarUsage;
 import com.carsharing.listing.domain.enums.Feature;
+import com.carsharing.listing.domain.enums.ListingRemovalReason;
 import com.carsharing.listing.domain.enums.ListingStatus;
 import com.carsharing.listing.domain.enums.ListingStep;
 import com.carsharing.listing.domain.enums.MonthlySharingTarget;
@@ -18,6 +19,8 @@ import com.carsharing.listing.events.ListingBookingTermsChanged;
 import com.carsharing.listing.events.ListingDelisted;
 import com.carsharing.listing.events.ListingPaused;
 import com.carsharing.listing.events.ListingPriceChanged;
+import com.carsharing.listing.events.ListingRemoved;
+import com.carsharing.listing.events.ListingRestored;
 import com.carsharing.listing.events.ListingSummaryChanged;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
@@ -32,6 +35,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collection;
@@ -82,6 +86,8 @@ public class Listing extends BaseAggregateRoot {
     public static final int MAX_PHOTOS = 20;
     public static final int MIN_PHOTOS = 1;
     public static final int MAX_CAR_AGE_YEARS = 20;
+    /** Longest note to the host when our team restores a removed listing. */
+    public static final int MAX_RESTORATION_NOTE = 1000;
     public static final int MAX_DESCRIPTION_LENGTH = 2000;
 
     @EmbeddedId
@@ -187,6 +193,15 @@ public class Listing extends BaseAggregateRoot {
 
     @Enumerated(EnumType.STRING)
     private ListingStatus status;
+
+    /** Set while our team has removed the listing (support v6); all {@code removal_*} columns NULL otherwise. */
+    @Embedded
+    @AttributeOverride(name = "reason", column = @Column(name = "removal_reason"))
+    @AttributeOverride(name = "statement", column = @Column(name = "removal_statement"))
+    @AttributeOverride(name = "removedBy", column = @Column(name = "removal_by"))
+    @AttributeOverride(name = "removedAt", column = @Column(name = "removal_at"))
+    @AttributeOverride(name = "statusBefore", column = @Column(name = "removal_status_before"))
+    private ListingRemoval removal;
 
     private Listing(ListingId id, HostId hostId) {
         this.id = Guard.notNull(id, "id");
@@ -390,7 +405,59 @@ public class Listing extends BaseAggregateRoot {
             case ACTIVE -> throw new BusinessRuleViolationException("Listing %s is already active".formatted(id));
             case PAUSED -> throw new BusinessRuleViolationException(
                     "Listing %s is paused; resume it instead".formatted(id));
+            case REMOVED -> throw removedByStaff();
         }
+    }
+
+    // --- Removal by our team (support v6) ---------------------------------------------------------------------------
+
+    /**
+     * Our team takes the listing off the platform, whatever its status, with a statement of reasons for the host. A car
+     * on the market is delisted for everyone who copied it ({@code ListingDelisted}: Booking closes its calendar,
+     * Favourites shows it as not available); trips already booked stay. Only staff restore it.
+     */
+    public void removeByStaff(ListingRemovalReason reason, String statement, UUID staffId, Instant now) {
+        if (status == ListingStatus.REMOVED) {
+            throw new BusinessRuleViolationException("This listing is already removed");
+        }
+        ListingRemoval newRemoval = new ListingRemoval(reason, statement, staffId, now, status);
+        boolean onTheMarket = status == ListingStatus.ACTIVE || status == ListingStatus.PAUSED;
+        this.removal = newRemoval;
+        this.status = ListingStatus.REMOVED;
+        if (onTheMarket) {
+            registerEvent(ListingDelisted.of(id.value()));
+        }
+        registerEvent(ListingRemoved.of(id.value(), hostId.value(), carName(), reason.name(),
+                newRemoval.statement(), staffId));
+    }
+
+    /**
+     * Our team lifts the removal. A listing that was on the market comes back paused, so the host decides when it is
+     * bookable again (resume); one still being written or waiting for the host's activation goes back to that.
+     */
+    public void restoreByStaff(UUID staffId, String note) {
+        if (status != ListingStatus.REMOVED || Objects.isNull(removal)) {
+            throw new BusinessRuleViolationException("Only a removed listing can be restored");
+        }
+        if (Objects.nonNull(note) && note.strip().length() > MAX_RESTORATION_NOTE) {
+            throw new BusinessRuleViolationException(
+                    "The note to the host is at most %d characters".formatted(MAX_RESTORATION_NOTE));
+        }
+        ListingStatus before = removal.statusBefore();
+        this.status = before == ListingStatus.IN_PROGRESS || before == ListingStatus.SUBMITTED
+                || before == ListingStatus.DELISTED ? before : ListingStatus.PAUSED;
+        this.removal = null;
+        registerEvent(ListingRestored.of(id.value(), hostId.value(), carName(), staffId,
+                Objects.isNull(note) || note.isBlank() ? null : note.strip()));
+    }
+
+    public boolean isRemoved() {
+        return status == ListingStatus.REMOVED;
+    }
+
+    private BusinessRuleViolationException removedByStaff() {
+        return new BusinessRuleViolationException(
+                "Our team removed this listing; contact support to have it restored");
     }
 
     /** The host account was activated: a submitted listing goes live. Idempotent. */
@@ -411,6 +478,9 @@ public class Listing extends BaseAggregateRoot {
 
     /** A paused listing becomes active again, if the host may still list cars. */
     public void resume(Host owner) {
+        if (status == ListingStatus.REMOVED) {
+            throw removedByStaff();
+        }
         if (status != ListingStatus.PAUSED) {
             throw new BusinessRuleViolationException("Only a paused listing can be resumed");
         }
