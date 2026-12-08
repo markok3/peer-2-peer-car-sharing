@@ -198,6 +198,7 @@ app:
     unlinked-holds-check: PT5M                    # how often holds no booking used (after 30 minutes) are released
     pending-refunds-check: PT10M                  # how often refunds still on their way are finished or re-read
     zone: ${BOOKING_ZONE:Europe/Skopje}           # same as app.booking.zone: the refund policy counts trip days in it
+    goodwill-agent-limit: ${PAYMENTS_GOODWILL_AGENT_LIMIT:100} # support v6: most an agent gives back per trip; above, a supervisor
     stripe:
       secret-key: ${STRIPE_SECRET_KEY:}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}

@@ -14,6 +14,7 @@ import com.carsharing.payments.events.TripPaymentVoided;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
+import com.carsharing.shared.domain.ForbiddenOperationException;
 import com.carsharing.shared.domain.Guard;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.CascadeType;
@@ -442,6 +443,43 @@ public class TripPayment extends BaseAggregateRoot {
         Refund refund = Refund.request(refundId, id, due, Refund.EARLY_RETURN, Guard.notNull(now, "now"));
         refunds.add(refund);
         return Optional.of(refund);
+    }
+
+    /**
+     * Our support team gives {@code amount} back as a gesture (support v6), borne by the platform. Never more than is
+     * still refundable; an agent gives at most {@code agentLimit} per trip in all (goodwill refunds that didn't fail),
+     * above that only a supervisor.
+     */
+    public Refund refundGoodwill(RefundId refundId, Amount amount, UUID staffId, boolean bySupervisor,
+                                 Amount agentLimit, String note, UUID caseId, Instant now) {
+        Guard.notNull(amount, "amount");
+        if (!status.isCharged()) {
+            throw new BusinessRuleViolationException("Only a charged trip can get a goodwill refund (" + status + ")");
+        }
+        if (!amount.currency().equals(this.amount.currency())) {
+            throw new BusinessRuleViolationException("Refunds are in %s, the trip's currency"
+                    .formatted(this.amount.currency()));
+        }
+        if (amount.minor() <= 0) {
+            throw new BusinessRuleViolationException("A goodwill refund must pay something back");
+        }
+        if (amount.minor() > refundableMinor()) {
+            throw new BusinessRuleViolationException("At most %s %s can still be paid back for this trip"
+                    .formatted(new Amount(refundableMinor(), this.amount.currency()).major(), this.amount.currency()));
+        }
+        if (!bySupervisor && goodwillRefundedMinor() + amount.minor() > agentLimit.minor()) {
+            throw new ForbiddenOperationException("Goodwill refunds above %s %s per trip need a supervisor"
+                    .formatted(agentLimit.major(), agentLimit.currency()));
+        }
+        Refund refund = Refund.goodwill(refundId, id, amount.minor(), staffId, note, caseId, Guard.notNull(now, "now"));
+        refunds.add(refund);
+        return refund;
+    }
+
+    /** What our support team gave back as goodwill so far (refunds that didn't fail). */
+    public long goodwillRefundedMinor() {
+        return refunds.stream().filter(Refund::isGoodwill).filter(refund -> !refund.isFailed())
+                .mapToLong(Refund::getAmountMinor).sum();
     }
 
     /** Charged minus paid back minus refunds still on their way. */
