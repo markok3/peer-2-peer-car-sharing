@@ -17,7 +17,7 @@ import java.util.UUID;
  *                               before that, on delivered trips and on trips booked before map location v1
  * @param delivery               delivery v1: where the host brings the car and its fee; {@code null} for pick-up
  * @param responseDeadline       requests only: when the request expires unless the host answers
- * @param cancelledBy            cancelled bookings only: RENTER or HOST
+ * @param cancelledBy            cancelled bookings only: RENTER, HOST or SUPPORT (our team, support v6)
  * @param overlapsPendingRequest hosts' lists only: another request for this car asks for some of the same days
  * @param hostFirstName          the host's first name, {@code null} until Booking has heard of the host's profile
  * @param hostPhotoUrl           the host's profile photo thumbnail, {@code null} when the host has none
