@@ -233,6 +233,26 @@ The reasoning, the sources (Vernon, Newman, Microsoft's DDD guide, Team Topologi
 | 19-microservices-grouping-v1-by-the-book | The eight services, the contexts inside each, the events and the synchronous calls between them, the extraction order and the open decisions |
 | diagrams-viewer-v4-microservices-grouping-v1.html | Every diagram, with the grouping as the first tab. The v3 viewer is unchanged |
 
+## Microservices grouping v2: an independent review (Media first)
+
+Question asked: "Use the books and research again whether you would move it like that."
+
+Checked against Newman, Evans and Vernon, Richardson, Fowler and Dehghani, and Team Topologies, and against the
+runtime calls on main. The verdict is in `docs/architecture/microservices-grouping-v2-review-media-first.md`.
+
+- The eight services stay as in v1. Trips keeps Booking, Payments, Trip inspections and Damage claims. The reason
+  is that all three two-way pairs inside it (Booking ⇄ Payments, Booking ⇄ Inspections, Claims ⇄ Payments) are on
+  write paths at runtime.
+- The order changes: step 0 (broker and contact copies) inside the monolith, then Media first and Notifications
+  second. Notifications is not a pure consumer: it makes three contact lookups and follows 53 event types.
+- Host payouts needs an audit driver. It uses the same Stripe key as Payments, so security is not a reason.
+- Two new open decisions: D5 (Messaging presence in memory) and D6 (broker and event contracts).
+
+| File | What it shows |
+|------|---------------|
+| 19-microservices-grouping-v2-review-media-first | The same eight services with the v2 order, the runtime reasons behind Trips, step 0 and the decisions D1 to D6 |
+| diagrams-viewer-v5-microservices-grouping-v2-review.html | Every diagram, with the v2 review as the first tab. The v4 viewer is unchanged |
+
 ## Frontend counterpart
 
 In the frontend repository, `docs/screenshots/login-v1-double-slider/` holds the
