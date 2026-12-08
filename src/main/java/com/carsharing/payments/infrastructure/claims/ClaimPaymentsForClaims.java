@@ -26,6 +26,8 @@ public class ClaimPaymentsForClaims implements ClaimPayments {
 
     private static ClaimPayment toPayment(ClaimChargeResponse charge) {
         return new ClaimPayment(charge.claimId(), charge.status(), charge.amount().amount(),
-                charge.amount().currency(), charge.paidAt());
+                charge.amount().currency(), charge.paidAt(), charge.payBy(), charge.overdue(),
+                charge.autoChargeAllowed(), charge.cardLast4(), charge.nextAutomaticChargeAt(), charge.autoAttempts(),
+                charge.lastFailure(), charge.escalatedAt(), charge.coveredAt());
     }
 }

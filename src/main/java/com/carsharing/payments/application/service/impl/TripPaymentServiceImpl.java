@@ -31,6 +31,9 @@ import com.carsharing.payments.domain.model.SavedCard;
 import com.carsharing.payments.domain.model.SavedCardId;
 import com.carsharing.payments.domain.model.TripPayment;
 import com.carsharing.payments.domain.model.TripPaymentId;
+import com.carsharing.payments.domain.enums.ClaimChargeStatus;
+import com.carsharing.payments.domain.model.ClaimDebts;
+import com.carsharing.payments.domain.repository.ClaimChargeRepository;
 import com.carsharing.payments.domain.repository.PaymentProfileRepository;
 import com.carsharing.payments.domain.repository.TripPaymentRepository;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
@@ -79,6 +82,7 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
 
     private final TripPaymentRepository payments;
     private final PaymentProfileRepository profiles;
+    private final ClaimChargeRepository claimCharges;
     private final ITripQuotes tripQuotes;
     private final IPaymentGateway gateway;
     private final TripPaymentDtoMapper mapper;
@@ -107,6 +111,9 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
         PaymentProfile profile = profiles.findById(renterId)
                 .orElseThrow(() -> new BusinessRuleViolationException("Add a card first"));
         Instant now = clock.instant();
+        // Claims v3: no new trip while a damage claim is overdue (Booking can't ask us, so the hold is refused here).
+        new ClaimDebts(claimCharges.findByRenterIdAndStatusNot(renterId, ClaimChargeStatus.PAID))
+                .ensureNoneOverdue(now, properties.claimCollectionPolicy());
         SavedCard card = profile.startTripPayment(new SavedCardId(request.paymentMethodId()), YearMonth.now(clock),
                 now);
         DeliveryPlace delivery = mapper.toDeliveryPlace(request.delivery());
@@ -118,6 +125,9 @@ public class TripPaymentServiceImpl implements ITripPaymentService {
         TripPayment payment = TripPayment.start(TripPaymentId.newId(), renterId, quote.listingId(), quote.hostId(),
                 quote.period(), quote.carName(), quote.price(), card, properties.settlementCurrency(), now);
         payment.deliverTo(delivery, quote.deliveryFee());
+        if (Boolean.TRUE.equals(request.claimChargesConsent())) {
+            payment.acceptClaimTerms(properties.claimCollectionPolicy(), now);
+        }
         profiles.save(profile);
         payments.save(payment);
         return new Started(payment.getId(), profile.getPayer(), card.getGatewayReference(), payment.getAmount());

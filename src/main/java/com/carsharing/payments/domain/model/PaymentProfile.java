@@ -200,6 +200,16 @@ public class PaymentProfile extends BaseAggregateRoot {
         return card;
     }
 
+    /**
+     * Claims v3: the card an overdue damage claim is charged to without the renter: the trip's card while it is saved
+     * and unexpired, otherwise their default (or newest) usable card.
+     */
+    public Optional<SavedCard> cardForAutomaticCharge(SavedCardId tripCard, YearMonth thisMonth) {
+        return activeCards().stream()
+                .filter(card -> !card.getDetails().isExpiredIn(thisMonth))
+                .min(Comparator.comparing((SavedCard card) -> !card.getId().equals(tripCard)));
+    }
+
     /** Any card of this profile, removed ones too (to forget a removed card at the provider). */
     public SavedCard card(SavedCardId cardId) {
         return cards.stream().filter(card -> card.getId().equals(cardId)).findFirst()

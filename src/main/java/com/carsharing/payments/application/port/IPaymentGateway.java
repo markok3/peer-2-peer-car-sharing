@@ -70,6 +70,15 @@ public interface IPaymentGateway {
     HoldResult chargeClaim(ClaimChargeId claim, String idempotencyKey, GatewayReference payer, GatewayReference card,
                            Amount amount);
 
+    /**
+     * Charges {@code amount} on the renter's saved card without them (claims v3: an overdue damage claim, as they
+     * agreed at checkout): a merchant-initiated charge. {@code CAPTURED}, {@code PROCESSING} or {@code FAILED} (also
+     * when the bank wants the renter to confirm it: they pay in the Resolution centre then); never
+     * {@code ACTION_REQUIRED}. The same {@code idempotencyKey} is the same charge.
+     */
+    HoldResult chargeClaimOffSession(ClaimChargeId claim, String idempotencyKey, GatewayReference payer,
+                                     GatewayReference card, Amount amount);
+
     /** Cancels a claim charge still waiting for the renter (3-D Secure); a paid one is only read back. */
     HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent);
 
