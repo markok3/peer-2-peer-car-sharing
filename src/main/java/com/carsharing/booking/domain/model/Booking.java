@@ -189,6 +189,15 @@ public class Booking extends BaseAggregateRoot {
     @AttributeOverride(name = "instructions", column = @Column(name = "delivery_instructions"))
     private Delivery delivery;
 
+    /**
+     * Security deposit v1: what the renter leaves on their card during the trip, as the car asked when they booked;
+     * {@code null} for none (and on bookings from before).
+     */
+    @Embedded
+    @AttributeOverride(name = "amount", column = @Column(name = "security_deposit_amount"))
+    @AttributeOverride(name = "currency", column = @Column(name = "security_deposit_currency"))
+    private Money securityDeposit;
+
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
         this.id = Guard.notNull(id, "id");
@@ -219,6 +228,7 @@ public class Booking extends BaseAggregateRoot {
         booking.renterFirstName = renterFirstName;
         booking.dailyPrice = car.getDailyPrice();
         booking.delivery = delivery;
+        booking.securityDeposit = car.getSecurityDeposit();
         return booking;
     }
 
@@ -369,7 +379,12 @@ public class Booking extends BaseAggregateRoot {
     private void registerConfirmed(String confirmation) {
         registerEvent(BookingConfirmed.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
                 period.startDate(), period.endDate(), totalPrice, confirmation, carName(), city(),
-                paymentAuthorizationId, deliveryKind()));
+                paymentAuthorizationId, securityDeposit, deliveryKind()));
+    }
+
+    /** Whether the renter leaves a security deposit on their card for this trip (security deposit v1). */
+    public boolean hasSecurityDeposit() {
+        return Objects.nonNull(securityDeposit) && securityDeposit.isPositive();
     }
 
     /** The car's name as the renter booked it, or {@code null} on old bookings. */
@@ -542,8 +557,10 @@ public class Booking extends BaseAggregateRoot {
      *
      * @param checkInCompleted whether the renter completed the check-in inspection (asked through
      *                         {@link com.carsharing.booking.TripInspections})
+     * @param depositSecured   whether the security deposit is held on the renter's card (asked through
+     *                         {@link com.carsharing.booking.TripDeposits}); ignored when the trip has none
      */
-    public void startTrip(UUID actor, LocalDate today, boolean checkInCompleted) {
+    public void startTrip(UUID actor, LocalDate today, boolean checkInCompleted, boolean depositSecured) {
         ensureRenter(actor, "start");
         if (status != BookingStatus.CONFIRMED) {
             throw new BusinessRuleViolationException("Only a confirmed trip can be started");
@@ -555,6 +572,10 @@ public class Booking extends BaseAggregateRoot {
         if (!checkInCompleted) {
             throw new BusinessRuleViolationException("Finish the check-in inspection of the car before you start "
                     + "the trip");
+        }
+        if (hasSecurityDeposit() && !depositSecured) {
+            throw new BusinessRuleViolationException("Hold the security deposit on your card before you start the "
+                    + "trip");
         }
         this.status = BookingStatus.IN_PROGRESS;
         registerEvent(TripStarted.of(id.value(), listingId.value(), renterId.value(), hostId.value(),

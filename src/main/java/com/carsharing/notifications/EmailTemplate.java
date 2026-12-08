@@ -104,6 +104,17 @@ public enum EmailTemplate {
     CLAIM_AUTO_CHARGED_RENTER("claim-auto-charged-renter", "carName", "amount", "paymentPath"),
     /** Claims v3: the renter didn't pay, so our protection fund paid the host. */
     CLAIM_COVERED_HOST("claim-covered-host", "carName", "amount", "claimPath"),
+    /** Security deposit v1: the deposit was put on hold on the renter's card before the trip. */
+    DEPOSIT_HELD_RENTER("deposit-held-renter", "carName", "amount", "cardLast4", "releaseAfter", "bookingId"),
+    /** Security deposit v1: the hold couldn't be renewed before it runs out; the renter renews it on the trip page. */
+    DEPOSIT_RENEWAL_FAILED_RENTER("deposit-renewal-failed-renter", "carName", "amount", "reason", "holdUntil",
+            "bookingId"),
+    /** Security deposit v1: the hold was released (no claim, claim closed, booking cancelled), or the rest refunded. */
+    DEPOSIT_RELEASED_RENTER("deposit-released-renter", "carName", "releaseLine", "bookingId"),
+    /** Security deposit v1: the host filed a damage claim, so the hold stays until it is settled. */
+    DEPOSIT_KEPT_FOR_CLAIM_RENTER("deposit-kept-for-claim-renter", "carName", "amount", "claimId"),
+    /** Security deposit v1: the deposit paid the damage claim, all or part of it. */
+    DEPOSIT_APPLIED_RENTER("deposit-applied-renter", "carName", "appliedLine", "remainderLine"),
     /** The requester's case reached support ({@code casePath}: the case page of the renter's or host's app). */
     SUPPORT_CASE_RECEIVED("support-case-received", "subject", "casePath"),
     /** An agent answered in the case thread. */
@@ -138,7 +149,8 @@ public enum EmailTemplate {
                  SUPPORT_URGENT_ALERT, SUPPORT_REPLY_OVERDUE, DAMAGE_CLAIM_FILED_RENTER, DAMAGE_CLAIM_ANSWERED_HOST,
                  DAMAGE_CLAIM_DECIDED_HOST, DAMAGE_CLAIM_DECIDED_RENTER, DAMAGE_CLAIM_WITHDRAWN_RENTER,
                  CLAIM_PAYMENT_REMINDER_RENTER, CLAIM_PAYMENT_OVERDUE_RENTER, CLAIM_AUTO_CHARGE_FAILED_RENTER,
-                 CLAIM_AUTO_CHARGED_RENTER, CLAIM_COVERED_HOST ->
+                 CLAIM_AUTO_CHARGED_RENTER, CLAIM_COVERED_HOST, DEPOSIT_HELD_RENTER, DEPOSIT_RENEWAL_FAILED_RENTER,
+                 DEPOSIT_RELEASED_RENTER, DEPOSIT_KEPT_FOR_CLAIM_RENTER, DEPOSIT_APPLIED_RENTER ->
                     EmailCategory.ACCOUNT;
             default -> EmailCategory.TRIP_UPDATES;
         };

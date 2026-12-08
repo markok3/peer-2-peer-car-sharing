@@ -5,5 +5,7 @@ public enum EarningKind {
     /** The host's share of a trip the renter paid for. */
     TRIP,
     /** What a renter paid for a damage claim: all of it is the host's. */
-    CLAIM
+    CLAIM,
+    /** The part of a renter's security deposit that paid a damage claim (security deposit v1): all of it is the host's. */
+    DEPOSIT
 }

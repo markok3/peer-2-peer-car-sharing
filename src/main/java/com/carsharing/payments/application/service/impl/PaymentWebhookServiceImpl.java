@@ -4,6 +4,7 @@ import com.carsharing.payments.application.port.GatewayEvent;
 import com.carsharing.payments.application.port.IPaymentGateway;
 import com.carsharing.payments.application.service.IPaymentWebhookService;
 import com.carsharing.payments.application.service.IClaimChargeService;
+import com.carsharing.payments.application.service.ISecurityDepositService;
 import com.carsharing.payments.application.service.ITripPaymentService;
 import com.carsharing.payments.domain.model.ProcessedGatewayEvent;
 import com.carsharing.payments.domain.repository.ProcessedGatewayEventRepository;
@@ -31,6 +32,7 @@ public class PaymentWebhookServiceImpl implements IPaymentWebhookService {
     private final ProcessedGatewayEventRepository processedEvents;
     private final ITripPaymentService tripPayments;
     private final IClaimChargeService claimCharges;
+    private final ISecurityDepositService deposits;
     private final Clock clock;
 
     @Override
@@ -53,12 +55,14 @@ public class PaymentWebhookServiceImpl implements IPaymentWebhookService {
         switch (event.kind()) {
             case HOLD_SUCCEEDED, HOLD_FAILED, HOLD_CANCELED, CHARGE_SUCCEEDED -> {
                 // A claim charge (claims v2) or else a trip payment's hold.
-                if (Objects.nonNull(event.reference()) && !claimCharges.refreshFromProvider(event.reference())) {
+                // A security deposit's hold (security deposit v1), a claim charge (claims v2) or a trip payment's hold.
+                if (Objects.nonNull(event.reference()) && !deposits.refreshFromProvider(event.reference())
+                        && !claimCharges.refreshFromProvider(event.reference())) {
                     tripPayments.refreshFromProvider(event.reference());
                 }
             }
             case REFUND_UPDATED -> {
-                if (Objects.nonNull(event.reference())) {
+                if (Objects.nonNull(event.reference()) && !deposits.refreshRefundFromProvider(event.reference())) {
                     tripPayments.refreshRefundFromProvider(event.reference());
                 }
             }

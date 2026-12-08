@@ -3,6 +3,9 @@ package com.carsharing.balances.application.listener;
 import com.carsharing.balances.application.service.IHostEarningService;
 import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargePaid;
+import com.carsharing.payments.events.SecurityDepositApplied;
+import com.carsharing.payments.events.SecurityDepositCaptured;
+import com.carsharing.payments.events.SecurityDepositRefunded;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentDisputeClosed;
 import com.carsharing.payments.events.TripPaymentDisputed;
@@ -36,6 +39,24 @@ public class PaymentsBalancesListener {
     @ApplicationModuleListener
     void on(ClaimChargeCoveredByPlatform event) {
         hostEarnings.claimCovered(event);
+    }
+
+    /** A renter's security deposit was taken for a damage claim (security deposit v1). */
+    @ApplicationModuleListener
+    void on(SecurityDepositCaptured event) {
+        hostEarnings.depositCaptured(event);
+    }
+
+    /** The taken deposit paid the claim, all or part of it. */
+    @ApplicationModuleListener
+    void on(SecurityDepositApplied event) {
+        hostEarnings.depositApplied(event);
+    }
+
+    /** What the claim didn't need of the deposit went back to the renter. */
+    @ApplicationModuleListener
+    void on(SecurityDepositRefunded event) {
+        hostEarnings.depositRefunded(event);
     }
 
     @ApplicationModuleListener

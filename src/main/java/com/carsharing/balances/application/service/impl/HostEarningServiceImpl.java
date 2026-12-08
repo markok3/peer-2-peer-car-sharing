@@ -15,6 +15,9 @@ import com.carsharing.balances.domain.model.JournalEntry;
 import com.carsharing.balances.domain.repository.HostEarningRepository;
 import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargePaid;
+import com.carsharing.payments.events.SecurityDepositApplied;
+import com.carsharing.payments.events.SecurityDepositCaptured;
+import com.carsharing.payments.events.SecurityDepositRefunded;
 import com.carsharing.payments.events.TripPaymentCaptured;
 import com.carsharing.payments.events.TripPaymentDisputeClosed;
 import com.carsharing.payments.events.TripPaymentDisputed;
@@ -75,7 +78,11 @@ public class HostEarningServiceImpl implements IHostEarningService {
             claimRecovered(event);
             return;
         }
-        if (earnings.findByClaimId(event.claimId()).isPresent()) {
+        if (event.amountMinor() <= 0) {
+            // The renter's security deposit paid all of it (security deposit v1): booked from SecurityDepositApplied.
+            return;
+        }
+        if (earnings.findByClaimIdAndKind(event.claimId(), EarningKind.CLAIM).isPresent()) {
             return;
         }
         HostId host = new HostId(event.hostId());
@@ -95,7 +102,7 @@ public class HostEarningServiceImpl implements IHostEarningService {
             return;
         }
         // Not there yet: the cover is still being booked. Failing lets the event be delivered again.
-        HostEarning earning = earnings.findByClaimId(event.claimId()).orElseThrow(() ->
+        HostEarning earning = earnings.findByClaimIdAndKind(event.claimId(), EarningKind.CLAIM).orElseThrow(() ->
                 new IllegalStateException("Claim " + event.claimId() + " was covered but its earning isn't booked yet"));
         ledger.record(JournalEntry.claimRecovered(earning.getHostId(), earning.getBookingId(), event.claimId(),
                 earning.getId().value(), event.amountMinor(), event.currency(), event.chargeReference(),
@@ -105,7 +112,7 @@ public class HostEarningServiceImpl implements IHostEarningService {
     @Override
     @Transactional
     public void claimCovered(ClaimChargeCoveredByPlatform event) {
-        if (earnings.findByClaimId(event.claimId()).isPresent()) {
+        if (earnings.findByClaimIdAndKind(event.claimId(), EarningKind.CLAIM).isPresent()) {
             return;
         }
         HostId host = new HostId(event.hostId());
@@ -116,6 +123,45 @@ public class HostEarningServiceImpl implements IHostEarningService {
         earnings.save(earning);
         ledger.record(JournalEntry.claimCovered(host, booking, event.claimId(), earning.getId().value(),
                 earning.getGrossMinor(), earning.getCurrency(), event.coveredAt()));
+    }
+
+    @Override
+    @Transactional
+    public void depositCaptured(SecurityDepositCaptured event) {
+        BookingId booking = new BookingId(event.bookingId());
+        if (ledger.isRecorded("deposit-captured:" + booking.value())) {
+            return;
+        }
+        ledger.record(JournalEntry.depositCaptured(new HostId(event.hostId()), booking, event.amountMinor(),
+                event.currency(), event.chargeReference(), event.capturedAt()));
+    }
+
+    @Override
+    @Transactional
+    public void depositApplied(SecurityDepositApplied event) {
+        if (earnings.findByClaimIdAndKind(event.claimId(), EarningKind.DEPOSIT).isPresent()) {
+            return;
+        }
+        HostId host = new HostId(event.hostId());
+        BookingId booking = new BookingId(event.bookingId());
+        HostEarning earning = HostEarning.recordDeposit(HostEarningId.newId(), host, booking, event.claimId(),
+                event.carName(), event.appliedMinor(), event.currency(), event.appliedAt(),
+                Objects.isNull(event.chargeReference()) ? null : new GatewayReference(event.chargeReference()),
+                properties.releaseAfter());
+        earnings.save(earning);
+        ledger.record(JournalEntry.depositApplied(host, booking, earning.getId().value(), earning.getGrossMinor(),
+                earning.getCurrency(), event.appliedAt()));
+    }
+
+    @Override
+    @Transactional
+    public void depositRefunded(SecurityDepositRefunded event) {
+        BookingId booking = new BookingId(event.bookingId());
+        if (ledger.isRecorded("deposit-refunded:" + booking.value())) {
+            return;
+        }
+        ledger.record(JournalEntry.depositRefunded(new HostId(event.hostId()), booking, event.amountMinor(),
+                event.currency(), event.refundReference(), event.refundedAt()));
     }
 
     @Override

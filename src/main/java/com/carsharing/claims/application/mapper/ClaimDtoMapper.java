@@ -104,7 +104,8 @@ public interface ClaimDtoMapper {
                 .map(payment -> new ClaimPaymentResponse(payment.status(), payment.amount(), payment.currency(),
                         payment.paidAt(), payment.payBy(), payment.overdue(), payment.autoChargeAllowed(),
                         payment.cardLast4(), payment.nextAutomaticChargeAt(), payment.autoAttempts(),
-                        payment.lastFailure(), payment.escalatedAt(), payment.coveredAt()))
+                        payment.lastFailure(), payment.escalatedAt(), payment.coveredAt(), payment.fromDeposit(),
+                        payment.due()))
                 .orElse(null);
     }
 

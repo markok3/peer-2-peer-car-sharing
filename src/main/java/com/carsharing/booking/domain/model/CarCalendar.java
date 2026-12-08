@@ -99,6 +99,12 @@ public class CarCalendar extends BaseAggregateRoot {
     @Column(name = "airport_deliveries", columnDefinition = "jsonb")
     private List<AirportTerms> airportDeliveries;
 
+    /** What renters leave on their card during a trip (security deposit v1); {@code null} for none. */
+    @Embedded
+    @AttributeOverride(name = "amount", column = @Column(name = "security_deposit_amount"))
+    @AttributeOverride(name = "currency", column = @Column(name = "security_deposit_currency"))
+    private Money securityDeposit;
+
     /**
      * Reservations are never removed: released ones are kept with {@code active = false}.
      * Each reservation writes its own {@code listing_id}, so the join column is read-only here. The collection is not
@@ -162,6 +168,11 @@ public class CarCalendar extends BaseAggregateRoot {
     public void changeDelivery(DeliveryTerms addressDelivery, List<AirportTerms> airports) {
         this.deliveryTerms = addressDelivery;
         this.airportDeliveries = List.copyOf(Objects.requireNonNullElse(airports, List.of()));
+    }
+
+    /** The host changed the security deposit (security deposit v1): new bookings take it. */
+    public void changeSecurityDeposit(Money deposit) {
+        this.securityDeposit = deposit;
     }
 
     public List<AirportTerms> getAirportDeliveries() {

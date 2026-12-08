@@ -1,0 +1,12 @@
+Subject: Please renew the security deposit for the {carName}
+
+Hi {firstName},
+
+Card holds only last a few days, so we renew the {amount} security deposit for your trip in the {carName} before it
+runs out. This time we couldn't: {reason}
+
+Please renew it on the trip page before {holdUntil}.
+
+Renew the deposit: {appUrl}/trips/{bookingId}
+
+The Car Sharing team

@@ -227,6 +227,11 @@ app:
       max-auto-attempts: ${CLAIM_MAX_AUTO_ATTEMPTS:3}
       escalate-after: ${CLAIM_ESCALATE_AFTER:14d} # support case needs a decision: consider suspending the renter
       cover-after: ${CLAIM_COVER_AFTER:30d}       # the protection fund pays the host; the renter still owes it
+    deposit-check: ${PAYMENTS_DEPOSIT_CHECK:PT15M} # security deposit v1: how often deposits are renewed, released or used
+    deposit:                                      # security deposit v1 (docs/payments/security-deposit-v1-plan.md)
+      release-after: ${DEPOSIT_RELEASE_AFTER:24h} # let go this long after the return unless the host filed a claim
+      renew-before: ${DEPOSIT_RENEW_BEFORE:24h}   # renew a hold (or take an open claim's money) this long before it ends
+      extended-authorization: ${DEPOSIT_EXTENDED_AUTHORIZATION:false} # up to 30-day holds; needs IC+ pricing at Stripe
     stripe:
       secret-key: ${STRIPE_SECRET_KEY:}
       webhook-secret: ${STRIPE_WEBHOOK_SECRET:}

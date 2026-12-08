@@ -141,8 +141,15 @@ public class ClaimCharge extends BaseAggregateRoot {
     /** When the platform paid the host from its protection fund. */
     private Instant coveredAt;
 
+    /**
+     * Security deposit v1: the part of {@link #amount} the trip's security deposit paid. The renter pays only the rest
+     * ({@link #amountDue}); the deposit's money reaches the host on its own ({@code SecurityDepositApplied}).
+     */
+    private long depositMinor;
+
     private ClaimCharge(ClaimChargeId id, RenterId renterId, HostId hostId, BookingId bookingId, String carName,
-                        Amount amount, boolean autoChargeAllowed, SavedCardId tripCard, Instant now) {
+                        Amount amount, long depositMinor, boolean autoChargeAllowed, SavedCardId tripCard,
+                        Instant now) {
         this.id = Guard.notNull(id, "id");
         this.renterId = Guard.notNull(renterId, "renterId");
         this.hostId = Guard.notNull(hostId, "hostId");
@@ -154,18 +161,40 @@ public class ClaimCharge extends BaseAggregateRoot {
         this.dueSince = Guard.notNull(now, "now");
         this.autoChargeAllowed = autoChargeAllowed;
         this.autoChargeCardId = tripCard;
+        Guard.isTrue(depositMinor >= 0 && depositMinor <= amount.minor(), "the deposit pays at most the claim");
+        this.depositMinor = depositMinor;
+        if (depositMinor == amount.minor()) {
+            // The deposit paid all of it: nothing is left for the renter to pay.
+            this.status = ClaimChargeStatus.PAID;
+            this.paidAt = now;
+            registerEvent(ClaimChargePaid.of(id.value(), bookingId.value(), renterId.value(), hostId.value(), carName,
+                    0, amount.currency(), null, now, false, false, depositMinor));
+        }
     }
 
     /**
      * The renter owes {@code amount} for the claim: accepted by them, or approved by our team.
      *
+     * @param depositMinor      what the trip's security deposit already paid of it (security deposit v1); all of it
+     *                          pays the claim at once
      * @param autoChargeAllowed the renter agreed at the trip's checkout that it may be charged automatically
      * @param tripCard          the card that paid for the trip, if known
      */
     public static ClaimCharge open(ClaimChargeId id, RenterId renterId, HostId hostId, BookingId bookingId,
-                                   String carName, Amount amount, boolean autoChargeAllowed, SavedCardId tripCard,
-                                   Instant now) {
-        return new ClaimCharge(id, renterId, hostId, bookingId, carName, amount, autoChargeAllowed, tripCard, now);
+                                   String carName, Amount amount, long depositMinor, boolean autoChargeAllowed,
+                                   SavedCardId tripCard, Instant now) {
+        return new ClaimCharge(id, renterId, hostId, bookingId, carName, amount, depositMinor, autoChargeAllowed,
+                tripCard, now);
+    }
+
+    /** What the trip's security deposit paid of the claim (security deposit v1). */
+    public Amount depositPaid() {
+        return new Amount(depositMinor, amount.currency());
+    }
+
+    /** What the renter pays: the claim less what the security deposit paid. */
+    public Amount amountDue() {
+        return new Amount(amount.minor() - depositMinor, amount.currency());
     }
 
     /** Only the renter who owes it sees or pays it. */
@@ -214,7 +243,7 @@ public class ClaimCharge extends BaseAggregateRoot {
         this.nextAutoChargeAt = autoAttempts < policy.maxAutoAttempts() ? now.plus(policy.retryAfter()) : null;
         this.lastFailure = "You have no saved card we could charge. Add one and pay in the Resolution centre.";
         registerEvent(ClaimAutoChargeFailed.of(id.value(), bookingId.value(), renterId.value(), hostId.value(),
-                carName, amount.minor(), amount.currency(), lastFailure, nextAutoChargeAt));
+                carName, amountDue().minor(), amount.currency(), lastFailure, nextAutoChargeAt));
     }
 
     private Optional<GatewayReference> begin(SavedCard card, boolean automatic) {
@@ -289,8 +318,8 @@ public class ClaimCharge extends BaseAggregateRoot {
         this.lastFailure = null;
         this.nextAutoChargeAt = null;
         registerEvent(ClaimChargePaid.of(id.value(), bookingId.value(), renterId.value(), hostId.value(), carName,
-                amount.minor(), amount.currency(), Objects.isNull(charge) ? null : charge.value(), now,
-                lastAttemptAutomatic, Objects.nonNull(coveredAt)));
+                amountDue().minor(), amount.currency(), Objects.isNull(charge) ? null : charge.value(), now,
+                lastAttemptAutomatic, Objects.nonNull(coveredAt), depositMinor));
         return true;
     }
 
@@ -305,7 +334,7 @@ public class ClaimCharge extends BaseAggregateRoot {
         this.lastFailure = why.length() > 300 ? why.substring(0, 300) : why;
         if (lastAttemptAutomatic) {
             registerEvent(ClaimAutoChargeFailed.of(id.value(), bookingId.value(), renterId.value(), hostId.value(),
-                    carName, amount.minor(), amount.currency(), lastFailure, nextAutoChargeAt));
+                    carName, amountDue().minor(), amount.currency(), lastFailure, nextAutoChargeAt));
             this.lastAttemptAutomatic = false;
         }
     }
@@ -369,7 +398,7 @@ public class ClaimCharge extends BaseAggregateRoot {
     public void remind(Instant now, ClaimCollectionPolicy policy, String cardLast4) {
         ensureStep(ClaimCollectionStep.REMIND, now, policy);
         this.remindedAt = now;
-        registerEvent(ClaimChargeReminderIssued.of(id.value(), renterId.value(), carName, amount.minor(),
+        registerEvent(ClaimChargeReminderIssued.of(id.value(), renterId.value(), carName, amountDue().minor(),
                 amount.currency(), policy.payBy(dueSince), autoChargeAllowed ? cardLast4 : null));
     }
 
@@ -378,7 +407,7 @@ public class ClaimCharge extends BaseAggregateRoot {
         ensureStep(ClaimCollectionStep.MARK_OVERDUE, now, policy);
         this.overdueAt = now;
         registerEvent(ClaimChargeOverdue.of(id.value(), bookingId.value(), renterId.value(), hostId.value(), carName,
-                amount.minor(), amount.currency(), autoChargeAllowed && attempts < MAX_ATTEMPTS));
+                amountDue().minor(), amount.currency(), autoChargeAllowed && attempts < MAX_ATTEMPTS));
     }
 
     /** Still unpaid long after it was due: our team should consider suspending the renter. */
@@ -386,7 +415,7 @@ public class ClaimCharge extends BaseAggregateRoot {
         ensureStep(ClaimCollectionStep.ESCALATE, now, policy);
         this.escalatedAt = now;
         registerEvent(ClaimChargeEscalated.of(id.value(), bookingId.value(), renterId.value(), hostId.value(),
-                carName, amount.minor(), amount.currency(), dueSince));
+                carName, amountDue().minor(), amount.currency(), dueSince));
     }
 
     /** The platform pays the host from its protection fund; the renter still owes the money. */
@@ -394,7 +423,7 @@ public class ClaimCharge extends BaseAggregateRoot {
         ensureStep(ClaimCollectionStep.COVER_BY_PLATFORM, now, policy);
         this.coveredAt = now;
         registerEvent(ClaimChargeCoveredByPlatform.of(id.value(), bookingId.value(), renterId.value(), hostId.value(),
-                carName, amount.minor(), amount.currency(), now));
+                carName, amountDue().minor(), amount.currency(), now));
     }
 
     private void ensureStep(ClaimCollectionStep step, Instant now, ClaimCollectionPolicy policy) {

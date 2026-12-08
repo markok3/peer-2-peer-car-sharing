@@ -21,6 +21,7 @@ import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
 import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
+import com.carsharing.payments.domain.model.SecurityDepositId;
 import com.carsharing.payments.domain.model.TripPaymentId;
 import com.stripe.StripeClient;
 import com.stripe.exception.CardException;
@@ -322,6 +323,99 @@ public class StripePaymentGateway implements IPaymentGateway {
         }
     }
 
+    /**
+     * Security deposit v1: a PaymentIntent with manual capture, confirmed with the saved card at once; on-session with
+     * {@code use_stripe_sdk} (3-D Secure in the browser), or off-session for a renewal (merchant-initiated, the card
+     * was saved with {@code usage=off_session}). Extended authorization (up to 30 days for vehicle rental) is asked for
+     * only when {@code app.payments.deposit.extended-authorization} is on (it needs IC+ pricing at Stripe).
+     */
+    @Override
+    public HoldResult holdDeposit(SecurityDepositId deposit, String idempotencyKey, GatewayReference payer,
+                                  GatewayReference card, Amount amount, boolean offSession) {
+        PaymentIntentCreateParams.Builder builder = PaymentIntentCreateParams.builder()
+                .setAmount(amount.minor())
+                .setCurrency(amount.currency().toLowerCase(Locale.ROOT))
+                .setCustomer(payer.value())
+                .setPaymentMethod(card.value())
+                .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
+                .setCaptureMethod(PaymentIntentCreateParams.CaptureMethod.MANUAL)
+                .setConfirm(true)
+                .setDescription("Security deposit")
+                .putMetadata("security_deposit_id", deposit.toString())
+                .addExpand("latest_charge");
+        if (offSession) {
+            builder.setOffSession(true).putMetadata("renewal", "true");
+        } else {
+            builder.setUseStripeSdk(true);
+        }
+        if (properties.deposit().extendedAuthorization()) {
+            builder.setPaymentMethodOptions(PaymentIntentCreateParams.PaymentMethodOptions.builder()
+                    .setCard(PaymentIntentCreateParams.PaymentMethodOptions.Card.builder()
+                            .setRequestExtendedAuthorization(PaymentIntentCreateParams.PaymentMethodOptions.Card
+                                    .RequestExtendedAuthorization.IF_AVAILABLE)
+                            .build())
+                    .build());
+        }
+        try {
+            PaymentIntent intent = stripe.v1().paymentIntents().create(builder.build(), idempotent(idempotencyKey));
+            if (intent.getAmount() != amount.minor() || !amount.currency().equalsIgnoreCase(intent.getCurrency())) {
+                log.error("Deposit hold {} for deposit {} has another amount than asked", intent.getId(), deposit);
+                throw new PaymentProviderUnavailableException("Stripe returned a hold with another amount", null);
+            }
+            HoldResult result = toResult(intent);
+            if (offSession && result.status() == HoldStatus.ACTION_REQUIRED) {
+                return HoldResult.failed(result.hold(), DEPOSIT_NEEDS_RENTER);
+            }
+            return result;
+        } catch (CardException declined) {
+            if (offSession && "authentication_required".equals(declined.getCode())) {
+                return HoldResult.failed(declined(declined).hold(), DEPOSIT_NEEDS_RENTER);
+            }
+            return declined(declined);
+        } catch (StripeException ex) {
+            throw unavailable("hold deposit", ex);
+        }
+    }
+
+    @Override
+    public HoldResult captureDeposit(String idempotencyKey, GatewayReference hold, long amountMinor) {
+        PaymentIntentCaptureParams params = PaymentIntentCaptureParams.builder()
+                .setAmountToCapture(amountMinor)
+                .addExpand("latest_charge")
+                .build();
+        try {
+            return toResult(stripe.v1().paymentIntents().capture(hold.value(), params, idempotent(idempotencyKey)));
+        } catch (InvalidRequestException unexpectedState) {
+            // Already captured, or the hold expired or was released: read what it is.
+            log.info("Capture of deposit hold {} refused ({}); reading its state", hold, unexpectedState.getCode());
+            return toResult(retrieve(hold));
+        } catch (StripeException ex) {
+            throw unavailable("capture deposit", ex);
+        }
+    }
+
+    @Override
+    public HoldResult releaseDeposit(String idempotencyKey, GatewayReference hold) {
+        return cancelClaimCharge(idempotencyKey, hold);
+    }
+
+    @Override
+    public RefundResult refundDeposit(String idempotencyKey, GatewayReference payment, Amount amount) {
+        RefundCreateParams params = RefundCreateParams.builder()
+                .setPaymentIntent(payment.value())
+                .setAmount(amount.minor())
+                .setReason(RefundCreateParams.Reason.REQUESTED_BY_CUSTOMER)
+                .putMetadata("security_deposit_refund", idempotencyKey)
+                .build();
+        Refund created = call("refund deposit", () -> stripe.v1().refunds().create(params,
+                idempotent(idempotencyKey)));
+        if (created.getAmount() != amount.minor()) {
+            log.error("Refund {} ({}) has another amount than asked", created.getId(), idempotencyKey);
+            throw new PaymentProviderUnavailableException("Stripe returned a refund with another amount", null);
+        }
+        return toResult(created);
+    }
+
     @Override
     public RefundResult refund(RefundId refund, TripPaymentId payment, GatewayReference hold, Amount amount) {
         RefundCreateParams params = RefundCreateParams.builder()
@@ -415,6 +509,9 @@ public class StripePaymentGateway implements IPaymentGateway {
     }
 
     /** A card error: Stripe's message is meant for the customer and carries no card data. */
+    private static final String DEPOSIT_NEEDS_RENTER =
+            "Your bank wants you to confirm the deposit yourself. Renew it on the trip page.";
+
     private static final String BANK_WANTS_CONFIRMATION =
             "Your bank wants you to confirm this payment yourself. Pay it in the Resolution centre.";
 
