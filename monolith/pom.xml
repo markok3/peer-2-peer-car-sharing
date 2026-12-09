@@ -32,6 +32,11 @@
             <groupId>com.carsharing</groupId>
             <artifactId>carsharing-platform</artifactId>
         </dependency>
+        <!-- Media's events (migration step 4): the media service publishes them, six modules here listen -->
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-media-events</artifactId>
+        </dependency>
 
         <!-- Web and validation -->
         <dependency>
