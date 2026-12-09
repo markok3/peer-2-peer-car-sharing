@@ -19,6 +19,8 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -75,6 +77,19 @@ public class RequesterStanding extends BaseAggregateRoot {
 
     private Instant changedAt;
 
+    /**
+     * Support's copy of the account's name and email (migration step 0b), from the owners' snapshot events
+     * ({@code RenterContactDetailsChanged}, {@code HostContactDetailsChanged}); {@code null} until the first arrives.
+     */
+    private String firstName;
+
+    private String lastName;
+
+    private String email;
+
+    /** When the owner published the contact kept here; kept apart from {@link #changedAt}, the standing's own clock. */
+    private Instant contactChangedAt;
+
     private RequesterStanding(RequesterKind kind, UUID accountId) {
         this.id = StandingId.of(kind, accountId);
         this.requesterKind = kind;
@@ -122,6 +137,29 @@ public class RequesterStanding extends BaseAggregateRoot {
         this.appealUntil = null;
         this.changedAt = at;
         return true;
+    }
+
+    /** A newer snapshot of the account's contact; an older or repeated one changes nothing. */
+    public boolean contactChanged(String newFirstName, String newLastName, String newEmail, Instant at) {
+        Guard.notNull(at, "at");
+        if (Objects.nonNull(contactChangedAt) && !at.isAfter(contactChangedAt)) {
+            return false;
+        }
+        this.firstName = newFirstName;
+        this.lastName = newLastName;
+        this.email = newEmail;
+        this.contactChangedAt = at;
+        return true;
+    }
+
+    /** The full name ("Ana Petrova"), the email when the account has no name; empty before the first snapshot. */
+    public Optional<String> displayName() {
+        if (Objects.isNull(contactChangedAt)) {
+            return Optional.empty();
+        }
+        String name = Stream.of(firstName, lastName).filter(Objects::nonNull).filter(part -> !part.isBlank())
+                .map(String::strip).collect(Collectors.joining(" "));
+        return Optional.of(name.isBlank() ? Objects.requireNonNullElse(email, "Unknown") : name);
     }
 
     public boolean isRestricted() {
