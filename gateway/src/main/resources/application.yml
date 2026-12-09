@@ -13,8 +13,12 @@ spring:
           httpclient:
             connect-timeout: 1000     # ms
             response-timeout: 30s
+            # Drop pooled connections idle for 15 s, well before the services' Tomcat closes them (60 s); otherwise a
+            # request can go out on a connection the service just closed ("prematurely closed BEFORE response").
+            pool:
+              max-idle-time: 15s
           # CORS is answered here (the browser only talks to the gateway). A service that still answers CORS itself
-          # (the monolith run on its own keeps its config) is deduplicated by the default filter below.
+          # (Trips run on its own, as the monolith did, keeps its config) is deduplicated by the default filter below.
           globalcors:
             cors-configurations:
               '[/**]':
@@ -25,8 +29,9 @@ spring:
                 max-age: 3600
           default-filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials Access-Control-Expose-Headers Vary, RETAIN_UNIQUE
-          # Order matters: the first route whose predicates match wins. Later steps add a route per extracted service
-          # ABOVE the monolith's catch-all. /internal/** never gets here (InternalPathsFilter answers 404).
+          # Order matters: the first route whose predicates match wins. Since step 11 there is no catch-all: every
+          # service names its paths, and a path no service has is a 404 here. /internal/** never gets here
+          # (InternalPathsFilter answers 404).
           routes:
             # Media service (migration step 4): uploads, image reads and staff reprocessing
             - id: media-api
@@ -138,14 +143,17 @@ spring:
                       maxBackoff: 500ms
                       factor: 2
                       basedOnPreviousValue: false
-            - id: monolith-api
-              uri: ${MONOLITH_URL:http://localhost:8081}
+            # Trips service (migration step 11, the monolith until then): bookings and calendars, trip inspections and
+            # the damage register, payments and deposits, damage claims, host balances and payouts, their staff paths
+            # and the payment providers' webhooks
+            - id: trips-api
+              uri: ${TRIPS_URL:http://localhost:8081}
               predicates:
-                - Path=/api/v1/**
+                - Path=/api/v1/bookings,/api/v1/bookings/**,/api/v1/car-calendars/**,/api/v1/host-calendars/**,/api/v1/host-performance,/api/v1/host-performance/**,/api/v1/trip-inspections/**,/api/v1/car-damages,/api/v1/car-damages/**,/api/v1/payments/**,/api/v1/claims,/api/v1/claims/**,/api/v1/balances/**,/api/v1/admin/bookings,/api/v1/admin/bookings/**,/api/v1/admin/claims,/api/v1/admin/claims/**,/api/v1/admin/trip-payments,/api/v1/admin/trip-payments/**,/api/v1/admin/trip-deposits/**,/api/v1/admin/balances/**,/api/v1/admin/trip-inspections/**,/api/v1/admin/car-damages,/api/v1/webhooks/payments,/api/v1/webhooks/payout-accounts
               filters:
                 - name: CircuitBreaker
                   args:
-                    name: monolith
+                    name: trips
                     fallbackUri: forward:/fallback/unavailable
                 - name: Retry
                   args:
@@ -158,8 +166,9 @@ spring:
                       maxBackoff: 500ms
                       factor: 2
                       basedOnPreviousValue: false
-            - id: monolith-api-docs
-              uri: ${MONOLITH_URL:http://localhost:8081}
+            # Swagger UI of the Trips service (each service serves its own at /swagger-ui.html on its port)
+            - id: trips-api-docs
+              uri: ${TRIPS_URL:http://localhost:8081}
               predicates:
                 - Path=/v3/api-docs,/v3/api-docs/**,/swagger-ui.html,/swagger-ui/**
 

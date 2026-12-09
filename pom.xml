@@ -17,7 +17,7 @@
     <version>0.0.1-SNAPSHOT</version>
     <packaging>pom</packaging>
     <name>carsharing-parent</name>
-    <description>Peer-to-peer car sharing: shared libraries, the modular monolith and, step by step, its services</description>
+    <description>Peer-to-peer car sharing: shared libraries, the gateway and the services</description>
 
     <modules>
         <module>shared-lib/kernel</module>
@@ -33,7 +33,6 @@
         <module>contracts/reviews-events</module>
         <module>contracts/support-events</module>
         <module>contracts/balances-events</module>
-        <module>monolith</module>
         <module>gateway</module>
         <module>services/media</module>
         <module>services/notifications</module>
@@ -41,6 +40,7 @@
         <module>services/support</module>
         <module>services/catalog</module>
         <module>services/accounts</module>
+        <module>services/trips</module>
     </modules>
 
     <properties>
@@ -66,7 +66,7 @@
         <!-- Images: Jib builds carsharing/<deployable> on this base, no Dockerfiles (as in the course) -->
         <jib.from.image>eclipse-temurin:25-jre</jib.from.image>
         <jib.skip>true</jib.skip>
-        <!-- `./mvnw -pl monolith -am spring-boot:run` builds the libraries and runs only the deployable: everything but
+        <!-- `./mvnw -pl services/trips -am spring-boot:run` builds the libraries and runs only the deployable: everything but
              a deployable skips the run goal (deployables set it back to false) -->
         <spring-boot.run.skip>true</spring-boot.run.skip>
     </properties>

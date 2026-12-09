@@ -1,1 +1,0 @@
-Car Sharing: the renter cancelled the trip in your {carName}, {startDate} to {endDate}. The days are free again.

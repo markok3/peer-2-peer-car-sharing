@@ -6,8 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * The edge of the car sharing platform (migration step 2, docs/architecture/migration-step-2-gateway-v1.md): routes
- * {@code /api/v1/**} and {@code /ws} to the monolith (later, more specific routes to each extracted service), checks
- * access tokens, answers CORS and turns an unreachable service into a 503. It holds no business rules.
+ * each service's paths under {@code /api/v1} and {@code /ws} to it (since step 11 without a catch-all: an unknown path
+ * is a 404), checks access tokens, answers CORS and turns an unreachable service into a 503. It holds no business rules.
  */
 @SpringBootApplication
 @ConfigurationPropertiesScan

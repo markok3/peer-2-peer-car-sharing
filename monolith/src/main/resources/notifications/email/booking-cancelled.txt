@@ -1,7 +1,0 @@
-Subject: Booking cancelled: {startDate} to {endDate}
-
-Hi {firstName},
-
-the booking {bookingId} from {startDate} to {endDate} was cancelled by {cancelledBy}.
-
-The Car Sharing team

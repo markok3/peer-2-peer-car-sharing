@@ -1,8 +1,0 @@
-Subject: Your {carName} has a new review
-
-Hi {firstName},
-
-the reviews of a trip in your {carName} are published. Read what the renter wrote, and reply if you like (once, within
-30 days): {appUrl}/host/trips/{bookingId}
-
-The Car Sharing team

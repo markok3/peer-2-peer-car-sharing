@@ -1,9 +1,0 @@
-Subject: Trip started: your {carName}
-
-Hi {firstName},
-
-the renter picked up your {carName} and started the trip. It ends on {endDate}.
-
-See the trip: {appUrl}/host/trips/{bookingId}
-
-The Car Sharing team
