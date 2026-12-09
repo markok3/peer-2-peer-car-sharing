@@ -2,40 +2,49 @@ package com.carsharing.messaging.infrastructure.realtime;
 
 import com.carsharing.messaging.application.port.IRealtimeTickets;
 import com.carsharing.messaging.domain.enums.ParticipantRole;
+import com.carsharing.shared.domain.ServiceUnavailableException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * WebSocket tickets kept in memory: 256 random bits, used once, valid for a few seconds. One API instance only (the
- * WebSocket broker is in memory too); with several instances, keep them in Redis behind the same port.
+ * WebSocket tickets in Redis: 256 random bits, used once ({@code GETDEL}), expiring after a few seconds
+ * ({@code messaging:realtime-ticket:<ticket>} → {@code <role>:<account id>}). A ticket issued by one replica can open
+ * the WebSocket on another. Without Redis no ticket is issued (503) and none is redeemed: the web app keeps trying
+ * to reconnect, and chat itself (REST) goes on.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
-public class InMemoryRealtimeTickets implements IRealtimeTickets {
+public class RedisRealtimeTickets implements IRealtimeTickets {
+
+    private static final String KEY_PREFIX = "messaging:realtime-ticket:";
 
     private final SecureRandom random = new SecureRandom();
-    private final Map<String, Pending> pending = new ConcurrentHashMap<>();
+    private final StringRedisTemplate redis;
     private final Clock clock;
 
     @Override
     public Ticket issue(ParticipantRole role, UUID accountId, Duration ttl) {
-        Instant now = clock.instant();
-        pending.values().removeIf(ticket -> ticket.expiredAt(now));
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String value = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        Instant expiresAt = now.plus(ttl);
-        pending.put(value, new Pending(role, accountId, expiresAt));
+        Instant expiresAt = clock.instant().plus(ttl);
+        try {
+            redis.opsForValue().set(KEY_PREFIX + value, role.name() + ":" + accountId, ttl);
+        } catch (DataAccessException unreachable) {
+            throw new ServiceUnavailableException("Live updates are unavailable right now", unreachable);
+        }
         return new Ticket(value, expiresAt);
     }
 
@@ -44,15 +53,18 @@ public class InMemoryRealtimeTickets implements IRealtimeTickets {
         if (Objects.isNull(ticket) || ticket.isBlank()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(pending.remove(ticket))
-                .filter(found -> !found.expiredAt(clock.instant()))
-                .map(found -> new RealtimePrincipal(found.role(), found.accountId()));
+        try {
+            return Optional.ofNullable(redis.opsForValue().getAndDelete(KEY_PREFIX + ticket))
+                    .map(RedisRealtimeTickets::principalOf);
+        } catch (DataAccessException unreachable) {
+            log.warn("Realtime ticket not redeemed, Redis unavailable: {}", unreachable.getMessage());
+            return Optional.empty();
+        }
     }
 
-    private record Pending(ParticipantRole role, UUID accountId, Instant expiresAt) {
-
-        boolean expiredAt(Instant now) {
-            return !now.isBefore(expiresAt);
-        }
+    private static RealtimePrincipal principalOf(String owner) {
+        int separator = owner.indexOf(':');
+        return new RealtimePrincipal(ParticipantRole.valueOf(owner.substring(0, separator)),
+                UUID.fromString(owner.substring(separator + 1)));
     }
 }

@@ -29,7 +29,7 @@ public class StompTicketChannelInterceptor implements ChannelInterceptor {
 
     static final String TICKET_HEADER = "ticket";
 
-    private final InMemoryRealtimeTickets tickets;
+    private final RedisRealtimeTickets tickets;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
