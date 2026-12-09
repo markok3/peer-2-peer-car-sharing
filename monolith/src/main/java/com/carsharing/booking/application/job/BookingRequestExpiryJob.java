@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,7 @@ public class BookingRequestExpiryJob {
     private final IBookingRequestService requestService;
     private final Clock clock;
 
+    @SchedulerLock(name = "booking.BookingRequestExpiryJob", lockAtMostFor = "PT10M")
     @Scheduled(fixedDelayString = "${app.booking.request-expiry-check:PT1M}")
     public void expireOverdueRequests() {
         Instant now = clock.instant();

@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +24,7 @@ public class CaseHousekeepingJob {
     private final ICaseHousekeepingService housekeeping;
     private final Clock clock;
 
+    @SchedulerLock(name = "support.CaseHousekeepingJob", lockAtMostFor = "PT30M")
     @Scheduled(fixedDelayString = "${app.support.housekeeping:PT15M}")
     public void run() {
         Instant now = clock.instant();

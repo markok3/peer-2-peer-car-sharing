@@ -3,6 +3,7 @@ package com.carsharing.payments.application.job;
 import com.carsharing.payments.application.service.ISecurityDepositService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,7 @@ public class SecurityDepositJob {
 
     private final ISecurityDepositService deposits;
 
+    @SchedulerLock(name = "payments.SecurityDepositJob", lockAtMostFor = "PT30M")
     @Scheduled(fixedDelayString = "${app.payments.deposit-check:PT15M}", initialDelayString = "PT1M")
     public void lookAfterDeposits() {
         deposits.depositsToLookAfter().forEach(id -> {

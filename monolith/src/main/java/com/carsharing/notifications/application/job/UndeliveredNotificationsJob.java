@@ -10,6 +10,7 @@ import org.springframework.modulith.events.EventPublication;
 import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.modulith.events.core.TargetEventPublication;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +35,7 @@ public class UndeliveredNotificationsJob {
     private final NotificationProperties properties;
     private final Clock clock;
 
+    @SchedulerLock(name = "notifications.UndeliveredNotificationsJob", lockAtMostFor = "PT5M")
     @Scheduled(initialDelayString = "${app.notifications.retry.every:PT15S}",
             fixedDelayString = "${app.notifications.retry.every:PT15S}")
     public void sendAgain() {
