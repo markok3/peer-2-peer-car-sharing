@@ -159,8 +159,24 @@ services:
       KAFKA_CLUSTERS_0_NAME: car-sharing
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
 
+  # Observability (migration step 2, D16): Grafana's all-in-one OpenTelemetry backend (collector, Tempo for traces,
+  # Loki for logs, Prometheus for metrics, Grafana), as in the course. The gateway and the services send OTLP here
+  # when OTLP_EXPORT_ENABLED=true (docker-compose.apps.yml sets it). Grafana: http://localhost:3030 (3000 is the
+  # frontend), no login. From the host: OTLP HTTP localhost:4318, gRPC localhost:4317.
+  otel-lgtm:
+    image: grafana/otel-lgtm:${OTEL_LGTM_VERSION:-0.42.0}
+    container_name: car-sharing-otel-lgtm
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_PORT:-3030}:3000"
+      - "${OTLP_GRPC_PORT:-4317}:4317"
+      - "${OTLP_HTTP_PORT:-4318}:4318"
+    volumes:
+      - otel-lgtm-data:/data
+
 volumes:
   postgres-data:
   smtp4dev-data:
   s3mock-data:
   kafka-data:
+  otel-lgtm-data:

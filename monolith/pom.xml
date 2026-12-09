@@ -18,6 +18,8 @@
 
     <properties>
         <spring-boot.run.skip>false</spring-boot.run.skip>
+        <jib.skip>false</jib.skip>
+        <jib.image.name>monolith</jib.image.name>
     </properties>
 
     <dependencies>
@@ -159,6 +161,10 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>com.google.cloud.tools</groupId>
+                <artifactId>jib-maven-plugin</artifactId>
             </plugin>
         </plugins>
     </build>
