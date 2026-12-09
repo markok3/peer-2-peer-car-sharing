@@ -1,6 +1,7 @@
 # Peer-to-Peer Car Sharing
 
-Hosts list their cars, renters book them. A Spring Modulith modular monolith with these modules:
+Hosts list their cars, renters book them. Built as a Spring Modulith modular monolith (tag `v1-modular-monolith`) and
+split, on this branch, into eight services behind a gateway (see "With the gateway" below). The modules:
 
 | Module | What it does |
 |---|---|
@@ -31,8 +32,8 @@ docker compose -f deploy/compose/docker-compose.yml up -d
 # 2. Once per Keycloak database: the API's admin client and the password policy (safe to run again)
 scripts/keycloak-admin-clients.sh
 
-# 3. Start the application (Flyway creates the schemas and tables on startup)
-./mvnw -pl monolith -am spring-boot:run
+# 3. Start the services and the gateway: see "With the gateway" below (Flyway creates each service's schemas and
+#    tables on startup)
 ```
 
 `scripts/keycloak-admin-clients.sh` sets up in the running Keycloak (through `kcadm` in its container) what the realm
@@ -61,18 +62,21 @@ for renters, hosts and staff; the script also sets it on a Keycloak that importe
   even for tokens fetched from 8180 directly. The API checks that issuer and fetches the signing keys from
   `http://localhost:8180/auth`, so it does not need the frontend to be running.
 
-In IntelliJ, you can also run `CarSharingApplication` directly once the containers are up.
+In IntelliJ, you can also run each service's application class (`TripsApplication`, `MediaServiceApplication`, ...)
+directly once the containers are up.
 
 **With the gateway** (microservices step 2, [docs/architecture/migration-step-2-gateway-v1.md](docs/architecture/migration-step-2-gateway-v1.md)):
-the gateway takes port 8080 and the monolith moves to 8081; the frontend changes nothing.
+the gateway takes port 8080 and every service runs behind it; the frontend changes nothing. Since step 11 the
+gateway has no catch-all: each service's paths are routed to it, and every other path is a 404
+([docs/architecture/migration-step-11-trips-service-v1.md](docs/architecture/migration-step-11-trips-service-v1.md)).
 
 ```bash
-# In the IDE or a terminal: the monolith on 8081, the media service on 8082 (step 4), the notifications service on
+# In the IDE or a terminal: the Trips service (what the monolith became in step 11) on 8081, the media service on 8082 (step 4), the notifications service on
 # 8083 (step 5), the community service on 8084 (step 6), the support service on 8086 (step 7), the catalog service
 # on 8088 (step 9), the accounts service on 8089 (step 10), then the gateway on 8080. Once per Keycloak:
 # ./scripts/keycloak-services-realm.sh (the services' own logins, steps 7, 9 and 10). The services need their databases once:
 #   docker exec car-sharing-postgres sh /docker-entrypoint-initdb.d/03-create-service-databases.sh
-SERVER_PORT=8081 ./mvnw -pl monolith -am spring-boot:run
+SERVER_PORT=8081 ./mvnw -pl services/trips -am spring-boot:run
 ./mvnw -pl services/media -am spring-boot:run
 ./mvnw -pl services/notifications -am spring-boot:run
 ./mvnw -pl services/community -am spring-boot:run
@@ -87,7 +91,7 @@ docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-com
 ```
 
 Every answer carries `X-Trace-Id`; in Grafana (Explore → Tempo) it shows the request through the gateway and the
-monolith. The Helm charts in `deploy/k8s` are a skeleton (see its README); the Kubernetes setup comes last.
+services. The Helm charts in `deploy/k8s` are a skeleton (see its README); the Kubernetes setup comes last.
 
 Realm files are imported only when the realm does not exist yet. After changing them, start Keycloak with a fresh
 database: `docker compose -f deploy/compose/docker-compose.yml down -v` (this also wipes the app database).
@@ -194,7 +198,7 @@ is swapped for a REST client.
 | `BookingCancelled` | the renter and the host, with who cancelled; when the host cancels, the renter gets the host's reason and message |
 | `BookingCompleted` | the renter and the host |
 
-The texts are plain-text templates in `monolith/src/main/resources/notifications/email/` (first line `Subject: ...`,
+The texts are plain-text templates in `services/notifications/src/main/resources/notifications/email/` (first line `Subject: ...`,
 `{placeholders}` filled from the event, plus `{firstName}` and `{appUrl}`).
 
 Retries need no table either: every email is sent by its own event listener, so when a send fails with a temporary
@@ -225,7 +229,7 @@ Design, Twilio facts for North Macedonia and the full setup:
 Hosts get texts on their verified mobile number about new requests, instant bookings, renters' cancellations and
 tomorrow's pick-ups and returns (they can turn them off in Settings → Notifications). Renters get emails only.
 Locally texts and codes are only written to the log. To send them with Twilio (an upgraded account: the free trial
-isn't offered in North Macedonia and can't send our own texts), put these in `.env.local` next to `monolith/pom.xml` (or the root `pom.xml`)
+isn't offered in North Macedonia and can't send our own texts), put these in `.env.local` in the repository root (next to the root `pom.xml`)
 (ignored by Git) and restart:
 
 ```properties
@@ -315,7 +319,7 @@ To use **Stripe in test mode**:
    stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' \
      --forward-to localhost:8080/api/v1/webhooks/payout-accounts
    ```
-3. Create `.env.local` next to `monolith/pom.xml` (or the root `pom.xml`) (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
+3. Create `.env.local` in the repository root (next to the root `pom.xml`) (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
 
    ```properties
    PAYMENTS_GATEWAY=stripe
