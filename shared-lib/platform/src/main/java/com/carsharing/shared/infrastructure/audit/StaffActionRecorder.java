@@ -1,7 +1,8 @@
 package com.carsharing.shared.infrastructure.audit;
 
 import com.carsharing.shared.audit.StaffAction;
-import com.carsharing.shared.audit.StaffActionRepository;
+import com.carsharing.shared.audit.IStaffActionSink;
+import com.carsharing.shared.audit.RecordedStaffAction;
 import com.carsharing.shared.audit.enums.StaffActionKind;
 import com.carsharing.shared.security.AuthenticatedUser;
 import com.carsharing.shared.security.CurrentUser;
@@ -42,7 +43,8 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
  * <p>
  * Runs inside Spring Security's filter chain (after it, by order), so the staff member is known; requests Security
  * refused (401, 403) never reach it. The entry is written after the response, in its own transaction; a failure to
- * write it is logged and never fails the staff member's request.
+ * write it is logged and never fails the staff member's request. Where it is written is the {@link IStaffActionSink}'s
+ * business (migration step 3, D10): the local table, or Kafka for an extracted service.
  */
 @Slf4j
 @Component
@@ -56,7 +58,7 @@ public class StaffActionRecorder extends OncePerRequestFilter {
     private static final int MAX_REMEMBERED_VIEWS = 10_000;
     private static final Pattern VARIABLE = Pattern.compile("\\{([^}]+)}");
 
-    private final StaffActionRepository actions;
+    private final IStaffActionSink sink;
     private final Map<String, Instant> recentViews = new ConcurrentHashMap<>();
     private final Clock clock = Clock.systemUTC();
 
@@ -108,7 +110,7 @@ public class StaffActionRecorder extends OncePerRequestFilter {
             case SEARCH -> request.getQueryString();
             case VIEW -> null;
         };
-        actions.save(StaffAction.recorded(staff.get().id(), nameOf(staff.get()), kind.get(),
+        sink.record(new RecordedStaffAction(staff.get().id(), nameOf(staff.get()), kind.get(),
                 parsed.action(kind.get()), request.getMethod(), cut(route, 300), cut(request.getRequestURI(), 500),
                 parsed.targetKind(), parsed.targetId(), caseId, status, cut(details, StaffAction.MAX_DETAILS),
                 cut(request.getRemoteAddr(), 100), now));

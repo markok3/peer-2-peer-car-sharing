@@ -3,6 +3,7 @@ package com.carsharing.payments.application.job;
 import com.carsharing.payments.application.service.IClaimChargeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -19,6 +20,7 @@ public class ClaimCollectionJob {
 
     private final IClaimChargeService claimCharges;
 
+    @SchedulerLock(name = "payments.ClaimCollectionJob", lockAtMostFor = "PT30M")
     @Scheduled(fixedDelayString = "${app.payments.claim-collection-check:PT15M}", initialDelayString = "PT1M")
     public void collect() {
         claimCharges.unpaidClaimIds().forEach(id -> {

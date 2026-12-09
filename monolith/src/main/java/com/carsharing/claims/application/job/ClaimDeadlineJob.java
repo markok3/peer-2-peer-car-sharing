@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,7 @@ public class ClaimDeadlineJob {
     private final IClaimDeadlineService deadlineService;
     private final Clock clock;
 
+    @SchedulerLock(name = "claims.ClaimDeadlineJob", lockAtMostFor = "PT30M")
     @Scheduled(fixedDelayString = "${app.claims.deadline-check:PT15M}")
     public void sendUnansweredToReview() {
         Instant now = clock.instant();

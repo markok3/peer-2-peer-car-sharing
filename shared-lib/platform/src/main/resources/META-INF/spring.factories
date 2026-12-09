@@ -1,0 +1,2 @@
+# Migration step 3: app.modules.<module>.enabled=false leaves a module out of the context (strangler toggle)
+org.springframework.context.ApplicationContextInitializer=com.carsharing.shared.infrastructure.modules.ModuleSwitches

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +25,7 @@ public class EarlyReturnDayJob {
     private final BookingProperties properties;
     private final Clock clock;
 
+    @SchedulerLock(name = "booking.EarlyReturnDayJob", lockAtMostFor = "PT30M")
     @Scheduled(fixedDelayString = "${app.booking.early-return-check:PT15M}")
     public void closePassedEarlyReturns() {
         Instant now = clock.instant();
