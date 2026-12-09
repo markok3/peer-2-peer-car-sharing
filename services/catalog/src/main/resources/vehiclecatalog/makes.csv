@@ -1,0 +1,60 @@
+# Makes offered in the "Your car" step: name shown to hosts;name in NHTSA vPIC (empty = vPIC does not know the make,
+# only the models in models.csv are offered). Models of a make come from vPIC and from models.csv together.
+Abarth;
+Acura;Acura
+Alfa Romeo;Alfa Romeo
+Alpine;
+Aston Martin;Aston Martin
+Audi;Audi
+Bentley;Bentley
+BMW;BMW
+BYD;
+Cadillac;Cadillac
+Chevrolet;Chevrolet
+Chrysler;Chrysler
+Citroën;
+Cupra;
+Dacia;
+Dodge;Dodge
+DS;
+Ferrari;Ferrari
+Fiat;Fiat
+Ford;Ford
+Genesis;Genesis
+Honda;Honda
+Hyundai;Hyundai
+Infiniti;Infiniti
+Jaguar;Jaguar
+Jeep;Jeep
+Kia;Kia
+Lada;
+Lamborghini;Lamborghini
+Lancia;
+Land Rover;Land Rover
+Lexus;Lexus
+Lincoln;Lincoln
+Lotus;Lotus
+Maserati;Maserati
+Mazda;Mazda
+Mercedes-Benz;Mercedes-Benz
+MG;
+Mini;MINI
+Mitsubishi;Mitsubishi
+Nissan;Nissan
+Opel;
+Peugeot;
+Polestar;Polestar
+Porsche;Porsche
+Renault;
+Rivian;Rivian
+Saab;Saab
+SEAT;
+Škoda;
+Smart;smart
+SsangYong;
+Subaru;Subaru
+Suzuki;Suzuki
+Tesla;Tesla
+Toyota;Toyota
+Volkswagen;Volkswagen
+Volvo;Volvo
