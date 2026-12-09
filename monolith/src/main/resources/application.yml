@@ -352,6 +352,10 @@ app:
       enabled: ${APP_MODULES_MEDIA_ENABLED:false}     # the media service runs it (step 4)
     notifications:
       enabled: ${APP_MODULES_NOTIFICATIONS_ENABLED:false}     # the notifications service runs it (step 5)
+    messaging:
+      enabled: ${APP_MODULES_MESSAGING_ENABLED:false}     # the community service runs it (step 6)
+    reviews:
+      enabled: ${APP_MODULES_REVIEWS_ENABLED:false}       # the community service runs it (step 6)
 
 springdoc:
   swagger-ui:
