@@ -1,6 +1,6 @@
 spring:
   application:
-    name: peer-2-peer-car-sharing
+    name: monolith
 
   # Local secrets (STRIPE_SECRET_KEY, ...) as KEY=value lines in .env.local, next to monolith/pom.xml (the working
   # directory of `./mvnw -pl monolith spring-boot:run` and of the IntelliJ run configuration) or in the repository root
@@ -92,6 +92,8 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Behind the gateway (migration step 2) redirects and Swagger use the public host from X-Forwarded-* headers.
+  forward-headers-strategy: framework
 
 # Authentication: Keycloak (deploy/compose) issues the access tokens; this API only validates them.
 # Trusted issuers are <keycloak-url>/realms/{renters,hosts,staff}; the realm decides the role (RENTER, HOST, STAFF).
@@ -324,3 +326,39 @@ management:
     web:
       exposure:
         include: health,info
+  # Kubernetes probes (migration step 2): /actuator/health/liveness and /actuator/health/readiness.
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  # OpenTelemetry (migration step 2, D16): traces and logs over OTLP to Grafana LGTM (deploy/compose). Off unless
+  # OTLP_EXPORT_ENABLED=true (Compose and Kubernetes set it), so a run from the IDE without the collector stays
+  # quiet. The trace id comes from the gateway.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 30s
