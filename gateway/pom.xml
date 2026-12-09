@@ -39,6 +39,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- Rate limits (RequestRateLimiter with RedisRateLimiter): token buckets shared by every gateway replica -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+        </dependency>
 
         <!-- Tracing and log export with OpenTelemetry (D16): the trace starts here and runs into the services -->
         <dependency>
