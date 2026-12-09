@@ -1,0 +1,9 @@
+Subject: Your host reviewed your trip
+
+Hi {firstName},
+
+the reviews of your trip in the {carName} are published. See what your host wrote: {appUrl}/trips/{bookingId}
+
+Hosts see these reviews when you ask to book their cars.
+
+The Car Sharing team

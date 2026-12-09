@@ -1,0 +1,11 @@
+Subject: You can return the {carName} on {returnDate}
+
+Hi {firstName},
+
+the host accepted your early return: you can bring the {carName} back on {returnDate}.{refundLine}{hostMessage}
+
+On {returnDate}, do the return inspection on the trip page and end the trip: {appUrl}/trips/{bookingId}
+
+If the trip isn't ended that day, the early return lapses and your trip ends on the booked day, without a refund.
+
+The Car Sharing team

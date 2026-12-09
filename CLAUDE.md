@@ -128,8 +128,10 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
 │                                             docker-compose.side-by-side.yml: a second Kafka, smtp4dev, Grafana and the apps for the microservices branch)
 ├── deploy/k8s/                               Helm skeleton (carsharing-common library, carsharing-platform, gateway, monolith), section 29
 ├── gateway/src/main/java/com/carsharing/gateway   the API gateway (artifact carsharing-gateway), section 29
-├── contracts/media-events                    events of an extracted service, in their original package (section 31)
+├── contracts/<module>-events                 events of an extracted service or of a module it follows, in their original
+│                                             package (section 31): media, renters, hosts, listing, booking, payments, claims, reviews, support
 ├── services/media                            the media service (artifact carsharing-media, port 8082), section 31
+├── services/notifications                    the notifications service (artifact carsharing-notifications, port 8083), section 31
 ├── shared-lib
 │   ├── kernel/src/main/java/com/carsharing/shared/domain      BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
 │   └── platform/src/main/java/com/carsharing/shared            the rest of the open shared kernel (one Modulith module "shared" with the kernel):
@@ -280,6 +282,9 @@ S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) s
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `deploy/compose/.env.example`.
 
 ## 13. Notifications
+
+Since migration step 5 Notifications runs as its own service (`services/notifications`, section 31); the module is
+switched off in the monolith. Change Notifications in the service only.
 
 - **Own contact copies, no queries** (migration step 0b, section 13a). Events carry ids (role-specific: `renterId`, `hostId`); when Notifications sends, it reads its own copy of the account's contact (`notifications.recipient_contacts`, `notifications.agent_contacts`), filled from the owners' snapshot events. Before step 0b it was stateless and asked the owners.
 - **Looking up recipients:** through its own ports `application.port.IRecipientDirectory` and `IAgentDirectory`, implemented by `infrastructure.directory.CopiedRecipientDirectory` / `CopiedAgentDirectory` over the copies (`RecipientContact.toRecipient()` builds the `Recipient` value object). A message whose recipient has no copy yet (a welcome email can arrive before the account's first snapshot) fails as a transient `NotificationDeliveryException`; `application.job.UndeliveredNotificationsJob` resubmits Notifications' failed event publications (`app.notifications.retry.*`: every 15 s, pause doubling up to 1 h, at most 10 attempts, then parked as FAILED in `event_publication`).
@@ -790,19 +795,27 @@ As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a ne
 
 ## 31. Extracted services (microservices step 4 onwards)
 
-As built: `docs/architecture/migration-step-4-media-service-v1.md` (keep later iterations as new `-v2-...` files).
+As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-step-5-notifications-service-v1.md`
+(keep later iterations as new `-v2-...` files).
 
 - **One deployable per service** in `services/<name>`: application class in `com.carsharing`, a copy of the module's
   packages (names never change), its own `application.yml`, Jib image `carsharing/<name>`, a route in the gateway
   above the catch-all and `<NAME>_URL`. How to set one up: `shared-lib/platform/README.md`.
 - **Its events** move to `contracts/<name>-events` (`git mv`, same package); producer and consumers depend on that jar.
+  So do the events of the modules it listens to (step 5: eight libraries); the monolith depends on all of them.
 - **Its own database and user** (`carsharing_<name>`, `deploy/compose/postgres/init/03-create-service-databases.sh`)
   and Flyway history: `db/migration/platform/V1__platform.sql` from the template, then its schema's baseline as V2.
   Its migrations continue there, never in the monolith.
 - **In the monolith:** `app.modules.<name>.enabled: false` and the relay on for the service's topics; the listeners
   stay as they are. The module's code stays switched off for the rollback until the step's finish removes it.
-- **Cutover** moves the module's schema (`pg_dump --data-only`) and the `audit.revisions` rows its `_aud` tables use,
-  then makes the monolith's copy read-only (`scripts/cutover-media-service.sh`).
+- **No data moves** (Marko, 2026-12-09): from step 5 on a service starts on an empty database, without cutover or
+  copy scripts; local copies fill from the compacted topics. Only Media's data was moved
+  (`scripts/cutover-media-service.sh`, kept as history).
+- **Stuck listener entries:** a service whose listeners are fed by the relay sets
+  `spring.modulith.events.staleness.processing` and resubmits its failed entries (`shared-lib/platform/README.md`).
 - **Media** (`services/media`, port 8082, database `carsharing_media`): publishes `carsharing.media.images`, sends its
   staff actions over Kafka to the monolith's audit log, listens to nothing.
+- **Notifications** (`services/notifications`, port 8083, database `carsharing_notifications`, no HTTP API, no gateway
+  route): reads 14 topics (56 event types, the three contact topics from the start), sends emails and texts,
+  publishes nothing.
 

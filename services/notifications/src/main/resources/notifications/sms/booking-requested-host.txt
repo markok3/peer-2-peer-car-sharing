@@ -1,0 +1,2 @@
+Car Sharing: {renterFirstName} wants to book your {carName}, {startDate} to {endDate}.
+Answer by {responseDeadline}: {appUrl}/host/trips/{bookingId}

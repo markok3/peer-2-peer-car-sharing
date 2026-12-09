@@ -1,0 +1,11 @@
+Subject: Your security deposit paid the damage claim for the {carName}
+
+Hi {firstName},
+
+{appliedLine}
+
+{remainderLine}
+
+Your Resolution centre: {appUrl}/resolution-centre
+
+The Car Sharing team
