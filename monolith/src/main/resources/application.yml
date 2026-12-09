@@ -314,6 +314,27 @@ app:
     resend-every: 1m             # events Kafka did not take are sent again this often ...
     resend-after: 1m             # ... once they are this old
 
+  # Migration step 3 (docs/architecture/migration-step-3-platform-plumbing-v1.md). The monolith owns every module
+  # (empty list), so it sends every externalized event and reads nothing back. An extracted service lists its own
+  # modules and the topics of the events it listens to.
+  events:
+    owned-modules: ${EVENTS_OWNED_MODULES:}
+    inbound:
+      enabled: ${EVENTS_INBOUND_ENABLED:false}
+      topics: ${EVENTS_INBOUND_TOPICS:}
+      group-id: ${EVENTS_INBOUND_GROUP_ID:}     # empty: carsharing-<spring.application.name>
+      read-attempts: 3                          # then <topic>.dlt
+
+  # Staff audit log (D10): "jpa" keeps it here in audit.staff_actions; "kafka" (extracted services) sends each entry
+  # to carsharing.audit.staff-actions through the outbox, for the deployable that keeps the log.
+  audit:
+    staff-actions:
+      sink: ${STAFF_ACTIONS_SINK:jpa}
+
+  # Strangler toggle: app.modules.<module>.enabled=false leaves the module's beans out (its tables stay), for example
+  # APP_MODULES_VEHICLECATALOG_ENABLED=false. Every module is on unless switched off here or by the environment.
+  modules: {}
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
