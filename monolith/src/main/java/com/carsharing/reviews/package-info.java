@@ -6,8 +6,8 @@
  * Its own bounded context (docs/reviews/reviews-v1-plan.md): a review outlives the trip, has its own lifecycle and
  * rules (the period, the blind reveal, replies, removal by staff) and is read where Booking is not (car pages, renter
  * profiles). Downstream of Booking: {@code BookingCompleted} opens a trip's {@code TripReview}; trips that ended before
- * this module existed are opened on first use through Booking's open host service {@link com.carsharing.booking.Trips}
- * (a synchronous query, one hop). Names of the people come from Reviews' own copy, filled
+ * this module existed are opened on first use from Reviews' own copy of the trip ({@code BookedTrip}, filled from
+ * Booking's events, migration step 6), so Reviews never asks Booking. Names of the people come from Reviews' own copy, filled
  * from Renters' and Hosts' contact snapshot events (migration step 0b). Own schema {@code reviews}; publishes
  * {@code CarReviewSubmitted},
  * {@code RenterReviewSubmitted}, {@code TripReviewsPublished}, {@code CarReviewRemoved} and
@@ -15,7 +15,7 @@
  */
 @ApplicationModule(
         displayName = "Reviews",
-        allowedDependencies = {"shared", "booking", "booking :: events", "renters :: events", "hosts :: events"}
+        allowedDependencies = {"shared", "booking :: events", "renters :: events", "hosts :: events"}
 )
 package com.carsharing.reviews;
 
