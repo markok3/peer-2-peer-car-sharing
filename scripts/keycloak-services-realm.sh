@@ -6,7 +6,8 @@
 #   - adds (or updates) one confidential client per caller, client credentials only, with the secret the caller uses
 #     locally (<client>-dev-secret, its application.yml) and an audience mapper adding carsharing-internal, the only
 #     audience /internal/** accepts
-# Callers today: carsharing-support (the support service asks Listing's listed cars, step 7).
+# Callers today: carsharing-support (the support service asks Listing's listed cars, step 7) and carsharing-catalog
+# (the catalog service asks Booking which cars are free, step 9).
 # Idempotent: safe to run again. Uses kcadm.sh inside the Keycloak container (deploy/compose must be up).
 #
 # Usage: ./scripts/keycloak-services-realm.sh
@@ -18,7 +19,7 @@ ADMIN_USER="${KEYCLOAK_ADMIN_USER:-admin}"
 ADMIN_PASSWORD="${KEYCLOAK_ADMIN_PASSWORD:-admin}"
 REALM=services
 AUDIENCE=carsharing-internal
-CALLERS=(carsharing-support)
+CALLERS=(carsharing-support carsharing-catalog)
 CONFIG=/tmp/kcadm-carsharing-services.config
 
 kcadm() { docker exec "$CONTAINER" /opt/keycloak/bin/kcadm.sh "$@" --config "$CONFIG"; }

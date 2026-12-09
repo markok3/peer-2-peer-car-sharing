@@ -69,7 +69,7 @@ This file is the source of truth for how code in this project is structured. Fol
   - Balances listens to Hosts' `HostRegistered` and `HostEmailChanged` (its `PayoutHost` copy: the email the payout provider writes to) and implements Hosts' port `hosts.PayoutReadiness`; it never asks Hosts. Hosts asks `PayoutReadiness` only while the host is onboarding.
   - Notifications also listens to Booking's `PickUpReminderIssued` and `ReturnReminderIssued` (issued by Booking's `TripReminderJob`, section 13).
   - `vehiclecatalog` depends only on `shared`, has no tables and no events; only the frontend calls it.
-  - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a query port in its root package and Booking implements it (dependency inversion). `ListingServiceImpl` injects `ListingAvailability` as a required dependency; Booking answers from its own calendars only.
+  - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a query port in its root package and Booking implements it (dependency inversion). `ListingServiceImpl` injects `ListingAvailability` as a required dependency; Booking answers from its own calendars only. Since migration step 9 the catalog service asks it over HTTP (`POST /internal/v1/car-availability`, one batched question per search, D2); when Booking does not answer in 300 ms the search shows its hits with `datesChecked: false` (Booking still checks the dates at booking, section 31).
 - `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, the shared value objects `Money`, `DateRange`, `Email`, `PersonName`, `PhoneNumber`, domain exceptions, auditing, the security setup (`shared.security`, `shared.infrastructure.security`), the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
 
 ## 4. Layers inside a module
@@ -135,6 +135,7 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
 ├── services/notifications                    the notifications service (artifact carsharing-notifications, port 8083), section 31
 ├── services/community                        Messaging and Reviews (artifact carsharing-community, port 8084, /ws), section 31
 ├── services/support                          Support and the staff audit log (artifact carsharing-support, port 8086), section 31
+├── services/catalog                          Listing, Favourites, the vehicle catalog (artifact carsharing-catalog, port 8088), section 31
 ├── shared-lib
 │   ├── kernel/src/main/java/com/carsharing/shared/domain      BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
 │   └── platform/src/main/java/com/carsharing/shared            the rest of the open shared kernel (one Modulith module "shared" with the kernel):
@@ -338,6 +339,9 @@ Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `doc
 - **Reads:** the bucket is private. Public variants have permanent URLs: `app.media.public-base-url` (CloudFront serving only `public/*` in production, S3Mock locally) + key, built by the domain interface `PublicImageUrls`. Private images get presigned GET URLs (1 hour) and only for their uploader and staff (`Image.isViewableBy`); never store those.
 
 ## 15. Listing a car step by step
+
+Since migration step 9 Listing, Favourites (section 18) and the vehicle catalog run in the catalog service
+(`services/catalog`, section 31); the modules are switched off in the monolith. Change them in the service only.
 
 Design and reasons: `docs/listing/listing-wizard-v1-step-by-step.md` (keep later iterations as new `-v2-...` files).
 
@@ -806,7 +810,8 @@ As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a ne
 ## 31. Extracted services (microservices step 4 onwards)
 
 As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-step-5-notifications-service-v1.md`,
-`migration-step-6-community-service-v1.md`, `migration-step-7-support-service-v1.md`
+`migration-step-6-community-service-v1.md`, `migration-step-7-support-service-v1.md`,
+`migration-step-9-catalog-service-v1.md` (step 8, Balances as a service, skipped: D17)
 (keep later iterations as new `-v2-...` files).
 
 - **One deployable per service** in `services/<name>`: application class in `com.carsharing`, a copy of the module's
@@ -843,11 +848,19 @@ As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-s
 - **Failed listener entries** are sent again by the platform's `FailedListenersRetryJob` (`app.events.retry`, on in the
   monolith, Community and Support; Notifications has its own job), stale `PROCESSING` entries count as failed after
   `spring.modulith.events.staleness.processing` (2 minutes).
+- **Catalog** (`services/catalog`, port 8088, database `carsharing_catalog` with the schemas `listing` and
+  `favourites`): Listing, Favourites and the vehicle catalog, routes `/api/v1/listings/**`, `/admin/listings/**`,
+  `/favourites/**`, `/vehicle-catalog/**`. Reads host accounts and media images; publishes
+  `carsharing.listing.listings` (the monolith's relay reads it for Booking's copies). Answers Support's listed cars on
+  `/internal/v1/listed-cars` (Support's `LISTING_URL` points here) and asks Booking which cars are free
+  (`listing.infrastructure.booking.HttpListingAvailability`: 300 ms, circuit breaker `booking`, no retry; when Booking
+  does not answer, search hits carry `datesChecked: false`).
 - **Service-to-service queries (D13, first in step 7):** the owner answers on `/internal/v1/**` (Listing:
-  `InternalListedCarsController`, `GET /internal/v1/listed-cars/{listingId}`, through `listing.ListedCars`). The
+  `InternalListedCarsController`, `GET /internal/v1/listed-cars/{listingId}`, through `listing.ListedCars`; Booking:
+  `InternalCarAvailabilityController`, `POST /internal/v1/car-availability`, step 9). The
   platform's `internalCallsFilterChain` accepts there only tokens of the Keycloak realm `services` with the audience
   `carsharing-internal` (user tokens get 401; a services token gets 401 on `/api/**`); the gateway never routes
-  `/internal/**`. Each caller has its own confidential client in that realm (`carsharing-support`;
+  `/internal/**`. Each caller has its own confidential client in that realm (`carsharing-support`, `carsharing-catalog`;
   `scripts/keycloak-services-realm.sh`, `deploy/compose/keycloak/realms/services-realm.json`). The caller's adapter
   (`support.infrastructure.listing`: `ListedCarsClient` `@HttpExchange`, `ListingClientConfig` with the
   client-credentials `OAuth2ClientHttpRequestInterceptor`, `HttpCarDirectory`) wraps the call in a Resilience4j retry
