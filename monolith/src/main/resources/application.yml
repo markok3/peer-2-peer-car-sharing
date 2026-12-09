@@ -35,8 +35,8 @@ spring:
 
   flyway:
     locations: classpath:db/migration
-    # Several feature branches add migrations at the same time (payments uses V40-V49), so a local database may
-    # already have a higher version than a migration merged later. Apply such migrations instead of failing.
+    # Migration step 1 squashed the old history into one baseline per schema (V1 platform, V2..V15 one per module).
+    # New migrations continue from V16, in the folder of the schema they change.
     out-of-order: true
 
   # Outgoing mail (Notifications provider "smtp"). Defaults: smtp4dev from deploy/compose, no login, no TLS.
