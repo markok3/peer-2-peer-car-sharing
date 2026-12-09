@@ -274,7 +274,7 @@ public class Booking extends BaseAggregateRoot { ... }
 - Kafka (`apache/kafka`, one KRaft node, `localhost:9092`, auto-creation off) and kafbat kafka-ui (http://localhost:8085) carry the externalized events (section 28).
 S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
 - Flyway migrations live in `monolith/src/main/resources/db/migration/<module>/`. Version numbers are global (`V16__...`, `V17__...`), whatever the folder. Never edit an applied migration; add a new one.
-- **Baselines (migration step 1, fresh database):** the old history V1..V167 was squashed into `shared/V1__platform_baseline.sql` (`audit` schema, `public.event_publication`) and one `<module>/V<n>__<module>_baseline.sql` per module schema (V2 renters ... V15 media), so each module takes one file to its service. New migrations start at V16. The old migrations (and the version ranges in section 16) are in Git history (tag `v1-modular-monolith`).
+- **Baselines (migration step 1, fresh database):** the old history V1..V167 was squashed into `shared/V1__platform_baseline.sql` (`audit` schema, `public.event_publication`) and one `<module>/V<n>__<module>_baseline.sql` per module schema (V2 renters ... V15 media), so each module takes one file to its service. New migrations start at V16 (step 3: `shared/V16__shedlock_and_messaging_inbox.sql`, next free V17). The old migrations (and the version ranges in section 16) are in Git history (tag `v1-modular-monolith`).
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `deploy/compose/.env.example`.
 
 ## 13. Notifications
@@ -758,3 +758,26 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
   8091, Grafana 3031).
 - **Kubernetes** (`deploy/k8s`, Helm like the course): written and checked once in step 2, the full setup is the
   migration's last step (Marko, 2026-12-09). Until then nothing else needs a chart.
+
+## 30. Platform plumbing for services (microservices step 3)
+
+As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a new service uses it:
+`shared-lib/platform/README.md` (keep later iterations as new `-v2-...` files).
+
+- **Owned modules:** `app.events.owned-modules` (empty = every module, the monolith) limits which events a deployable
+  sends to Kafka and which topics it creates; the shared kernel is always owned. Relayed events are never sent back.
+- **Inbound relay (inbox):** `app.events.inbound.enabled` / `.topics` (off in the monolith). `InboundEventRelay` reads
+  the topics (group `carsharing-<spring.application.name>`), stores `event-id` in `public.messaging_inbox` and
+  republishes the event in-process in one transaction, so `@ApplicationModuleListener`s work unchanged. Unknown types
+  are skipped; unreadable records go to `<topic>.dlt` after 3 tries; other failures are retried without limit.
+- **ShedLock:** every `@Scheduled` job also has `@SchedulerLock(name = "<module>.<Job>", lockAtMostFor = ...)`
+  (`public.shedlock`, database time). A new job needs one too, with `lockAtMostFor` well above its run time.
+- **Module switch:** `app.modules.<module>.enabled=false` leaves the module's beans out (its tables stay); used to
+  switch a module off in the monolith once its service runs.
+- **Staff audit log port (D10):** `StaffActionRecorder` → `shared.audit.IStaffActionSink`
+  (`app.audit.staff-actions.sink`): `jpa` (default) writes `audit.staff_actions` and stores `StaffActionRecorded`
+  arriving from services; `kafka` (services) publishes `StaffActionRecorded` to `carsharing.audit.staff-actions`
+  through the outbox.
+- **New services:** Flyway starts from `shared-lib/platform/migration-template/V1__platform.sql`; HTTP clients follow
+  the README's conventions (`@HttpExchange`, `spring.http.serviceclient.<target>.*`, Resilience4j, client-credentials
+  token, `/internal/**`).
