@@ -12,8 +12,8 @@ This file is the source of truth for how code in this project is structured. Fol
 | Modularity | Spring Modulith 2.2.x (via `spring-modulith-bom`) |
 | Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `contracts/*`, `gateway`, `services/*`), Maven wrapper (`./mvnw`); run a service with `./mvnw -pl services/trips -am spring-boot:run` (section 5) |
 | Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the services (Trips on 8081, the others on 8082 to 8089; sections 29 and 31) |
-| Containers | Jib images `carsharing/gateway`, `carsharing/<service>` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm charts for every deployable in `deploy/k8s` (checked on a local k3s cluster in step 12; production hardening still to do) |
-| Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true` |
+| Containers | Jib images `carsharing/gateway`, `carsharing/<service>` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm charts for every deployable in the separate GitOps repository `../peer-2-peer-car-sharing-gitops`, deployed by Argo CD (checked on a local k3s cluster in step 12; production hardening still to do) |
+| Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true`; Micrometer metrics at `/actuator/prometheus` for Prometheus and Grafana in the cluster (step 12 v4) |
 | Database | PostgreSQL 18, run in Docker (`deploy/compose/`) |
 | Migrations | Flyway |
 | Persistence | Spring Data JPA (Hibernate 7), `ddl-auto: validate` (schema comes only from Flyway) |
@@ -127,7 +127,6 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
 ├── deploy/compose/                           PostgreSQL, Keycloak, Kafka, S3Mock, smtp4dev, Grafana LGTM for local development (keycloak/realms:
 │                                             realm imports; docker-compose.apps.yml: the gateway and the services as containers;
 │                                             docker-compose.side-by-side.yml: a second Kafka, smtp4dev, Grafana and the apps for the microservices branch)
-├── deploy/k8s/                               Helm: carsharing-common library, carsharing-platform, one chart per deployable, local-cluster.sh, section 29
 ├── gateway/src/main/java/com/carsharing/gateway   the API gateway (artifact carsharing-gateway), section 29
 ├── contracts/<module>-events                 events of an extracted service or of a module it follows, in their original
 │                                             package (section 31): media, renters, hosts, listing, booking, payments, claims, reviews, support,
@@ -793,11 +792,12 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
   (Grafana http://localhost:3030); the microservices branch side by side with
   `docker compose -f deploy/compose/docker-compose.side-by-side.yml --profile apps up -d` (gateway 8090, Trips
   8091, the other services 8092 to 8099, Grafana 3031).
-- **Kubernetes** (`deploy/k8s`, Helm like the course; `docs/architecture/migration-step-12-kubernetes-v1.md`): one
+- **Kubernetes** (since step 12 v5 in its own repository `../peer-2-peer-car-sharing-gitops`, before that `deploy/k8s`;
+  Helm like the course; `docs/architecture/migration-step-12-kubernetes-v1.md`): one
   chart per deployable on the library chart `carsharing-common` (Deployment, Service, the deployable's own Secret
   `<name>-secrets` from `secrets` or `existingSecret`), `carsharing-platform` (shared ConfigMap, Ingress, and locally
   Postgres with one database per service, Kafka, Keycloak, S3Mock, smtp4dev). A new service gets a chart and an entry in
-  `postgres.databases` and `local-cluster.sh`. The JVM heap is `jvm.maxRamPercentage` of the memory limit (default 60;
+  `postgres.databases` and `scripts/local-cluster.sh` (both in the gitops repository). The JVM heap is `jvm.maxRamPercentage` of the memory limit (default 60;
   Media 50 with 1536 Mi): at 75 % the media service was OOM-killed processing photos. `local-cluster.sh` installs the services one at a time. Checked on k3s in
   Docker (Ingress on :8070); production hardening (Strimzi, CloudNativePG, NetworkPolicies, HPA, dashboards) is the
   next iteration. k9s is installed for monitoring (context `carsharing-k3s`).
@@ -808,14 +808,25 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
   WebSocket origin and the image URLs; the realm files read it as `${CARSHARING_APP_URL:http://localhost:3000}`
   (Compose sets the same variable). Never hard-code `localhost:3000` or `:8070` anywhere else. The gateway drops
   `Cookie` before the services and accepts 64 KB of headers (the web app's login cookies); its WebSocket origins are
-  `CORS_ALLOWED_ORIGINS`. Provider keys for a local cluster come from `.env.local` through `deploy/k8s/local-secrets.sh`
-  (`deploy/k8s/local-secrets/`, ignored by Git).
+  `CORS_ALLOWED_ORIGINS`. Provider keys for a local cluster come from this repository's `.env.local`
+  through the gitops repository's `scripts/local-secrets.sh` (`--apply`: the Secrets `<name>-local`, never in Git).
 - **The staff console in the cluster** (`migration-step-12-kubernetes-v3-staff-console.md`): chart `staff` (image
   `carsharing/staff` from the staff repo's `Dockerfile`) with its own Ingress on its own host, **`global.staffPublicUrl`**
   (locally `http://staff.localhost:8070`), so its login cookies stay apart and production can put an allow-list on it
   alone. It calls the gateway (`API_INTERNAL_BASE_URL`) and Keycloak by Service name; the same value is the staff
   realm's redirect (`${CARSHARING_STAFF_APP_URL:http://localhost:3001}`) and Notifications' `STAFF_APP_URL`.
   An upgrade of `carsharing-platform` must repeat `--set keycloak.themeJarHostPath=...`, or Keycloak loses the theme.
+- **GitOps and monitoring** (`migration-step-12-kubernetes-v4-argocd-and-monitoring.md`, then
+  `migration-step-12-kubernetes-v5-gitops-repository.md`): the charts, the environments' values and the Argo CD
+  Applications live in the private repository `peer-2-peer-car-sharing-gitops` (local checkout next to this one);
+  Argo CD (http://argocd.localhost:8070) deploys from its `main` on GitHub, so a chart change reaches the cluster only
+  after it is pushed. This repository only builds images (`carsharing/<name>:latest`, imported into the node, then
+  `kubectl rollout restart`). Prometheus and Grafana (kube-prometheus-stack, http://grafana.localhost:8070) scrape
+  every deployable's `/actuator/prometheus` (Micrometer: `micrometer-registry-prometheus` in the platform library and
+  the gateway; permitted in `SecurityConfig`, never routed by the gateway); dashboards for the services, the gateway
+  (rate limits as 429 per route), circuit breakers and Kafka lag are in the gitops repository. A new deployable adds
+  `prometheus` to its exposure list and its name to `carsharing-monitoring`'s `springServices`. No Config Server:
+  configuration is Helm values in Git, applied by Argo CD.
 
 ## 30. Platform plumbing for services (microservices step 3)
 
