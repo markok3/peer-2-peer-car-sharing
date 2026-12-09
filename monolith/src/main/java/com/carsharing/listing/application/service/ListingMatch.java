@@ -11,7 +11,19 @@ import java.util.Objects;
  * @param airport  an airport in the searched area the host hands the car over at, or {@code null}
  * @param delivery the host delivers to the searched point: distance and fee, or {@code null}
  */
-public record ListingMatch(Listing listing, double distanceKm, Airport airport, DeliveryEstimate delivery) {
+public record ListingMatch(Listing listing, double distanceKm, Airport airport, DeliveryEstimate delivery,
+                           boolean datesChecked) {
+
+    /** A match found without asking whether the car is free (no dates asked, or the dates not checked yet). */
+    public ListingMatch(Listing listing, double distanceKm, Airport airport, DeliveryEstimate delivery) {
+        this(listing, distanceKm, airport, delivery, true);
+    }
+
+    /** The same match, shown although Booking could not say whether the car is free on the asked dates (D2). */
+    public ListingMatch datesUnchecked() {
+        return new ListingMatch(listing, distanceKm, airport, delivery, false);
+    }
+
 
     /**
      * How far the renter goes to get the car, for sorting: nothing when it is brought to them, the airport's distance
