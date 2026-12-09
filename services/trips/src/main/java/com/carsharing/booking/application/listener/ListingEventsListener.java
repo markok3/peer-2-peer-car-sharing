@@ -6,11 +6,13 @@ import com.carsharing.booking.domain.model.BookingTerms;
 import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
+import com.carsharing.booking.domain.model.MileageTerms;
 import com.carsharing.booking.domain.model.AirportTerms;
 import com.carsharing.booking.domain.model.DeliveryTerms;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.DeliveryOptions;
 import com.carsharing.listing.events.ListingDeliveryChanged;
+import com.carsharing.listing.events.ListingMileageChanged;
 import com.carsharing.listing.events.ListingSecurityDepositChanged;
 import java.util.List;
 import java.util.Objects;
@@ -43,6 +45,15 @@ public class ListingEventsListener {
                         event.pickupLatitude(), event.pickupLongitude(), event.pickupInstructions()));
         deliveryChanged(event.listingId(), event.delivery());
         calendarService.securityDepositChanged(new ListingId(event.listingId()), event.securityDeposit());
+        calendarService.mileageChanged(new ListingId(event.listingId()),
+                MileageTerms.ofOrUnlimited(event.dailyMileageLimit(), event.extraKmFee()));
+    }
+
+    /** Extra mileage v1: new bookings take the car's new kilometres a day and fee per extra km. */
+    @ApplicationModuleListener
+    void on(ListingMileageChanged event) {
+        calendarService.mileageChanged(new ListingId(event.listingId()),
+                MileageTerms.ofOrUnlimited(event.dailyMileageLimit(), event.extraKmFee()));
     }
 
     @ApplicationModuleListener

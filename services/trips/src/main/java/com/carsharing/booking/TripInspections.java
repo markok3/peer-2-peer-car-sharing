@@ -1,5 +1,6 @@
 package com.carsharing.booking;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -14,4 +15,10 @@ public interface TripInspections {
 
     /** Whether the renter completed the check-out inspection (at return) of this booking's trip. */
     boolean isCheckOutCompleted(UUID bookingId);
+
+    /**
+     * Extra mileage v1: the odometer at the trip's completed check-in and check-out, in kilometres; empty when either
+     * inspection is missing or has no reading.
+     */
+    Optional<TripOdometer> odometerOf(UUID bookingId);
 }
