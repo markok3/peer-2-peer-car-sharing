@@ -1,0 +1,175 @@
+# The community service (migration step 6, docs/architecture/migration-step-6-community-service-v1.md): Messaging
+# (renter and host chat, with the STOMP WebSocket /ws) and Reviews, two modules in one deployable, each with its own
+# schema in one database. Same conventions as the monolith's application.yml; only what the two need is here.
+spring:
+  application:
+    name: community                # also the consumer group (carsharing-community) and the service name in traces
+  config:
+    import:
+      - optional:file:../../.env.local[.properties]
+      - optional:file:.env.local[.properties]
+
+  # Its own database and user (D7): carsharing_community, created by deploy/compose/postgres/init/03-...
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing_community}
+    username: ${DB_USER:carsharing_community}
+    password: ${DB_PASSWORD:carsharing}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+      org:
+        hibernate:
+          envers:
+            audit_table_suffix: _aud
+            revision_field_name: rev
+            revision_type_field_name: revtype
+            store_data_at_delete: true
+
+  # Its own Flyway history: V1 the platform tables (shared-lib/platform/migration-template), V2 the messaging schema,
+  # V3 the reviews schema (the monolith's baselines, unedited), V4 Reviews' trip copies (the monolith's V17). New
+  # migrations continue at V5 here.
+  flyway:
+    locations: classpath:db/migration
+
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+      # A listener whose transaction fails at commit (two copies of one account inserted at once, an optimistic-lock
+      # conflict) rolls back its own "failed" mark and stays PROCESSING. After 2 minutes such an entry counts as
+      # failed, so app.events.retry sends it again (by then the copy exists: an update, latest wins).
+      staleness:
+        processing: PT2M
+        check-interval: PT30S
+      externalization:
+        enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: carsharing-community
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 2000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        linger.ms: 5
+        reconnect.backoff.max.ms: 30000
+    admin:
+      fail-fast: false
+      operation-timeout: 5s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
+        reconnect.backoff.max.ms: 30000
+
+server:
+  port: ${SERVER_PORT:8084}
+  forward-headers-strategy: framework
+  # Keep idle connections longer than any caller does (gateway 15 s, the JDK HTTP client 30 s), so a caller never
+  # reuses a connection Tomcat already closed ("Connection prematurely closed BEFORE response", step 11).
+  tomcat:
+    keep-alive-timeout: 60s
+
+app:
+  # Tokens are checked like in the monolith. The gateway answers CORS; the allowed origins here are for the
+  # WebSocket handshake at /ws, which checks the browser's Origin itself.
+  security:
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
+    keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+    audience: carsharing-api
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+  # Messaging (CLAUDE.md section 19). Presence, realtime tickets and the STOMP broker are in memory: one instance only
+  # (D5, part one).
+  messaging:
+    page-size: ${MESSAGING_PAGE_SIZE:30}
+    max-page-size: 100
+    realtime-ticket-ttl: ${MESSAGING_REALTIME_TICKET_TTL:PT30S}
+
+  # Reviews (CLAUDE.md section 21).
+  reviews:
+    period: ${REVIEWS_PERIOD:P14D}
+    period-check: ${REVIEWS_PERIOD_CHECK:PT15M}
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+
+  event-topics:
+    partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}
+
+  # Community sends Messaging's and Reviews' events (carsharing.messaging.*, carsharing.reviews.trip-reviews) and
+  # reads Booking's (conversations, trip notices, Reviews' trip copies and review periods), Media's (photos in
+  # messages), Hosts' public profile (photos) and the two compacted contact topics (names) from their start.
+  events:
+    owned-modules: messaging, reviews
+    inbound:
+      enabled: ${EVENTS_INBOUND_ENABLED:true}
+      topics:
+        - carsharing.booking.bookings
+        - carsharing.media.images
+        - carsharing.hosts.host-accounts
+        - carsharing.renters.renter-contacts
+        - carsharing.hosts.host-contacts
+    retry:
+      enabled: ${EVENTS_RETRY_ENABLED:true}
+
+  # Staff removing a review (/api/v1/admin/trip-reviews/**) goes to the staff audit log in the monolith, over Kafka.
+  audit:
+    staff-actions:
+      sink: ${STAFF_ACTIONS_SINK:kafka}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 30s
+
+# The staleness check (spring.modulith.events.staleness) logs every 30 s at INFO that it found nothing.
+logging:
+  level:
+    org.springframework.modulith.events.core.DefaultEventPublicationRegistry: WARN

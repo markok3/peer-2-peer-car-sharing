@@ -1,0 +1,203 @@
+# The notifications service (migration step 5, docs/architecture/migration-step-5-notifications-service-v1.md). Same
+# conventions as the monolith's application.yml; only what Notifications needs is here. No HTTP API of its own: the
+# port serves the health probes.
+spring:
+  application:
+    name: notifications            # also the consumer group (carsharing-notifications) and the service name in traces
+  config:
+    import:
+      - optional:file:../../.env.local[.properties]
+      - optional:file:.env.local[.properties]
+
+  # Its own database and user (D7): carsharing_notifications, created by deploy/compose/postgres/init/03-...
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing_notifications}
+    username: ${DB_USER:carsharing_notifications}
+    password: ${DB_PASSWORD:carsharing}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+      org:
+        hibernate:
+          envers:
+            audit_table_suffix: _aud
+            revision_field_name: rev
+            revision_type_field_name: revtype
+            store_data_at_delete: true
+
+  # Its own Flyway history: V1 the platform tables (shared-lib/platform/migration-template), V2 the notifications
+  # schema (its contact copies; the monolith's baseline, unedited). New migrations continue at V3 here.
+  flyway:
+    locations: classpath:db/migration
+
+  # Outgoing mail (provider "smtp"). Defaults: smtp4dev from deploy/compose, no login, no TLS.
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:2525}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+      # A listener whose transaction fails at commit (two contact copies of one account inserted at once, an
+      # optimistic-lock conflict) rolls back its own "failed" mark and stays PROCESSING. After 2 minutes such an entry
+      # counts as failed, so UndeliveredNotificationsJob sends it again (by then the copy exists: an update, latest wins).
+      staleness:
+        processing: PT2M
+        check-interval: PT30S
+      externalization:
+        enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: carsharing-notifications
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 2000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        linger.ms: 5
+        reconnect.backoff.max.ms: 30000
+    admin:
+      fail-fast: false
+      operation-timeout: 5s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
+        reconnect.backoff.max.ms: 30000
+
+server:
+  port: ${SERVER_PORT:8083}
+  forward-headers-strategy: framework
+  # Keep idle connections longer than any caller does (gateway 15 s, the JDK HTTP client 30 s), so a caller never
+  # reuses a connection Tomcat already closed ("Connection prematurely closed BEFORE response", step 11).
+  tomcat:
+    keep-alive-timeout: 60s
+
+app:
+  # Tokens are checked like in the monolith; no CORS here, the gateway answers it.
+  security:
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
+    keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+    audience: carsharing-api
+
+  # Emails and texts, as in the monolith (CLAUDE.md section 13). Secrets (SendGrid, Twilio) only from the environment.
+  notifications:
+    app-url: ${APP_URL:http://localhost:3000}
+    support-alerts-to: ${SUPPORT_ALERTS_EMAIL:}     # support team inbox for urgent new cases; empty: none
+    staff-app-url: ${STAFF_APP_URL:http://localhost:3001}
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+    email:
+      provider: ${NOTIFICATIONS_EMAIL_PROVIDER:smtp}    # smtp | sendgrid | log
+      from-address: ${NOTIFICATIONS_EMAIL_FROM:no-reply@carsharing.local}
+      from-name: ${NOTIFICATIONS_EMAIL_FROM_NAME:Car Sharing}
+      sendgrid-api-key: ${SENDGRID_API_KEY:}
+    sms:
+      provider: ${NOTIFICATIONS_SMS_PROVIDER:log}       # log | twilio
+      from: ${TWILIO_SMS_FROM:}
+      messaging-service-sid: ${TWILIO_MESSAGING_SERVICE_SID:}
+    twilio:
+      account-sid: ${TWILIO_ACCOUNT_SID:}
+      auth-token: ${TWILIO_AUTH_TOKEN:}
+
+  event-topics:
+    partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}
+
+  # Notifications publishes nothing; it reads the 14 topics of the events it follows (CLAUDE.md section 13), the
+  # three contact topics from their start (compacted: every account's latest contact).
+  events:
+    owned-modules: notifications
+    inbound:
+      enabled: ${EVENTS_INBOUND_ENABLED:true}
+      topics:
+        - carsharing.renters.renter-accounts
+        - carsharing.renters.renter-contacts
+        - carsharing.renters.email-change-requests
+        - carsharing.hosts.host-accounts
+        - carsharing.hosts.host-contacts
+        - carsharing.hosts.email-change-requests
+        - carsharing.support.agent-contacts
+        - carsharing.support.cases
+        - carsharing.listing.listings
+        - carsharing.booking.bookings
+        - carsharing.payments.claim-charges
+        - carsharing.payments.security-deposits
+        - carsharing.claims.damage-claims
+        - carsharing.reviews.trip-reviews
+
+  # No staff endpoints here; were there any, they would go to the staff audit log over Kafka.
+  audit:
+    staff-actions:
+      sink: ${STAFF_ACTIONS_SINK:kafka}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  health:
+    mail:
+      enabled: false          # the service's health does not depend on the mail server
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 30s
+
+# The staleness check (spring.modulith.events.staleness) logs every 30 s at INFO that it found nothing.
+logging:
+  level:
+    org.springframework.modulith.events.core.DefaultEventPublicationRegistry: WARN

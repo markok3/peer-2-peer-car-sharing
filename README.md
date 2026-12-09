@@ -1,6 +1,7 @@
 # Peer-to-Peer Car Sharing
 
-Hosts list their cars, renters book them. A Spring Modulith modular monolith with these modules:
+Hosts list their cars, renters book them. Built as a Spring Modulith modular monolith (tag `v1-modular-monolith`) and
+split, on this branch, into eight services behind a gateway (see "With the gateway" below). The modules:
 
 | Module | What it does |
 |---|---|
@@ -22,17 +23,17 @@ Project rules and conventions are in [CLAUDE.md](CLAUDE.md).
 ## Run it
 
 Requirements: Java 25 and Docker. The login theme is built in the frontend repo
-(`../peer-2-peer-car-sharing-frontend/keycloak-theme`, see its README); docker-compose mounts the jar from there.
+(`../peer-2-peer-car-sharing-frontend/keycloak-theme`, see its README); deploy/compose mounts the jar from there.
 
 ```bash
 # 1. Start PostgreSQL and Keycloak (Keycloak imports the renters, hosts and staff realms on its first start)
-docker compose -f docker-compose/docker-compose.yml up -d
+docker compose -f deploy/compose/docker-compose.yml up -d
 
 # 2. Once per Keycloak database: the API's admin client and the password policy (safe to run again)
 scripts/keycloak-admin-clients.sh
 
-# 3. Start the application (Flyway creates the schemas and tables on startup)
-./mvnw spring-boot:run
+# 3. Start the services and the gateway: see "With the gateway" below (Flyway creates each service's schemas and
+#    tables on startup)
 ```
 
 `scripts/keycloak-admin-clients.sh` sets up in the running Keycloak (through `kcadm` in its container) what the realm
@@ -61,10 +62,39 @@ for renters, hosts and staff; the script also sets it on a Keycloak that importe
   even for tokens fetched from 8180 directly. The API checks that issuer and fetches the signing keys from
   `http://localhost:8180/auth`, so it does not need the frontend to be running.
 
-In IntelliJ, you can also run `CarSharingApplication` directly once the containers are up.
+In IntelliJ, you can also run each service's application class (`TripsApplication`, `MediaServiceApplication`, ...)
+directly once the containers are up.
+
+**With the gateway** (microservices step 2, [docs/architecture/migration-step-2-gateway-v1.md](docs/architecture/migration-step-2-gateway-v1.md)):
+the gateway takes port 8080 and every service runs behind it; the frontend changes nothing. Since step 11 the
+gateway has no catch-all: each service's paths are routed to it, and every other path is a 404
+([docs/architecture/migration-step-11-trips-service-v1.md](docs/architecture/migration-step-11-trips-service-v1.md)).
+
+```bash
+# In the IDE or a terminal: the Trips service (what the monolith became in step 11) on 8081, the media service on 8082 (step 4), the notifications service on
+# 8083 (step 5), the community service on 8084 (step 6), the support service on 8086 (step 7), the catalog service
+# on 8088 (step 9), the accounts service on 8089 (step 10), then the gateway on 8080. Once per Keycloak:
+# ./scripts/keycloak-services-realm.sh (the services' own logins, steps 7, 9 and 10). The services need their databases once:
+#   docker exec car-sharing-postgres sh /docker-entrypoint-initdb.d/03-create-service-databases.sh
+SERVER_PORT=8081 ./mvnw -pl services/trips -am spring-boot:run
+./mvnw -pl services/media -am spring-boot:run
+./mvnw -pl services/notifications -am spring-boot:run
+./mvnw -pl services/community -am spring-boot:run
+./mvnw -pl services/support -am spring-boot:run
+./mvnw -pl services/catalog -am spring-boot:run
+./mvnw -pl services/accounts -am spring-boot:run
+./mvnw -pl gateway spring-boot:run
+
+# Or everything in containers, with traces and logs in Grafana (http://localhost:3030)
+./mvnw -DskipTests package jib:dockerBuild
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.apps.yml up -d
+```
+
+Every answer carries `X-Trace-Id`; in Grafana (Explore → Tempo) it shows the request through the gateway and the
+services. Every deployable also has a Helm chart in `deploy/k8s`; its README installs them on a local Kubernetes cluster.
 
 Realm files are imported only when the realm does not exist yet. After changing them, start Keycloak with a fresh
-database: `docker compose -f docker-compose/docker-compose.yml down -v` (this also wipes the app database).
+database: `docker compose -f deploy/compose/docker-compose.yml down -v` (this also wipes the app database).
 If your PostgreSQL volume was created before Keycloak was added, the same command makes the init script create the
 `keycloak` database.
 
@@ -127,7 +157,7 @@ is only written to the log, and every code is `000000` (`PHONE_VERIFICATION_FIXE
 ## Images (Media module)
 
 Uploads go straight from the browser to S3 with presigned URLs; the API only hands out tickets and processes the
-files afterwards. Locally, S3 is S3Mock from docker-compose (http://localhost:9090, bucket `carsharing-media`; list the
+files afterwards. Locally, S3 is S3Mock from deploy/compose (http://localhost:9090, bucket `carsharing-media`; list the
 files at http://localhost:9090/carsharing-media?list-type=2). Design and reasons:
 [v1, presigned uploads and WebP variants](docs/media/media-module-v1-presigned-s3-webp.md) and
 [v2, permanent public URLs](docs/media/media-module-v2-permanent-public-urls.md).
@@ -168,7 +198,7 @@ is swapped for a REST client.
 | `BookingCancelled` | the renter and the host, with who cancelled; when the host cancels, the renter gets the host's reason and message |
 | `BookingCompleted` | the renter and the host |
 
-The texts are plain-text templates in `src/main/resources/notifications/email/` (first line `Subject: ...`,
+The texts are plain-text templates in `services/notifications/src/main/resources/notifications/email/` (first line `Subject: ...`,
 `{placeholders}` filled from the event, plus `{firstName}` and `{appUrl}`).
 
 Retries need no table either: every email is sent by its own event listener, so when a send fails with a temporary
@@ -183,7 +213,7 @@ Email provider, chosen with `NOTIFICATIONS_EMAIL_PROVIDER`:
 | `log` | nothing: the email is written to the application log | |
 | `sendgrid` | Twilio SendGrid's HTTP API | `SENDGRID_API_KEY` (permission "Mail Send") |
 
-**Locally every email lands in smtp4dev** (started by docker-compose): open http://localhost:5080. The Keycloak
+**Locally every email lands in smtp4dev** (started by deploy/compose): open http://localhost:5080. The Keycloak
 realms send their own emails (password reset, email verification, admin "send email" actions) there too, through
 `smtp4dev:25`.
 
@@ -199,7 +229,7 @@ Design, Twilio facts for North Macedonia and the full setup:
 Hosts get texts on their verified mobile number about new requests, instant bookings, renters' cancellations and
 tomorrow's pick-ups and returns (they can turn them off in Settings → Notifications). Renters get emails only.
 Locally texts and codes are only written to the log. To send them with Twilio (an upgraded account: the free trial
-isn't offered in North Macedonia and can't send our own texts), put these in `.env.local` next to `pom.xml`
+isn't offered in North Macedonia and can't send our own texts), put these in `.env.local` in the repository root (next to the root `pom.xml`)
 (ignored by Git) and restart:
 
 ```properties
@@ -289,7 +319,7 @@ To use **Stripe in test mode**:
    stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' \
      --forward-to localhost:8080/api/v1/webhooks/payout-accounts
    ```
-3. Create `.env.local` next to `pom.xml` (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
+3. Create `.env.local` in the repository root (next to the root `pom.xml`) (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
 
    ```properties
    PAYMENTS_GATEWAY=stripe

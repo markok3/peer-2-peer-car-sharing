@@ -10,8 +10,11 @@ This file is the source of truth for how code in this project is structured. Fol
 | Language | Java 25 |
 | Framework | Spring Boot 4.2.x |
 | Modularity | Spring Modulith 2.2.x (via `spring-modulith-bom`) |
-| Build | Maven, a single project with the Maven wrapper (`./mvnw`) |
-| Database | PostgreSQL 18, run in Docker (`docker-compose/`) |
+| Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `contracts/*`, `gateway`, `services/*`), Maven wrapper (`./mvnw`); run a service with `./mvnw -pl services/trips -am spring-boot:run` (section 5) |
+| Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the services (Trips on 8081, the others on 8082 to 8089; sections 29 and 31) |
+| Containers | Jib images `carsharing/gateway`, `carsharing/<service>` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm charts for every deployable in `deploy/k8s` (checked on a local k3s cluster in step 12; production hardening still to do) |
+| Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true` |
+| Database | PostgreSQL 18, run in Docker (`deploy/compose/`) |
 | Migrations | Flyway |
 | Persistence | Spring Data JPA (Hibernate 7), `ddl-auto: validate` (schema comes only from Flyway) |
 | Auditing | Spring Data auditing (who/when) + Hibernate Envers (full change history) |
@@ -26,7 +29,7 @@ This file is the source of truth for how code in this project is structured. Fol
 
 ## 2. Architecture
 
-- **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
+- **Modular monolith first** (until migration step 11; since then eight deployables, section 31, each still a Spring Modulith application). One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
 - **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `claims`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
@@ -34,7 +37,7 @@ This file is the source of truth for how code in this project is structured. Fol
 - **Each context names its own view of an account.** Renters owns `RenterAccount`, Hosts owns `HostAccount`; Listing keeps a local `Host` (may this host list?); Booking keeps a local `Renter` (may this renter book, until when?). Local copies are filled only from the owning module's events.
 - **Modules talk through events; queries may be synchronous.** Every state change that another module cares about travels as a published event: a module reacts to another module's events and keeps its own local copy of what it needs to make its own decisions (for example Booking's `CarCalendar` holds the listing's host and daily price). Never change another module's state by calling it.
 - **Synchronous queries are allowed, through a port the caller owns, one hop only.** When a module needs a live answer that another module owns (which cars are free on these dates, how to reach an account), it may ask synchronously, also while serving a request:
-  - the caller defines the port, or the owner publishes a read-only open host service, in a **module root package** (`listing.ListingAvailability`, `renters.RenterContacts`, `hosts.HostContacts`); the caller reaches it through one class of its own (an adapter or the injected port), so after a split only that class becomes a REST client;
+  - the caller defines the port, or the owner publishes a read-only open host service, in a **module root package** (`listing.ListingAvailability`, `listing.ListedCars`); the caller reaches it through one class of its own (an adapter or the injected port), so after a split only that class becomes a REST client;
   - queries only: a port never changes state;
   - **one hop, no chains:** a module that answers a query answers from its own data and never calls a third module to do so;
   - **one direction per pair (context map decisions v1, `docs/architecture/context-map-decisions-v1-by-the-book.md`):** every pair of modules has one upstream (Evans: Customer/Supplier). The downstream learns the upstream's facts from its events and keeps a local copy; the upstream reaches the downstream only through a port it owns (dependency inversion). Never let the upstream listen to the downstream's events: Spring Modulith counts an event listener as a dependency, so that is a module cycle. Booking (upstream of Inspections) and Hosts (upstream of Balances) follow this: Inspections keeps `Trip`, Balances keeps `PayoutHost`, and neither asks back;
@@ -47,26 +50,26 @@ This file is the source of truth for how code in this project is structured. Fol
 - Every direct sub-package of `com.carsharing` is a module. A module's **root package is its public API**; everything in its sub-packages (`api`, `application`, `domain`) is internal.
 - Exposed to other modules, and nothing else:
   - `<module>.events`: event records other modules may listen to, marked `@NamedInterface("events")` in `package-info.java`.
-  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `listing.ListedCars`, `renters.RenterContacts`, `hosts.HostContacts`, `hosts.PayoutReadiness`, `support.AgentContacts`, `inspections.TripDamages`, `claims.ClaimPayments`). See section 2 for when a synchronous query is allowed.
+  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `listing.ListedCars`, `hosts.PayoutReadiness`, `inspections.TripDamages`, `claims.ClaimPayments`). See section 2 for when a synchronous query is allowed.
 - Each module declares its allowed dependencies in `package-info.java` with `@ApplicationModule(allowedDependencies = {...})`.
 - **Dependency direction (no cycles):** `hosts` ← `listing` ← `booking`, and `renters` ← `booking`. `renters` and `hosts` never depend on each other or on anything but `shared`.
   - Listing listens to Hosts' events (`HostActivated` enrolls the host; `HostSuspended`, `HostTerminated`, `HostClosed` stop listing, `HostReinstated` lets the host list again; `HostPublicProfileChanged` fills `HostProfile`, section 20) and ignores renters.
   - Booking listens to Renters' events (`DriverLicenseVerified`, `RenterSuspended`, `RenterTerminated`, `RenterClosed`, `RenterReinstated`), to Hosts' `HostPublicProfileChanged` (its `TripHost` copy, section 20) and `HostTerminated` (ends the host's open trips, section 25) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingBookingTermsChanged`, `ListingSummaryChanged`, `ListingPaused`, `ListingDelisted`), and ignores hosts.
   - Booking listens to its own events: `BookingEventsListener` releases a cancelled booking's dates (`BookingCancelled`) and shortens the reservation of a trip ended early (`TripEndedEarly`), `BookingRequestsListener` declines overlapping open requests (`BookingConfirmed`, `DatesBlocked`), and `BookingRequestExpiryJob` (`@Scheduled`, `shared.infrastructure.config.SchedulingConfig`) expires unanswered ones; `EarlyReturnDayJob` closes early returns whose day has passed.
-  - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `LicenseCheckNeedsRetry`, `RenterSuspended`, `RenterTerminated`, `RenterReinstated`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`, `HostTerminated`, `HostReinstated`) and Booking (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `TripStarted`, `BookingCancelled`, `BookingCompleted`, `EarlyReturnRequested`, `EarlyReturnAccepted`, `EarlyReturnDeclined`, `EarlyReturnMissed`) and Listing (`ListingRemoved`, `ListingRestored`, support v6), and looks up how to reach an account through the open host services `renters.RenterContacts` and `hosts.HostContacts` (a synchronous query, section 2). Nothing depends on Notifications.
+  - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `LicenseCheckNeedsRetry`, `RenterSuspended`, `RenterTerminated`, `RenterReinstated`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`, `HostTerminated`, `HostReinstated`) and Booking (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `TripStarted`, `BookingCancelled`, `BookingCompleted`, `EarlyReturnRequested`, `EarlyReturnAccepted`, `EarlyReturnDeclined`, `EarlyReturnMissed`) and Listing (`ListingRemoved`, `ListingRestored`, support v6), and keeps its own copy of how to reach renters, hosts and support agents from their contact snapshot events (`RenterContactDetailsChanged`, `HostContactDetailsChanged`, section 13a, `AgentContactDetailsChanged`); it asks no module. Nothing depends on Notifications.
   - Trip inspections (`inspections`) depends on Booking's root (only to implement `booking.TripInspections`), `booking :: events`, `media :: events` and `shared`; Booking never depends on it. Booking asks its own port `booking.TripInspections` (implemented in `inspections`) before a trip starts or ends; Inspections keeps its own copy of each trip (`Trip`, from `BookingConfirmed`, `TripStarted`, `EarlyReturnAccepted`, `EarlyReturnMissed`, `BookingCancelled`, `BookingCompleted`) and never asks Booking (section 17, context map decisions v1).
   - Favourites (`favourites`) depends on Listing's root (`listing.ListedCars`), `listing :: events` and `shared`; nothing depends on it. It keeps its own copy of listed cars from Listing's events and asks `listing.ListedCars` only the first time a renter saves a car it has no copy of (section 18).
-  - Messaging (`messaging`) listens to Booking's events (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `BookingCancelled`, `TripStarted`, `BookingCompleted`, `EarlyReturnRequested`, `EarlyReturnAccepted`, `EarlyReturnDeclined`, `EarlyReturnWithdrawn`, `TripEndedEarly`, `EarlyReturnMissed`) and asks `renters.RenterContacts` / `hosts.HostContacts` for display names through its own port `IParticipantDirectory` (section 19); hosts' photos come from `HostPublicProfileChanged` (section 20). It also listens to `media :: events` (`ImageProcessed`, `ImageRejected`) for photos in messages. Nothing depends on it.
-  - Reviews (`reviews`) listens to Booking's `BookingCompleted` (opens the review period) and asks Booking's open host service `booking.Trips` (through its own port `ITripDirectory`) and `renters.RenterContacts` / `hosts.HostContacts` (port `IReviewerDirectory`, names only). Notifications listens to `reviews :: events` (`CarReviewSubmitted`, `RenterReviewSubmitted`, `TripReviewsPublished`). Nothing else depends on it (section 21).
-  - Support (`support`) asks Booking's open host service `booking.Trips` (port `ITripDirectory`) and `renters.RenterContacts` / `hosts.HostContacts` (port `IRequesterDirectory`, names only), asks Listing's open host service `listing.ListedCars` (port `ICarDirectory`, `carOnRecord`: any status) for a case about a car (support v6), listens to `payments :: events` (`TripPaymentRefundFailed`, `TripPaymentDisputed`) and `balances :: events` (`PayoutFailed`) to open internal cases, to `claims :: events` and Payments' `ClaimChargePaid` to keep a case following each damage claim (claims v2), and to `renters :: events` / `hosts :: events` (`...Suspended`, `...Terminated`, `...Reinstated`, `...Closed`) to keep each requester's standing and mark its cases. Notifications listens to `support :: events` (`SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`, `SupportReplyOverdue`) and asks Support's open host service `support.AgentContacts` for an agent's email (port `IAgentDirectory`). Nothing else depends on it (section 25).
-  - Damage claims (`claims`) asks Booking's open host service `booking.Trips` (port `ITripDirectory`), Inspections' open host service `inspections.TripDamages` (port `ITripDamageDirectory`: the damage a trip's inspections found) and `renters.RenterContacts` / `hosts.HostContacts` (port `IPartyDirectory`, names only), and listens to `media :: events` for the hosts' photos. It owns the port `claims.ClaimPayments` (what the renter paid), implemented by Payments, so it never depends on Payments. Notifications listens to `claims :: events` (`DamageClaimFiled`, `DamageClaimAnswered`, `DamageClaimDecided`, `DamageClaimWithdrawn`), Support keeps a case for each claim from them, and Payments asks the renter to pay from `DamageClaimAnswered` (accepted) and `DamageClaimDecided` (approved, claims v2). Notifications and Support also listen to Payments' collection events about unpaid claims (claims v3). Nothing depends on the module itself except Payments, which implements its port (section 26).
+  - Messaging (`messaging`) listens to Booking's events (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `BookingCancelled`, `TripStarted`, `BookingCompleted`, `EarlyReturnRequested`, `EarlyReturnAccepted`, `EarlyReturnDeclined`, `EarlyReturnWithdrawn`, `TripEndedEarly`, `EarlyReturnMissed`) and keeps display names from the contact snapshot events (`RenterContactDetailsChanged`, `HostContactDetailsChanged`, section 13a), read through its own port `IParticipantDirectory` (section 19); hosts' photos come from `HostPublicProfileChanged` (section 20). It also listens to `media :: events` (`ImageProcessed`, `ImageRejected`) for photos in messages. Nothing depends on it.
+  - Reviews (`reviews`) listens to Booking's `BookingCompleted` (opens the review period), keeps its own copy of each booked trip (`BookedTrip`, `reviews.trips`, from `BookingRequested`, `BookingConfirmed`, `TripEndedEarly`, `BookingCancelled`, `BookingCompleted`; migration step 6, D4) read through its port `ITripDirectory` (it no longer asks `booking.Trips`), and keeps names from the contact snapshot events (`RenterContactDetailsChanged`, `HostContactDetailsChanged`, section 13a) (port `IReviewerDirectory`). Notifications listens to `reviews :: events` (`CarReviewSubmitted`, `RenterReviewSubmitted`, `TripReviewsPublished`). Nothing else depends on it (section 21).
+  - Support (`support`) keeps its own copy of each booked trip (`KnownTrip`, `support.trips`, from Booking's events; migration step 7, D4) read through its port `ITripDirectory` (it no longer asks `booking.Trips`), keeps names and emails from the contact snapshot events (`RenterContactDetailsChanged`, `HostContactDetailsChanged`, section 13a) on its `RequesterStanding` (port `IRequesterDirectory`), asks Listing's open host service `listing.ListedCars` (port `ICarDirectory`, `carOnRecord`: any status) for a case about a car (support v6; over HTTP from the support service since step 7, section 31), listens to `payments :: events` (`TripPaymentRefundFailed`, `TripPaymentDisputed`) and `balances :: events` (`PayoutFailed`) to open internal cases, to `claims :: events` and Payments' `ClaimChargePaid` to keep a case following each damage claim (claims v2), and to `renters :: events` / `hosts :: events` (`...Suspended`, `...Terminated`, `...Reinstated`, `...Closed`) to keep each requester's standing and mark its cases. Notifications listens to `support :: events` (`SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`, `SupportReplyOverdue`) and keeps agents' emails from Support's `AgentContactDetailsChanged` (port `IAgentDirectory`). Nothing else depends on it (section 25).
+  - Damage claims (`claims`) asks Booking's open host service `booking.Trips` (port `ITripDirectory`), Inspections' open host service `inspections.TripDamages` (port `ITripDamageDirectory`: the damage a trip's inspections found) and keeps names from the contact snapshot events (`RenterContactDetailsChanged`, `HostContactDetailsChanged`, section 13a) (port `IPartyDirectory`), and listens to `media :: events` for the hosts' photos. It owns the port `claims.ClaimPayments` (what the renter paid), implemented by Payments, so it never depends on Payments. Notifications listens to `claims :: events` (`DamageClaimFiled`, `DamageClaimAnswered`, `DamageClaimDecided`, `DamageClaimWithdrawn`), Support keeps a case for each claim from them, and Payments asks the renter to pay from `DamageClaimAnswered` (accepted) and `DamageClaimDecided` (approved, claims v2). Notifications and Support also listen to Payments' collection events about unpaid claims (claims v3). Nothing depends on the module itself except Payments, which implements its port (section 26).
   - Media depends only on `shared` and knows no other module. Modules that use images keep only image ids and may listen to `media :: events` (`ImageProcessed`, `ImageRejected`).
   - Hosts and Listing listen to `media :: events` (`ImageProcessed`, `ImageRejected`) and keep local copies of their hosts' processed public images (`hosts.uploaded_images`, `listing.host_images`).
   - Hosts verifies phone numbers itself: its own technical port `hosts.application.port.IPhoneVerification` with the adapters in `hosts.infrastructure.verification` (`FakePhoneVerification`, `TwilioVerifyPhoneVerification`; `app.hosts.phone-verification.*`). A generic capability, not another module, so Hosts never calls Notifications (context map decisions v1; the old command port `hosts.HostPhoneVerifier` is gone).
-  - Balances listens to Hosts' `HostRegistered` and `HostEmailChanged` (its `PayoutHost` copy: the email the payout provider writes to) and implements Hosts' port `hosts.PayoutReadiness`; it never asks `hosts.HostContacts`. Hosts asks `PayoutReadiness` only while the host is onboarding.
+  - Balances listens to Hosts' `HostRegistered` and `HostEmailChanged` (its `PayoutHost` copy: the email the payout provider writes to) and implements Hosts' port `hosts.PayoutReadiness`; it never asks Hosts. Hosts asks `PayoutReadiness` only while the host is onboarding.
   - Notifications also listens to Booking's `PickUpReminderIssued` and `ReturnReminderIssued` (issued by Booking's `TripReminderJob`, section 13).
   - `vehiclecatalog` depends only on `shared`, has no tables and no events; only the frontend calls it.
-  - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a query port in its root package and Booking implements it (dependency inversion). `ListingServiceImpl` injects `ListingAvailability` as a required dependency; Booking answers from its own calendars only.
+  - Listing never depends on Booking. When Listing needs something Booking owns (date availability for search), Listing defines a query port in its root package and Booking implements it (dependency inversion). `ListingServiceImpl` injects `ListingAvailability` as a required dependency; Booking answers from its own calendars only. Since migration step 9 the catalog service asks it over HTTP (`POST /internal/v1/car-availability`, one batched question per search, D2); when Booking does not answer in 300 ms the search shows its hits with `datesChecked: false` (Booking still checks the dates at booking, section 31).
 - `com.carsharing.shared` is the shared kernel (`@ApplicationModule(type = OPEN)`): `BaseEntity`, `BaseAggregateRoot`, `DomainEvent`, the shared value objects `Money`, `DateRange`, `Email`, `PersonName`, `PhoneNumber`, domain exceptions, auditing, the security setup (`shared.security`, `shared.infrastructure.security`), the global exception handler and `SharedMappingConfig`. Keep it tiny; it never depends on another module.
 
 ## 4. Layers inside a module
@@ -98,7 +101,7 @@ Rules:
 
 One security setup for the whole application, in the shared kernel. No module has its own security code.
 
-- **Who may log in where:** three Keycloak realms, three user bases. `renters` (self sign-up), `hosts` (self sign-up), `staff` (no sign-up, accounts created by an admin). Each realm has the client `carsharing-web` (the Next.js app, code flow + PKCE) and `carsharing-dev-cli` (password grant, local scripts only). Realm files: `docker-compose/keycloak/realms/*.json`, imported on the first start.
+- **Who may log in where:** three Keycloak realms, three user bases. `renters` (self sign-up), `hosts` (self sign-up), `staff` (no sign-up, accounts created by an admin). Each realm has the client `carsharing-web` (the Next.js app, code flow + PKCE) and `carsharing-dev-cli` (password grant, local scripts only). Realm files: `deploy/compose/keycloak/realms/*.json`, imported on the first start.
 - **Roles:** each realm gives every user one realm role as its default role: `RENTER`, `HOST` or `STAFF`. The staff realm also has `SUPERVISOR` (support v6), given by an admin only (`scripts/keycloak-staff-roles.sh` for an existing Keycloak): supervisors terminate renter and host accounts and read the staff audit log. `AccountKind.extraRoles()` lists such roles; the converter grants `ROLE_SUPERVISOR` only together with the realm's own role. `SecurityConfig` trusts exactly the three issuers (explicit allow-list, `JwtIssuerAuthenticationManagerResolver`), checks signature, expiry, issuer and audience `carsharing-api`. `RealmJwtAuthenticationConverter` grants `ROLE_<role>` only when the token carries its own realm's role (`realm_access.roles`), so a role and an issuer that don't match grant nothing.
 - **Identity is (issuer, sub), never the email.** The issuer fixes the kind (`AccountKind`), the `sub` is the account id inside it. Emails are not unique across kinds.
 - **What goes where:**
@@ -109,7 +112,7 @@ One security setup for the whole application, in the shared kernel. No module ha
   | Is this the caller's own resource? | the application service now (pure ownership), or the aggregate when ownership is a business rule (`Listing.ensureOwnedBy`) |
   | Does the business allow it (verified license, active host, no overlap)? | the aggregate (`renter.ensureCanRent`, `host.ensureCanList`) |
 - **Account linking:** the first login calls `PUT /api/v1/renters/me` or `PUT /api/v1/hosts/me`, which opens the account with id = `sub` (idempotent; later calls copy name and email from the token).
-- **Name, email and password are changed through our API, not Keycloak's screens** (`docs/accounts/account-settings-v1-in-app-identity-changes.md`). Keycloak stays the login store; the account modules change it through the shared port `shared.security.ILoginAccounts` (adapter `shared.infrastructure.security.keycloak.KeycloakLoginAccounts`: Admin REST API with the confidential client `carsharing-api-admin` per realm, client-credentials token cached; config `app.security.keycloak.*`). Set the client up with `scripts/keycloak-admin-clients.sh` (idempotent; the realm files only apply on a first import).
+- **Name, email and password are changed through our API, not Keycloak's screens** (`docs/accounts/account-settings-v1-in-app-identity-changes.md`). Keycloak stays the login store; the account modules change it through the port `shared.security.ILoginAccounts` (adapter `shared.infrastructure.security.keycloak.KeycloakLoginAccounts`: Admin REST API with the confidential client `carsharing-api-admin` per realm, client-credentials token cached; config `app.security.keycloak.*`, bound by `LoginAccountsConfig`). Since migration step 10 these classes live only in the accounts service (step 11 removed the monolith's copy), not in the platform library; `LoginAccountsUnavailableException` is a `ServiceUnavailableException` (503). Set the client up with `scripts/keycloak-admin-clients.sh` (idempotent; the realm files only apply on a first import).
   - Each module keeps the rule in its aggregate (`changeName`, `requestEmailChange`, `confirmEmailChange`, `cancelEmailChange`, `passwordChanged`), changes Keycloak after the aggregate accepted the change and saves last, so a Keycloak failure (503, `LoginAccountsUnavailableException`) leaves the account unchanged.
   - Email changes wait for a link: `PendingEmailChange` (new email, SHA-256 of a random 32-byte token, 24 h) on the account; the raw token only travels in `…EmailChangeRequested` to Notifications. Confirming changes the email, username and `emailVerified` in Keycloak (409 there becomes a `newEmail` field error).
   - Sensitive changes need the current password, checked by `ICurrentPasswordCheck` (password grant through the realm's password-only direct grant flow, the session is logged out at once; 5 wrong passwords in 15 minutes per account → 429 with `Retry-After`, in memory). A password change signs out every other session of the account (the token's `sid` is kept).
@@ -118,19 +121,37 @@ One security setup for the whole application, in the shared kernel. No module ha
 ## 5. Project layout
 
 ```
-peer-2-peer-car-sharing/
-├── CLAUDE.md, README.md, pom.xml, mvnw
-├── docker-compose/                           PostgreSQL and Keycloak for local development (keycloak/realms: realm imports)
-└── src/main
+peer-2-peer-car-sharing/                      a Maven multi-module build since migration step 1 (tag v1-modular-monolith = the single-module layout)
+├── CLAUDE.md, README.md, pom.xml (carsharing-parent: versions, BOMs, plugin configuration), mvnw
+├── deploy/compose/                           PostgreSQL, Keycloak, Kafka, S3Mock, smtp4dev, Grafana LGTM for local development (keycloak/realms:
+│                                             realm imports; docker-compose.apps.yml: the gateway and the services as containers;
+│                                             docker-compose.side-by-side.yml: a second Kafka, smtp4dev, Grafana and the apps for the microservices branch)
+├── deploy/k8s/                               Helm: carsharing-common library, carsharing-platform, one chart per deployable, local-cluster.sh, section 29
+├── gateway/src/main/java/com/carsharing/gateway   the API gateway (artifact carsharing-gateway), section 29
+├── contracts/<module>-events                 events of an extracted service or of a module it follows, in their original
+│                                             package (section 31): media, renters, hosts, listing, booking, payments, claims, reviews, support,
+│                                             messaging, balances
+├── services/media                            the media service (artifact carsharing-media, port 8082), section 31
+├── services/notifications                    the notifications service (artifact carsharing-notifications, port 8083), section 31
+├── services/community                        Messaging and Reviews (artifact carsharing-community, port 8084, /ws), section 31
+├── services/support                          Support and the staff audit log (artifact carsharing-support, port 8086), section 31
+├── services/catalog                          Listing, Favourites, the vehicle catalog (artifact carsharing-catalog, port 8088), section 31
+├── services/accounts                         Renters and Hosts (artifact carsharing-accounts, port 8089), section 31
+├── services/trips                            Booking, Payments, Inspections, Damage claims, Balances (artifact carsharing-trips, port 8081):
+│                                             the monolith until step 11 (tag v1-modular-monolith and the ms-step tags keep its history)
+├── shared-lib
+│   ├── kernel/src/main/java/com/carsharing/shared/domain      BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
+│   └── platform/src/main/java/com/carsharing/shared            the rest of the open shared kernel (one Modulith module "shared" with the kernel):
+│       ├── package-info.java                 @ApplicationModule(type = OPEN)
+│       ├── api                               GlobalExceptionHandler, ErrorResponse
+│       ├── audit                             AuditAwareImpl (who performs the action), Envers AuditRevision + listener
+│       ├── security                          AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
+│       └── infrastructure/{config,security,messaging}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties; Kafka externalization
+└── services/<name>/src/main                  every service has the same shape (here the Trips service)
     ├── java/com/carsharing
-    │   ├── CarSharingApplication.java
-    │   ├── shared                            open shared kernel
-    │   │   ├── domain                        BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
-    │   │   ├── api                           GlobalExceptionHandler, ErrorResponse
-    │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
-    │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
-    │   │   └── infrastructure/{config,security,messaging}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties; Kafka externalization
-    │   ├── renters | hosts | listing | booking | inspections | payments | balances | favourites | messaging | reviews | support | claims | notifications | media | vehiclecatalog
+    │   ├── TripsApplication.java
+    │   ├── booking | inspections | payments | balances | claims   (other services: renters, hosts, listing, favourites, vehiclecatalog,
+    │   │                                                          media, notifications, messaging, reviews, support)
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -139,8 +160,13 @@ peer-2-peer-car-sharing/
     │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
-        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,balances,favourites,messaging,reviews,support,claims,media}
+        └── db/migration/{shared,booking,inspections,payments,balances,claims}   (other services: platform/ + their schemas)
 ```
+
+- Package names never change when code moves between Maven modules (plan v1, rule 9). A library never depends on a service.
+- `./mvnw -DskipTests package` builds everything; `./mvnw -pl services/trips -am spring-boot:run` builds the libraries
+  and runs the Trips service (`spring-boot.run.skip` is true everywhere but in deployables). `.env.local` is read from
+  the service's folder or the repository root.
 
 ## 6. Records
 
@@ -239,7 +265,7 @@ public class Booking extends BaseAggregateRoot { ... }
 
 - **No hard deletes.** Rows are never physically removed. Business "removal" is a state change in the domain (`Listing.delist()`, `Booking.cancel()`, `RenterAccount.close()`, `HostAccount.suspend()`, a released `Reservation` keeps its row with `active = false`). `@SQLDelete` is the safety net that turns any accidental delete into a soft delete. Child collections (`CarCalendar.reservations`) only ever grow; children are changed in place, never removed (no `orphanRemoval`).
 - **Who and when** (same pattern as the course services): `BaseEntity` has `createdAt`/`createdBy` (`updatable = false`) and `updatedAt`/`updatedBy` (`insertable = false`, so they stay empty until the first update), filled by Spring Data auditing (`AuditingEntityListener`). Who performed the action is registered in one place, `shared.audit.AuditAwareImpl` (`@Component("auditAwareImpl") implements AuditorAware<String>`), enabled with `@EnableJpaAuditing(auditorAwareRef = "auditAwareImpl")` on `CarSharingApplication`. It returns the principal name of the access token, `<kind>:<sub>` (for example `host:9f8e...`, `staff:...`), `SYSTEM` outside a request (event listeners) and `ANONYMOUS` for an unauthenticated request (public endpoints).
-- **Staff audit log** (support v6, `docs/support/support-system-v6-plan-staff-actions-claims-audit.md`): every staff request to `/api/v1/admin/**` is recorded by the filter `shared.infrastructure.audit.StaffActionRecorder` (after Spring Security, after the response, own transaction; a failure to record is logged, never breaks the request) in the append-only `audit.staff_actions` (`StaffAction`; triggers refuse UPDATE, DELETE, TRUNCATE; no Envers): who (`staff_id`, name), kind `CHANGE` (any non-GET, with its body cut at 2000 characters), `SEARCH` (GET with `q`, and reading the log itself) or `VIEW` (GET of one thing, once per 10 minutes per staff member and target), the route pattern, target kind and id, the support case it was done for (header `X-Support-Case`, or the case itself), status. Requests Spring Security refuses never reach it. Read by supervisors at `GET /api/v1/admin/audit-log` (`IStaffAuditLog`, filters `staffId`, `targetKind`, `targetId`, `caseId`, `kind`, `from`, `to`, paged).
+- **Staff audit log** (support v6, `docs/support/support-system-v6-plan-staff-actions-claims-audit.md`): every staff request to `/api/v1/admin/**` is recorded by the filter `shared.infrastructure.audit.StaffActionRecorder` (after Spring Security, after the response, own transaction; a failure to record is logged, never breaks the request) in the append-only `audit.staff_actions` (`StaffAction`; triggers refuse UPDATE, DELETE, TRUNCATE; no Envers; kept by the support service since migration step 7, section 30): who (`staff_id`, name), kind `CHANGE` (any non-GET, with its body cut at 2000 characters), `SEARCH` (GET with `q`, and reading the log itself) or `VIEW` (GET of one thing, once per 10 minutes per staff member and target), the route pattern, target kind and id, the support case it was done for (header `X-Support-Case`, or the case itself), status. Requests Spring Security refuses never reach it. Read by supervisors at `GET /api/v1/admin/audit-log` (`IStaffAuditLog`, filters `staffId`, `targetKind`, `targetId`, `caseId`, `kind`, `from`, `to`, paged).
 - **Full change history.** Hibernate Envers writes every version of every row to `<module schema>.<table>_aud` (for example `booking.bookings_aud`), next to the table it tracks, so a module takes its history with it when it is extracted. Each entity names its history table explicitly: `@AuditTable(value = "<table>_aud", schema = "<module>")`. Each version has `revtype` (0 insert, 1 update, 2 delete) and a revision in the shared `audit.revisions` holding the time and `changed_by` (technical, like `public.event_publication`). `AuditRevisionListener` takes `changed_by` from the same `AuditorAware`, so both always agree.
 - Every new aggregate or entity needs its table **and** its `<module schema>.<table>_aud` table in the Flyway migration, plus `@AuditTable` on the class.
 - `BaseEntity` has getters only; Spring Data auditing, Hibernate and the database fill its fields.
@@ -255,17 +281,21 @@ public class Booking extends BaseAggregateRoot { ... }
 
 ## 12. Database and Docker
 
-- One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
-- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `claims`, `media`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications is stateless and has no schema.
+- One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f deploy/compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
+- **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `claims`, `media`, `notifications`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications' schema holds only its contact copies (section 13a).
 - Kafka (`apache/kafka`, one KRaft node, `localhost:9092`, auto-creation off) and kafbat kafka-ui (http://localhost:8085) carry the externalized events (section 28).
 S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
-- Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
-- Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
+- Flyway migrations live in `services/<service>/src/main/resources/db/migration/<module>/` (each service its own history, section 31). In the Trips service version numbers are global (`V16__...`, `V17__...`), whatever the folder. Never edit an applied migration; add a new one.
+- **Baselines (migration step 1, fresh database):** the old history V1..V167 was squashed into `shared/V1__platform_baseline.sql` (`audit` schema, `public.event_publication`) and one `<module>/V<n>__<module>_baseline.sql` per module schema (V2 renters ... V15 media), so each module takes one file to its service. New migrations start at V16 (step 3: `shared/V16__shedlock_and_messaging_inbox.sql`, step 6: `reviews/V17__reviews_trip_copies.sql`, step 7: `support/V18__support_trip_copies.sql`, step 11: `shared/V19__retire_extracted_module_schemas.sql` renames the departed modules' schemas to `retired_<module>`, next free in Trips V20). The old migrations (and the version ranges in section 16) are in Git history (tag `v1-modular-monolith`).
+- Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `deploy/compose/.env.example`.
 
 ## 13. Notifications
 
-- **Stateless.** `notifications` has no tables and keeps no copy of anyone's data. Events carry ids (role-specific: `renterId`, `hostId`); when Notifications sends, it asks the owner of the account for the contact details by id.
-- **Looking up recipients (Vernon, IDDD ch. 13):** Renters and Hosts publish an open host service in their root package, `RenterContacts.contactOf(renterId)` / `HostContacts.contactOf(hostId)` returning plain records (`RenterContact`, `HostContact`). Notifications reaches them only through its own port `application.port.IRecipientDirectory`, implemented by the anticorruption layer `infrastructure.directory.AccountModulesRecipientDirectory`, which translates them into its own `Recipient` value object. When the modules are split, that adapter becomes a REST client and nothing else changes.
+Since migration step 5 Notifications runs as its own service (`services/notifications`, section 31); its code left
+the monolith in step 11. Change Notifications in the service only.
+
+- **Own contact copies, no queries** (migration step 0b, section 13a). Events carry ids (role-specific: `renterId`, `hostId`); when Notifications sends, it reads its own copy of the account's contact (`notifications.recipient_contacts`, `notifications.agent_contacts`), filled from the owners' snapshot events. Before step 0b it was stateless and asked the owners.
+- **Looking up recipients:** through its own ports `application.port.IRecipientDirectory` and `IAgentDirectory`, implemented by `infrastructure.directory.CopiedRecipientDirectory` / `CopiedAgentDirectory` over the copies (`RecipientContact.toRecipient()` builds the `Recipient` value object). A message whose recipient has no copy yet (a welcome email can arrive before the account's first snapshot) fails as a transient `NotificationDeliveryException`; `application.job.UndeliveredNotificationsJob` resubmits Notifications' failed event publications (`app.notifications.retry.*`: every 15 s, pause doubling up to 1 h, at most 10 attempts, then parked as FAILED in `event_publication`).
 - **Flow:** event listener (`application.listener`) → `INotificationService.notify(kind, accountId, template, model)` → `IRecipientDirectory` → `IEmailSender` (renders `EmailTemplate` from `resources/notifications/email/*.txt`) → `application.provider.IEmailProvider` (`log` default, `smtp`, `sendgrid`; implementations in `infrastructure.provider`, chosen by `app.notifications.email.provider`).
 - **Text messages (SMS)** (`docs/notifications/notifications-v1-sms-twilio.md`): `BookingTextMessagesListener` → `INotificationService.text(kind, accountId, SmsTemplate, model)` → `IRecipientDirectory` → `ISmsTemplateRenderer` (`application.enums.SmsTemplate`, `resources/notifications/sms/*.txt`, plain ASCII, short) → `application.provider.ISmsProvider` (`log` default in `infrastructure.provider`, `twilio` in `infrastructure.twilio`; `app.notifications.sms.provider`). Only to a verified mobile number whose owner kept trip texts on (`Recipient.numberForTripTexts()`). Today only hosts have numbers (`HostAccount.phoneNumber`, `HostAccount.smsPreferences`, `PUT /hosts/me/sms-preferences`; `HostContact.mobileNumber`, `tripUpdateTexts`); renters get emails only. Texts: new request, instant booking, renter's cancellation, pick-up and return tomorrow.
 - **Twilio** is reached only from `notifications.infrastructure.twilio` (plain REST with `RestClient`, no SDK): `TwilioSmsProvider` (Messages API, sender `TWILIO_SMS_FROM` alphanumeric ID or `TWILIO_MESSAGING_SERVICE_SID`) and `TwilioVerifyPhoneVerification` (Verify API). Secrets `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID` only from the environment (locally `.env.local`); the adapters refuse to start without them. Only 400 answers (number or message refused) and error 21608 (a trial account and a number not verified in its console: `RecipientNotAllowedException`, a clear `phoneNumber` field error) are permanent; other 401/403, 429, 5xx and network errors are transient.
@@ -274,9 +304,33 @@ S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) s
 - **Public API (root package):** `IEmailSender` + `EmailTemplate` (send a template to an address), `NotificationDeliveryException`. Phone verification moved to Hosts (context map decisions v1): `hosts.application.port.IPhoneVerification`, `app.hosts.phone-verification.provider` (`fake` default, the code is logged and `PHONE_VERIFICATION_FIXED_CODE`, default `000000` locally, makes it fixed; `twilio` = Twilio Verify, same Twilio account variables as the SMS provider). Its adapters turn a refused number into a `phoneNumber` field error (422) and an unreachable provider into `shared.domain.ServiceUnavailableException` (503); too many attempts are `TooManyAttemptsException` (429). Keycloak is not involved.
 - **Login changes** (all `ACCOUNT`): `EMAIL_CHANGE_VERIFY` (the link, to the new address), `EMAIL_CHANGE_REQUESTED_NOTICE` and `EMAIL_CHANGED_NOTICE` (to the old address), `PASSWORD_CHANGED`. Emails to an address other than the account's current one go through `INotificationService.notifyAt(kind, accountId, address, template, model)`.
 - Enums of the module live in `domain/enums` (`RecipientKind`) and `application/enums` (`SmsTemplate`).
-- **Email preferences** (Settings → Notifications) are account data, kept by their owners: `RenterAccount.emailPreferences` and `HostAccount.emailPreferences` (`EmailPreferences`: `tripUpdates` on by default, `tipsAndOffers` off by default; `PUT /renters/me/email-preferences`, `PUT /hosts/me/email-preferences`). `RenterContact`/`HostContact` carry them, so Notifications stays stateless: each `EmailTemplate` has an `EmailCategory` (`ACCOUNT` always sent, `TRIP_UPDATES`, `TIPS_AND_OFFERS`) and `Recipient.wants(category)` decides before sending.
+- **Email preferences** (Settings → Notifications) are account data, kept by their owners: `RenterAccount.emailPreferences` and `HostAccount.emailPreferences` (`EmailPreferences`: `tripUpdates` on by default, `tipsAndOffers` off by default; `PUT /renters/me/email-preferences`, `PUT /hosts/me/email-preferences`). The contact snapshot events carry them into Notifications' copy: each `EmailTemplate` has an `EmailCategory` (`ACCOUNT` always sent, `TRIP_UPDATES`, `TIPS_AND_OFFERS`) and `Recipient.wants(category)` decides before sending.
+
+## 13a. Contact copies (migration step 0b)
+
+Plan: `docs/architecture/microservices-migration-plan-v1.md` (D1), as built: `docs/architecture/migration-step-0b-contact-copies-v1.md`.
+
+- **Owners publish snapshots, readers copy them** (event-carried state transfer). `RenterAccount` and `HostAccount`
+  register `RenterContactDetailsChanged` / `HostContactDetailsChanged` (the whole contact: email, first and last name,
+  email preferences, for hosts the verified mobile number and trip texts, and `closed`) when the account is opened and
+  after every change of name, confirmed email, email or SMS preferences, mobile number, a login that brings a different
+  name or email, and closing. `SupportAgent` registers `AgentContactDetailsChanged` (name, email) when linked and when a
+  sign-in brings a different one. There are no `RenterContacts`, `HostContacts` or `AgentContacts` any more.
+- **Topics:** `carsharing.renters.renter-contacts`, `carsharing.hosts.host-contacts`,
+  `carsharing.support.agent-contacts`, keyed by the account id and **compacted** (`app.event-topics.compacted-topics`):
+  Kafka keeps the latest snapshot of every account for good, so a new service builds its copy from offset 0.
+- **Copies, each in its module's own schema, latest `occurredAt` wins:** Notifications `RecipientContact` and
+  `AgentContact`; Messaging `ParticipantName`; Reviews `ReviewerName`; Damage claims `PartyName`; Support the name and
+  email on `RequesterStanding` (its own `contact_changed_at`). Each module's existing port reads its copy
+  (`Copied...Directory` adapters); the display rules ("Ana P.", host first name only) stay in the adapters.
+- Notifications, Messaging, Reviews, Damage claims and Support depend on `renters :: events` / `hosts :: events` only,
+  never on the account modules' roots. No backfill runner: the microservices branch starts from a fresh database
+  (Marko, 2026-12-09), so every account's first snapshot is published when it is opened.
 
 ## 14. Media (images)
+
+Since migration step 4 Media runs as its own service (`services/media`, section 31); the module's code left the
+monolith in step 11 and its events live in `contracts/media-events`. Change Media in the service only.
 
 Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `docs/media/media-module-v2-permanent-public-urls.md` (keep later iterations as new `-v3-...` files).
 
@@ -289,6 +343,9 @@ Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `doc
 - **Reads:** the bucket is private. Public variants have permanent URLs: `app.media.public-base-url` (CloudFront serving only `public/*` in production, S3Mock locally) + key, built by the domain interface `PublicImageUrls`. Private images get presigned GET URLs (1 hour) and only for their uploader and staff (`Image.isViewableBy`); never store those.
 
 ## 15. Listing a car step by step
+
+Since migration step 9 Listing, Favourites (section 18) and the vehicle catalog run in the catalog service
+(`services/catalog`, section 31); the modules' code left the monolith in step 11. Change them in the service only.
 
 Design and reasons: `docs/listing/listing-wizard-v1-step-by-step.md` (keep later iterations as new `-v2-...` files).
 
@@ -320,7 +377,7 @@ Plans: `docs/payments/payments-v1-plan.md`, `payments-v2-plan-host-balances.md`,
 - **Damage claim charges (claims v2, `docs/claims/damage-claims-v2-resolution-centre-and-payment.md`):** `ClaimCharge` (`payments.claim_charges`, id = the claim id, audited), opened `DUE` by `ClaimPaymentsListener` (bean `paymentsClaimEventsListener`) when the renter accepts a claim or staff approve some of it. Never charged automatically: the renter pays in their Resolution centre with one of their saved cards (`POST /api/v1/payments/me/claim-charges/{claimId}/payment {paymentMethodId}`): `PAYING` → the provider charges at once (Stripe: PaymentIntent, automatic capture, `transfer_group` `claim_<id>`) → `PAID`, `PROCESSING` or `ACTION_REQUIRED` (3-D Secure: `clientToken`, then `POST /{claimId}/confirmation`); a refused card goes back to `DUE` with `lastFailure`. Each attempt has its own idempotency key `claim-charge:<id>:<attempt>` (at most 10); a new attempt first cancels an unfinished 3-D Secure intent; an attempt a crash interrupted is sent again with its key. Payment webhooks about a claim's intent re-read it (`refreshFromProvider`). Paid → `ClaimChargePaid` (for Balances and Support). `GET /payments/me/claim-charges`, `GET /{claimId}`. Claims shows it through its port `claims.ClaimPayments` as `payment` on claim responses.
 - **Collecting unpaid claims (claims v3, `docs/claims/damage-claims-v3-unpaid-claims-collection.md`, like Turo's and Airbnb's):** checkout asks for consent: `TripAuthorizationRequest.claimChargesConsent` (required `true`, the sentence under the Book button) is stored on the `TripPayment` (`claim_terms_version`, `claim_terms_accepted_at`), and a claim charge opened for that trip copies it (`auto_charge_allowed`, `auto_charge_card_id` = the trip's card). `ClaimCollectionPolicy` (versioned, `app.payments.claim-collection.*`, counted from `dueSince`): reminder at 5 days (`ClaimChargeReminderIssued`), overdue at 7 (`ClaimChargeOverdue`; `ClaimDebts.ensureNoneOverdue` makes `TripPaymentServiceImpl.authorize` refuse new trips with `UnpaidClaimException`, 422, because Booking can't depend on Payments), then with consent an automatic off-session charge of the trip's card (else the default, `PaymentProfile.cardForAutomaticCharge`; Stripe `off_session=true`; a bank that wants 3-D Secure or a refused card fails the try with `ClaimAutoChargeFailed`, the renter pays in the Resolution centre) every 3 days, at most 3 tries; escalated at 14 days (`ClaimChargeEscalated`: the support case needs a decision, staff may suspend the renter with reason `UNPAID_CLAIM`); at 30 days the platform pays the host (`ClaimChargeCoveredByPlatform`, Balances' protection fund) and the renter still owes it. `ClaimCollectionJob` (`app.payments.claim-collection-check`, 15 minutes) → `IClaimChargeService.collect` per unpaid claim, each step in its own transaction (`ClaimCharge.collectionStep`), the charge outside any transaction with key `claim-charge:<id>:<attempt>`; an interrupted automatic attempt is sent again. `ClaimChargePaid` carries `automatic` and `coveredByPlatform`. Claim charges from before v3 have no consent: never charged automatically, but overdue, escalated and covered like the others. `ClaimChargeResponse` and `claims.ClaimPayment` carry `payBy`, `overdue`, `autoChargeAllowed`, `nextAutomaticChargeAt`, `autoAttempts`, `escalatedAt`, `coveredAt`.
 - **Security:** no card data beyond brand, last 4, expiry, fingerprint and the typed name; secrets only from the environment (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`; locally `.env.local`, read through `spring.config.import` and ignored by Git); the Stripe adapter refuses to start without them and refuses live keys unless `app.payments.live-mode=true`; every Stripe POST has an idempotency key made from our ids; logs carry ids only. Webhooks: `POST /api/v1/webhooks/payments` (public, signature checked on the raw body with Stripe's 5-minute tolerance, at most 256 KB, live events refused in test mode), every event id stored in `payments.processed_gateway_events` in the same transaction as its effect. Payments' own `api.advice.PaymentsErrorHandler` answers 503 (provider unreachable, nothing charged), 400 (bad webhook) and 429 with `Retry-After` (too many card setups or trip payments) before the shared handler.
-- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Parallel branches add migrations (`spring.flyway.out-of-order: true`): check main's highest version before adding one (slice 2 uses V43 in booking and V44 in payments, slice 3 V45, slice 4 V46 in balances, slice 5 V47 in payments and V48 in balances, slice 6 V49 in payments and V80–V81 in balances; payments and balances have V45–V49 and V80–V81, messaging took V50–V59 (V51 photos, V52 photos worked out when read), SMS uses V60 in hosts and V61 in booking, host profile photos use V70–V79, the host dashboard V90–V94 (V90 in booking), reviews V95–V99, ending a trip early V100–V104 (V100 and V102 in booking, V101 in payments), support V120–V129 (V120 and V121 in support), support v6 V130–V139 (V130 shared audit log, V131 renters, V132 hosts, V133 support; slice 2: V134 listing, V135 balances, V137 payments, V138 support; slice 3: V136 claims, V139 inspections), claims v2 V140–V143 (V140 support, V141 payments, V142 balances, V143 support photos), claims v3 V144–V149 (V144 payments, V145 balances), security deposit V150–V159 (V150 listing, V151 booking, V152 payments, V153 balances)).
+- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Parallel branches add migrations (`spring.flyway.out-of-order: true`): check main's highest version before adding one (on the microservices branch these were squashed into baselines in step 1, section 12; the history: slice 2 uses V43 in booking and V44 in payments, slice 3 V45, slice 4 V46 in balances, slice 5 V47 in payments and V48 in balances, slice 6 V49 in payments and V80–V81 in balances; payments and balances have V45–V49 and V80–V81, messaging took V50–V59 (V51 photos, V52 photos worked out when read), SMS uses V60 in hosts and V61 in booking, host profile photos use V70–V79, the host dashboard V90–V94 (V90 in booking), reviews V95–V99, ending a trip early V100–V104 (V100 and V102 in booking, V101 in payments), support V120–V129 (V120 and V121 in support), support v6 V130–V139 (V130 shared audit log, V131 renters, V132 hosts, V133 support; slice 2: V134 listing, V135 balances, V137 payments, V138 support; slice 3: V136 claims, V139 inspections), claims v2 V140–V143 (V140 support, V141 payments, V142 balances, V143 support photos), claims v3 V144–V149 (V144 payments, V145 balances), security deposit V150–V159 (V150 listing, V151 booking, V152 payments, V153 balances)).
 - Stripe does not onboard businesses registered in North Macedonia; see v1 plan section 3 before going live. Test mode only for now.
 
 ## 16a. Balances (host earnings and the ledger)
@@ -365,9 +422,12 @@ Design and reasons: `docs/favourites/favourites-v1-saved-cars.md` (keep later it
 
 ## 19. Messaging (renter and host chat)
 
+Since migration step 6 Messaging and Reviews run in the community service (`services/community`, section 31); the
+modules' code left the monolith in step 11. Change them in the service only.
+
 Plan and scenarios: `docs/messaging/messaging-v1-plan.md`, then `docs/messaging/messaging-v2-photos-and-live-new-chats.md` (keep later iterations as new `-v3-...` files).
 
-- **Own bounded context `messaging`**, schema `messaging`. One `Conversation` per renter and host (unique pair), opened by Booking's `BookingRequested` or `BookingConfirmed` (`BookingNewsListener` → `IBookingNewsService`, idempotent by Booking's event id stored as the notice's `sourceEventId`). Every booking step posts a **system notice** (`SystemNotice`: one wording for the renter, one for the host, a neutral summary for the inbox) and updates the conversation's `trips` (JSONB `TripReference`, a local copy of the booking). Participant names ("Ana P.") are a local copy from `RenterContacts`/`HostContacts` through the port `application.port.IParticipantDirectory` (adapter `infrastructure.directory.AccountModulesParticipantDirectory`), refreshed with each booking.
+- **Own bounded context `messaging`**, schema `messaging`. One `Conversation` per renter and host (unique pair), opened by Booking's `BookingRequested` or `BookingConfirmed` (`BookingNewsListener` → `IBookingNewsService`, idempotent by Booking's event id stored as the notice's `sourceEventId`). Every booking step posts a **system notice** (`SystemNotice`: one wording for the renter, one for the host, a neutral summary for the inbox) and updates the conversation's `trips` (JSONB `TripReference`, a local copy of the booking). Participant names ("Ana P.") come from Messaging's own copy `ParticipantName` (`messaging.participant_names`, from the contact snapshot events, section 13a) through the port `application.port.IParticipantDirectory` (adapter `infrastructure.directory.CopiedParticipantDirectory`), refreshed with each booking.
 - **Aggregates:** `Conversation` (both `Participant`s with their read marker, `lastSequence`, inbox preview, trips; `post`, `recordBookingNews`, `markRead` forward only and never past the last message, `unreadFor`, `ensureParticipant`) and `Message` (sequence 1, 2, 3... per conversation, text 1-2000 characters or a notice, `reactions` JSONB: one per participant, only `Reaction.ALLOWED`, none on notices). Actors are `Actor(role, accountId)`; staff are refused.
 - **Photos (v2):** a message is text (1-2000 characters), photos or both; at most 10 photos (`Message.MAX_PHOTOS`), each image once, only the sender's own. Photos are Media `PUBLIC` images (like inspection photos). A message keeps only the image ids (`Message.photoIds`, JSONB; the V51 column `photos` is no longer mapped). `ParticipantImage` (`messaging.participant_images`, `READY` with size and URLs or `REJECTED`) is the local copy of Media's answers (`ImageProcessed`, `ImageRejected`; `MediaEventsListener`, bean `messagingMediaEventsListener`). **How a photo shows is worked out whenever a message is read or pushed** (`Message.photosAsShown` → `ShownPhoto`: `PROCESSING` while Media's answer hasn't arrived, `READY`, or `REJECTED` also when the image is not the sender's own), so the message and Media's answer may arrive in either order. When a `ParticipantImage` changes it publishes `ParticipantImageChanged`; after commit `ParticipantImagesListener` (bean `messagingParticipantImagesListener`) → `IParticipantImageService.imageKnown` pushes `MESSAGE_UPDATED` for that uploader's messages still waiting (`awaitingPhotos`, a hint only), and a message committed later is pushed by its own `MessageSent` with the image already known. The frontend never lets a photo go back to processing (`keepKnownPhotos`). A photo-only message previews as "📷 Photo" / "📷 N photos".
 - **Events:** published `ConversationStarted`, `MessageSent` (`messaging.events`); internal `ConversationRead`, `MessageReactionChanged`, `MessagePhotosChanged`, `ParticipantImageChanged` (`domain.event`). `MessagingRealtimeListener` pushes the first five after commit.
@@ -389,7 +449,7 @@ Design and reasons: `docs/accounts/host-profile-photos-v1-public-profile-copies.
 
 Research and plan: `docs/reviews/reviews-v1-research.md`, `docs/reviews/reviews-v1-plan.md` (keep later iterations as new `-v2-...` files). Built like Airbnb's double-blind reviews.
 
-- **Own bounded context `reviews`**, schema `reviews`. Depends on `shared`, `booking` (root: `booking.Trips`), `booking :: events`, `renters` and `hosts` (contacts, names only). Nothing depends on it except Notifications through `reviews :: events`. The aggregate boundary is the double-blind rule: both reviews of one trip live in one aggregate, so "publish when both have written" is checked in one transaction.
+- **Own bounded context `reviews`**, schema `reviews`. Depends on `shared`, `booking :: events` (its own trip copy `BookedTrip`, migration step 6), `renters :: events` and `hosts :: events` (names only). Nothing depends on it except Notifications through `reviews :: events`. The aggregate boundary is the double-blind rule: both reviews of one trip live in one aggregate, so "publish when both have written" is checked in one transaction.
 - **Aggregate `TripReview`** (`reviews.trip_reviews`, id = the booking id, audited): opened when Booking publishes `BookingCompleted` (`BookingTripsListener`, idempotent), or late on the first `GET /trip-reviews/{bookingId}` of a completed trip still in its period. The period closes 14 days after the return day (`app.reviews.period`, `closesAt` = start of the day after `endDate` in `app.reviews.zone` + period). The renter writes the `CarReview` (overall + cleanliness, maintenance, communication, convenience, accuracy), the host the `RenterReview` (overall + communication, cleanliness, rules followed); 1–5 stars, comment at most 1000 characters and required with at least 25 for 3 stars or fewer (`ReviewRules`). Each side may edit until published. Both written → `PUBLISHED`; `ReviewPeriodJob` (`app.reviews.period-check`, 15 minutes) closes ended periods: published with what was written, or `CLOSED` when nothing was. Until then a side sees only its own review (`carReviewSeenBy`/`renterReviewSeenBy`). The host may reply once to a published car review within 30 days (`Reply`).
 - **Removal by staff** (`POST /admin/trip-reviews/{bookingId}/car-review|renter-review/removal`, reason `RemovalReason`: irrelevant, personal information, offensive, discrimination, extortion, other policy breach): the review is kept with its `Removal` and its shown flag goes off, so it leaves every list and average. Nothing is deleted.
 - **Ratings:** averages over shown reviews only (repository fragment `ReviewRatings`, Criteria API in `infrastructure.persistence.ReviewRatingsImpl`, registered in `spring.factories`). A car's or host's rating is public only from 3 reviews (`CarRatings.MIN_REVIEWS_TO_SHOW`); before that it is `null` and the frontend shows "New".
@@ -448,6 +508,9 @@ searched area show in search). Everything is the host's choice per car.
   required at airports; `PUT .../check-out/parking-spot`).
 
 ## 25. Support (in-app support cases and the staff console)
+
+Since migration step 7 Support runs as its own service (`services/support`, section 31) and keeps the staff audit log;
+its code left the monolith in step 11. Change Support in the service only.
 
 Research and plans: `docs/support/support-system-v1-research.md`, `support-system-v2-plan-in-app-messaging.md`, then
 `support-system-v3-separate-staff-app.md`, `support-system-v4-domain-driven-research.md`, then
@@ -548,7 +611,7 @@ being built, in slices; keep later iterations as new `-v7-...` files).
   pending on the requester for `solve-pending-after` (10 days) solved, solved cases closed after `close-solved-after`
   (7 days).
 - **Events** (`support.events`): `SupportCaseOpened`, `SupportReplyPosted`, `SupportCaseSolved`, `SupportReplyOverdue`.
-  Open host service `support.AgentContacts` (`AgentContact`: agent's name and email). Notifications emails
+  `SupportAgent` publishes `AgentContactDetailsChanged` (name and email; Notifications keeps a copy). Notifications emails
   the requester (`SUPPORT_CASE_RECEIVED`, `SUPPORT_REPLY`, `SUPPORT_CASE_SOLVED`, all `ACCOUNT`; never for internal
   cases) and alerts the support inbox about urgent cases (`SUPPORT_URGENT_ALERT` to `SUPPORT_ALERTS_EMAIL`, empty =
   none, linking `STAFF_APP_URL` + `/cases/{id}`), and a late reply (`SUPPORT_REPLY_OVERDUE`) to the assigned agent,
@@ -696,4 +759,146 @@ extracted and nothing reads the topics yet: Kafka only mirrors events, so later 
   externalizer's entries. Order on a topic is not guaranteed (async sends, resends): consumers use `occurredAt`,
   `event-id` and forward-only rules, as in-process listeners already do. `EVENTS_EXTERNALIZATION_ENABLED=false` turns
   it off.
+
+## 29. Gateway, containers and observability (microservices step 2)
+
+As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterations as new `-v2-...` files).
+
+- **The gateway is the only way in.** `gateway/` (Spring Cloud Gateway Server WebFlux) listens on 8080; the Trips
+  service runs on 8081 (`SERVER_PORT`), the others on their own ports. Each service has a route with its own paths and
+  `<SERVICE>_URL` (`TRIPS_URL`, `MEDIA_URL`, ...). Since step 11 there is no catch-all: a path no route names is a 404
+  at the gateway, so a new endpoint under a new path needs its route. `/internal/**` is always 404
+  (`InternalPathsFilter`): service-to-service endpoints never go through the gateway.
+- **Tokens:** the gateway checks signature, expiry, issuer (the same three realms) and audience and answers 401 for a
+  bad token; requests without one go on. It decides no roles: every service keeps its own `SecurityConfig` rules.
+- **CORS** is answered by the gateway (`CORS_ALLOWED_ORIGINS`); the Trips service still answers it too, for the rollback
+  (Trips alone on 8080, as the monolith ran), and `DedupeResponseHeader` keeps one header. New services answer no CORS.
+- **Resilience:** connect 1 s, response 30 s, GET retried on 502/503/504, a Resilience4j circuit breaker per route
+  falling back to a 503 in the `ErrorResponse` shape (`FallbackController`). Every answer carries `X-Trace-Id`.
+  Pooled connections idle for 15 s are dropped; the services keep idle connections 60 s
+  (`server.tomcat.keep-alive-timeout`), so the gateway never sends on a connection a service already closed (step 11).
+- **Services behind it** set `server.forward-headers-strategy: framework`, expose `/actuator/health/liveness` and
+  `/readiness` (public), and get OpenTelemetry from the platform library: traces and logs over OTLP when
+  `OTLP_EXPORT_ENABLED=true` (`OTLP_TRACES_URL`, `OTLP_LOGS_URL`), one trace from the gateway through the service.
+- **Images** are built with Jib (no Dockerfiles): set `jib.skip` false and `jib.image.name` in a deployable's pom.
+- **Running:** IDE (each service with `./mvnw -pl services/<name> -am spring-boot:run`, plus `./mvnw -pl gateway spring-boot:run`); containers
+  with `docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.apps.yml up -d`
+  (Grafana http://localhost:3030); the microservices branch side by side with
+  `docker compose -f deploy/compose/docker-compose.side-by-side.yml --profile apps up -d` (gateway 8090, Trips
+  8091, the other services 8092 to 8099, Grafana 3031).
+- **Kubernetes** (`deploy/k8s`, Helm like the course; `docs/architecture/migration-step-12-kubernetes-v1.md`): one
+  chart per deployable on the library chart `carsharing-common` (Deployment, Service, the deployable's own Secret
+  `<name>-secrets` from `secrets` or `existingSecret`), `carsharing-platform` (shared ConfigMap, Ingress, and locally
+  Postgres with one database per service, Kafka, Keycloak, S3Mock, smtp4dev). A new service gets a chart and an entry in
+  `postgres.databases` and `local-cluster.sh`. `local-cluster.sh` installs the services one at a time. Checked on k3s in
+  Docker (Ingress on :8070); production hardening (Strimzi, CloudNativePG, NetworkPolicies, HPA, dashboards) is the
+  next iteration. k9s is installed for monitoring (context `carsharing-k3s`).
+
+## 30. Platform plumbing for services (microservices step 3)
+
+As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a new service uses it:
+`shared-lib/platform/README.md` (keep later iterations as new `-v2-...` files).
+
+- **Owned modules:** `app.events.owned-modules` (empty = every module, as the monolith ran; a module switched off with
+  `app.modules.<module>.enabled=false` is never owned) limits which events a deployable
+  sends to Kafka and which topics it creates; the shared kernel is always owned. Relayed events are never sent back.
+- **Inbound relay (inbox):** `app.events.inbound.enabled` / `.topics` (off when a deployable runs every module). `InboundEventRelay` reads
+  the topics (group `carsharing-<spring.application.name>`), stores `event-id` in `public.messaging_inbox` and
+  republishes the event in-process in one transaction, so `@ApplicationModuleListener`s work unchanged. Unknown types
+  are skipped; unreadable records go to `<topic>.dlt` after 3 tries; other failures are retried without limit.
+- **ShedLock:** every `@Scheduled` job also has `@SchedulerLock(name = "<module>.<Job>", lockAtMostFor = ...)`
+  (`public.shedlock`, database time). A new job needs one too, with `lockAtMostFor` well above its run time.
+- **Module switch:** `app.modules.<module>.enabled=false` leaves the module's beans out (its tables stay); used to
+  switch a module off in the monolith once its service ran (until step 11 removed their code).
+- **Staff audit log port (D10):** `StaffActionRecorder` → `shared.audit.IStaffActionSink`
+  (`app.audit.staff-actions.sink`): `jpa` writes `audit.staff_actions` and stores `StaffActionRecorded` arriving from
+  the others; `kafka` publishes `StaffActionRecorded` to `carsharing.audit.staff-actions` through the outbox. Since
+  step 7 the support service keeps the log (`jpa`, reads the topic) and every other deployable, Trips included,
+  sends (`kafka`); `GET /api/v1/admin/audit-log` is routed to Support.
+- **New services:** Flyway starts from `shared-lib/platform/migration-template/V1__platform.sql`; HTTP clients follow
+  the README's conventions (`@HttpExchange`, `spring.http.serviceclient.<target>.*`, Resilience4j, client-credentials
+  token, `/internal/**`).
+
+## 31. Extracted services (microservices step 4 onwards)
+
+As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-step-5-notifications-service-v1.md`,
+`migration-step-6-community-service-v1.md`, `migration-step-7-support-service-v1.md`,
+`migration-step-9-catalog-service-v1.md`, `migration-step-10-accounts-service-v1.md`,
+`migration-step-11-trips-service-v1.md` (step 8, Balances as a service, skipped: D17)
+(keep later iterations as new `-v2-...` files).
+
+- **One deployable per service** in `services/<name>`: application class in `com.carsharing`, a copy of the module's
+  packages (names never change), its own `application.yml`, Jib image `carsharing/<name>`, a route in the gateway
+  with its paths (no catch-all since step 11) and `<NAME>_URL`. How to set one up: `shared-lib/platform/README.md`.
+- **Its events** move to `contracts/<name>-events` (`git mv`, same package); producer and consumers depend on that jar.
+  So do the events of the modules it listens to (step 5: eight libraries); Trips depends on those it publishes or listens to.
+- **Its own database and user** (`carsharing_<name>`, `deploy/compose/postgres/init/03-create-service-databases.sh`)
+  and Flyway history: `db/migration/platform/V1__platform.sql` from the template, then its schema's baseline as V2.
+  Its migrations continue there, never in another service.
+- **In the monolith (steps 4 to 10):** `app.modules.<name>.enabled: false` and the relay on for the service's topics;
+  the listeners stayed as they were. Step 11 removed the switched-off code (the step tags keep it for a rollback) and
+  archived its schemas as `retired_<module>` (`V19`).
+- **No data moves** (Marko, 2026-12-09): from step 5 on a service starts on an empty database, without cutover or
+  copy scripts; local copies fill from the compacted topics. Only Media's data was moved
+  (`scripts/cutover-media-service.sh`, kept as history).
+- **Stuck listener entries:** a service whose listeners are fed by the relay sets
+  `spring.modulith.events.staleness.processing` and resubmits its failed entries (`shared-lib/platform/README.md`).
+- **Media** (`services/media`, port 8082, database `carsharing_media`): publishes `carsharing.media.images`, sends its
+  staff actions over Kafka to the audit log (Support's since step 7), listens to nothing.
+- **Notifications** (`services/notifications`, port 8083, database `carsharing_notifications`, no HTTP API, no gateway
+  route): reads 14 topics (56 event types, the three contact topics from the start), sends emails and texts,
+  publishes nothing.
+- **Community** (`services/community`, port 8084, database `carsharing_community` with the schemas `messaging` and
+  `reviews`): Messaging and Reviews, routes `/api/v1/conversations/**`, `/messaging/**`, `/car-reviews/**`,
+  `/renter-reviews/**`, `/trip-reviews/**`, `/admin/trip-reviews/**` and the WebSocket `/ws`; one instance only
+  (presence, tickets and the STOMP broker are in memory, D5 part two not done). Reads bookings, media images,
+  host-accounts and the two contact topics; publishes `carsharing.reviews.trip-reviews` (Notifications) and its staff
+  actions.
+- **Support** (`services/support`, port 8086, database `carsharing_support`): support cases (routes
+  `/api/v1/support/**`, `/admin/support/**`) and the staff audit log (`/admin/audit-log`, `audit.staff_actions` from
+  the platform template, append-only). Reads bookings (its trip copies), media images, the account and contact topics,
+  trip payments, claim charges, security deposits, payouts, damage claims and `carsharing.audit.staff-actions`;
+  publishes `carsharing.support.*` (Notifications). Asks Listing over HTTP (below).
+- **Failed listener entries** are sent again by the platform's `FailedListenersRetryJob` (`app.events.retry`, on in
+  Trips, Community and Support; Notifications has its own job), stale `PROCESSING` entries count as failed after
+  `spring.modulith.events.staleness.processing` (2 minutes).
+- **Catalog** (`services/catalog`, port 8088, database `carsharing_catalog` with the schemas `listing` and
+  `favourites`): Listing, Favourites and the vehicle catalog, routes `/api/v1/listings/**`, `/admin/listings/**`,
+  `/favourites/**`, `/vehicle-catalog/**`. Reads host accounts and media images; publishes
+  `carsharing.listing.listings` (Trips' relay reads it for Booking's copies). Answers Support's listed cars on
+  `/internal/v1/listed-cars` (Support's `LISTING_URL` points here) and asks Booking which cars are free
+  (`listing.infrastructure.booking.HttpListingAvailability`: 300 ms, circuit breaker `booking`, no retry; when Booking
+  does not answer, search hits carry `datesChecked: false`).
+- **Accounts** (`services/accounts`, port 8089, database `carsharing_accounts` with the schemas `renters` and `hosts`):
+  renter and host accounts, their logins in Keycloak (`ILoginAccounts`), the license check and the hosts' phone codes,
+  routes `/api/v1/renters/**`, `/hosts/**`, `/admin/renters/**`, `/admin/hosts/**`, `/webhooks/license-checks`,
+  `/dev/fake-license-checks/**`. One replica (the wrong-password throttle is in memory). Publishes the account topics,
+  the compacted contact topics and the email change topics; reads media images. Asks Balances (Trips) whether an
+  onboarding host's payout account is ready (`hosts.infrastructure.balances.HttpPayoutReadiness`, D3: circuit breaker
+  `balances`; activation fails closed with 503, the account's own responses show the payout account as not ready).
+  Trips' relay reads the account and contact topics (Booking, Balances, Damage claims).
+- **When a deployable starts reading a topic it used to publish** (a module moved out), or reads under a new group
+  name, set its consumer group to the end of those topics first, with it stopped
+  (`kafka-consumer-groups.sh --reset-offsets --to-latest`), so it does not replay its own old events (step 10: an old
+  `RenterTerminated` would end trips again; step 11: the group `carsharing-monolith` became `carsharing-trips`).
+- **Trips** (`services/trips`, port 8081, the monolith's database, `carsharing` / `carsharing_ms_s1` side by side):
+  Booking, Payments, Trip inspections, Damage claims and Balances, what the monolith became in step 11 (grouping v2
+  keeps them together: they call each other on write paths). Routes `/api/v1/bookings`, `/car-calendars`,
+  `/host-calendars`, `/host-performance`, `/trip-inspections`, `/car-damages`, `/payments`, `/claims`, `/balances`,
+  their `/admin/...` paths and `/webhooks/payments|payout-accounts`. Answers `/internal/v1/car-availability` (catalog)
+  and `/internal/v1/payout-readiness` (accounts). Publishes the booking, payment, inspection, claim and balance topics;
+  reads listings, accounts, contacts and media images.
+- **Service-to-service queries (D13, first in step 7):** the owner answers on `/internal/v1/**` (Listing:
+  `InternalListedCarsController`, `GET /internal/v1/listed-cars/{listingId}`, through `listing.ListedCars`; Booking:
+  `InternalCarAvailabilityController`, `POST /internal/v1/car-availability`, step 9; Balances:
+  `InternalPayoutReadinessController`, `GET /internal/v1/payout-readiness/{hostId}`, step 10). The
+  platform's `internalCallsFilterChain` accepts there only tokens of the Keycloak realm `services` with the audience
+  `carsharing-internal` (user tokens get 401; a services token gets 401 on `/api/**`); the gateway never routes
+  `/internal/**`. Each caller has its own confidential client in that realm (`carsharing-support`, `carsharing-catalog`, `carsharing-accounts`;
+  `scripts/keycloak-services-realm.sh`, `deploy/compose/keycloak/realms/services-realm.json`). The caller's adapter
+  (`support.infrastructure.listing`: `ListedCarsClient` `@HttpExchange`, `ListingClientConfig` with the
+  client-credentials `OAuth2ClientHttpRequestInterceptor`, `HttpCarDirectory`) wraps the call in a Resilience4j retry
+  (one more try) and circuit breaker `listing` (`/actuator/circuitbreakers`), timeouts 500 ms; when the owner does not
+  answer the use case fails with 503 (`ServiceUnavailableException`), never with stale or guessed data. Data a case
+  already holds (`CaseListing`, `CaseTrip`) never needs the owner.
 

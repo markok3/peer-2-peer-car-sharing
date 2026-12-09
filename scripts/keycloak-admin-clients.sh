@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local development setup: lets the API change logins (name, email, password) from the app's own Settings forms.
-# Brings a Keycloak that already imported its realms up to date with docker-compose/keycloak/realms, because realm
+# Brings a Keycloak that already imported its realms up to date with deploy/compose/keycloak/realms, because realm
 # files are imported only on Keycloak's first start. For the realms renters and hosts it:
 #   - adds (or updates) the confidential client carsharing-api-admin: service account on, password grant on,
 #     browser login off, with the secret the API uses locally (<realm>-api-admin-dev-secret, application.yml)
@@ -11,7 +11,7 @@
 #     it to that client's password grant, so the API can check the current password of a login that turned on
 #     two-step verification too. The realm files cannot carry this flow, so run this script after a fresh import as
 #     well.
-# Idempotent: safe to run again. Uses kcadm.sh inside the Keycloak container (docker-compose must be up).
+# Idempotent: safe to run again. Uses kcadm.sh inside the Keycloak container (deploy/compose must be up).
 #
 # Usage: ./scripts/keycloak-admin-clients.sh
 #        env: KEYCLOAK_CONTAINER (car-sharing-keycloak), KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD (admin / admin)
