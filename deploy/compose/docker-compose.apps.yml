@@ -27,6 +27,7 @@ services:
     environment:
       SERVER_PORT: 8080
       MONOLITH_URL: ${MONOLITH_URL:-http://monolith:8081}
+      MEDIA_URL: ${MEDIA_URL:-http://media:8082}
       KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:3000/auth}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
@@ -80,3 +81,39 @@ services:
       timeout: 5s
       retries: 12
       start_period: 40s
+
+  # The media service (migration step 4): its own database carsharing_media (postgres/init/03-...), same bucket.
+  media:
+    image: carsharing/media:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-media
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      s3mock:
+        condition: service_started
+    ports:
+      - "${MEDIA_PORT:-8082}:8082"
+    environment:
+      SERVER_PORT: 8082
+      DB_HOST: postgres
+      DB_NAME: ${MEDIA_DB_NAME:-carsharing_media}
+      DB_USER: ${MEDIA_DB_USER:-carsharing_media}
+      DB_PASSWORD: ${MEDIA_DB_PASSWORD:-carsharing}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:3000/auth}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      MEDIA_S3_ENDPOINT: http://s3mock:9090
+      MEDIA_S3_PUBLIC_ENDPOINT: http://localhost:${S3MOCK_PORT:-9090}
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s

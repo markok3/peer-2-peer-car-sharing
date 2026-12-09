@@ -10,7 +10,7 @@ This file is the source of truth for how code in this project is structured. Fol
 | Language | Java 25 |
 | Framework | Spring Boot 4.2.x |
 | Modularity | Spring Modulith 2.2.x (via `spring-modulith-bom`) |
-| Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `gateway`, `monolith`), Maven wrapper (`./mvnw`); run with `./mvnw -pl monolith -am spring-boot:run` (section 5) |
+| Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `contracts/*`, `gateway`, `monolith`, `services/*`), Maven wrapper (`./mvnw`); run with `./mvnw -pl monolith -am spring-boot:run` (section 5) |
 | Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the monolith on 8081 (section 29) |
 | Containers | Jib images `carsharing/gateway`, `carsharing/monolith` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm skeleton in `deploy/k8s` (Kubernetes itself is the migration's last step) |
 | Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true` |
@@ -128,6 +128,8 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
 │                                             docker-compose.side-by-side.yml: a second Kafka, smtp4dev, Grafana and the apps for the microservices branch)
 ├── deploy/k8s/                               Helm skeleton (carsharing-common library, carsharing-platform, gateway, monolith), section 29
 ├── gateway/src/main/java/com/carsharing/gateway   the API gateway (artifact carsharing-gateway), section 29
+├── contracts/media-events                    events of an extracted service, in their original package (section 31)
+├── services/media                            the media service (artifact carsharing-media, port 8082), section 31
 ├── shared-lib
 │   ├── kernel/src/main/java/com/carsharing/shared/domain      BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
 │   └── platform/src/main/java/com/carsharing/shared            the rest of the open shared kernel (one Modulith module "shared" with the kernel):
@@ -313,6 +315,9 @@ Plan: `docs/architecture/microservices-migration-plan-v1.md` (D1), as built: `do
   (Marko, 2026-12-09), so every account's first snapshot is published when it is opened.
 
 ## 14. Media (images)
+
+Since migration step 4 Media runs as its own service (`services/media`, section 31); the module below is switched off
+in the monolith and its events live in `contracts/media-events`. Change Media in the service only.
 
 Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `docs/media/media-module-v2-permanent-public-urls.md` (keep later iterations as new `-v3-...` files).
 
@@ -764,7 +769,8 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
 As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a new service uses it:
 `shared-lib/platform/README.md` (keep later iterations as new `-v2-...` files).
 
-- **Owned modules:** `app.events.owned-modules` (empty = every module, the monolith) limits which events a deployable
+- **Owned modules:** `app.events.owned-modules` (empty = every module, the monolith; a module switched off with
+  `app.modules.<module>.enabled=false` is never owned) limits which events a deployable
   sends to Kafka and which topics it creates; the shared kernel is always owned. Relayed events are never sent back.
 - **Inbound relay (inbox):** `app.events.inbound.enabled` / `.topics` (off in the monolith). `InboundEventRelay` reads
   the topics (group `carsharing-<spring.application.name>`), stores `event-id` in `public.messaging_inbox` and
@@ -781,3 +787,22 @@ As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a ne
 - **New services:** Flyway starts from `shared-lib/platform/migration-template/V1__platform.sql`; HTTP clients follow
   the README's conventions (`@HttpExchange`, `spring.http.serviceclient.<target>.*`, Resilience4j, client-credentials
   token, `/internal/**`).
+
+## 31. Extracted services (microservices step 4 onwards)
+
+As built: `docs/architecture/migration-step-4-media-service-v1.md` (keep later iterations as new `-v2-...` files).
+
+- **One deployable per service** in `services/<name>`: application class in `com.carsharing`, a copy of the module's
+  packages (names never change), its own `application.yml`, Jib image `carsharing/<name>`, a route in the gateway
+  above the catch-all and `<NAME>_URL`. How to set one up: `shared-lib/platform/README.md`.
+- **Its events** move to `contracts/<name>-events` (`git mv`, same package); producer and consumers depend on that jar.
+- **Its own database and user** (`carsharing_<name>`, `deploy/compose/postgres/init/03-create-service-databases.sh`)
+  and Flyway history: `db/migration/platform/V1__platform.sql` from the template, then its schema's baseline as V2.
+  Its migrations continue there, never in the monolith.
+- **In the monolith:** `app.modules.<name>.enabled: false` and the relay on for the service's topics; the listeners
+  stay as they are. The module's code stays switched off for the rollback until the step's finish removes it.
+- **Cutover** moves the module's schema (`pg_dump --data-only`) and the `audit.revisions` rows its `_aud` tables use,
+  then makes the monolith's copy read-only (`scripts/cutover-media-service.sh`).
+- **Media** (`services/media`, port 8082, database `carsharing_media`): publishes `carsharing.media.images`, sends its
+  staff actions over Kafka to the monolith's audit log, listens to nothing.
+
