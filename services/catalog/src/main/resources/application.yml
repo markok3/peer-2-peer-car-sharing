@@ -1,0 +1,205 @@
+# The catalog service (migration step 9, docs/architecture/migration-step-9-catalog-service-v1.md): Listing (the
+# listing wizard, search, the staff's car tools), Favourites and the vehicle catalog. Asks Booking which cars are free
+# on the searched dates (D2) and answers Support's listed cars on /internal (D13). Same conventions as the monolith's
+# application.yml; only what the catalog needs.
+spring:
+  application:
+    name: catalog                  # also the consumer group (carsharing-catalog) and the service name in traces
+  config:
+    import:
+      - optional:file:../../.env.local[.properties]
+      - optional:file:.env.local[.properties]
+
+  # Its own database and user (D7): carsharing_catalog, created by deploy/compose/postgres/init/03-...
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing_catalog}
+    username: ${DB_USER:carsharing_catalog}
+    password: ${DB_PASSWORD:carsharing}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+      org:
+        hibernate:
+          envers:
+            audit_table_suffix: _aud
+            revision_field_name: rev
+            revision_type_field_name: revtype
+            store_data_at_delete: true
+
+  # Its own Flyway history: V1 the platform tables (shared-lib/platform/migration-template), V2 the listing schema and
+  # V3 the favourites schema (the monolith's baselines V4 and V9, unedited). New migrations continue at V4 here.
+  flyway:
+    locations: classpath:db/migration
+
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+      # A listener whose transaction fails at commit (two copies of one account inserted at once, an optimistic-lock
+      # conflict) rolls back its own "failed" mark and stays PROCESSING. After 2 minutes such an entry counts as
+      # failed, so app.events.retry sends it again (by then the copy exists: an update, latest wins).
+      staleness:
+        processing: PT2M
+        check-interval: PT30S
+      externalization:
+        enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
+
+  # The service's own identity for /internal/** calls (D13): client credentials of carsharing-catalog in the
+  # services realm (scripts/keycloak-services-realm.sh). Secrets only from the environment outside local development.
+  security:
+    oauth2:
+      client:
+        registration:
+          services:
+            provider: services
+            client-id: ${SERVICE_CLIENT_ID:carsharing-catalog}
+            client-secret: ${SERVICE_CLIENT_SECRET:carsharing-catalog-dev-secret}
+            authorization-grant-type: client_credentials
+        provider:
+          services:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}/realms/services/protocol/openid-connect/token
+
+  # Booking's car availability over HTTP (CarAvailabilityClient, D2). Booking is in the Trips service
+  # (step 11). 300 ms: every search with dates waits on it; past that the search answers without the date filter.
+  http:
+    serviceclient:
+      booking:
+        base-url: ${BOOKING_URL:http://localhost:8081}
+        connect-timeout: 300ms
+        read-timeout: 300ms
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: carsharing-catalog
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 2000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        linger.ms: 5
+        reconnect.backoff.max.ms: 30000
+    admin:
+      fail-fast: false
+      operation-timeout: 5s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
+        reconnect.backoff.max.ms: 30000
+
+server:
+  port: ${SERVER_PORT:8088}
+  forward-headers-strategy: framework
+  # Keep idle connections longer than any caller does (gateway 15 s, the JDK HTTP client 30 s), so a caller never
+  # reuses a connection Tomcat already closed ("Connection prematurely closed BEFORE response", step 11).
+  tomcat:
+    keep-alive-timeout: 60s
+
+app:
+  # Tokens are checked like in the monolith; the gateway answers CORS.
+  security:
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
+    keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+    audience: carsharing-api
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+  # The vehicle catalog's source for models and VIN decoding (NHTSA vPIC, cached in memory).
+  vehicle-catalog:
+    vpic:
+      base-url: ${VPIC_BASE_URL:https://vpic.nhtsa.dot.gov/api}
+
+
+  event-topics:
+    partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}
+
+  # The catalog sends Listing's events (carsharing.listing.listings: Booking, Notifications) and reads, from their
+  # start: the host accounts (who may list, the hosts' public profiles) and Media's images (car and host photos).
+  # Favourites follows Listing in-process.
+  events:
+    owned-modules: listing,favourites,vehiclecatalog
+    inbound:
+      enabled: ${EVENTS_INBOUND_ENABLED:true}
+      topics:
+        - carsharing.media.images
+        - carsharing.hosts.host-accounts
+    retry:
+      enabled: ${EVENTS_RETRY_ENABLED:true}
+
+  # Staff actions on cars (/api/v1/admin/listings) go to the support service's audit log over Kafka (D10).
+  audit:
+    staff-actions:
+      sink: ${STAFF_ACTIONS_SINK:kafka}
+
+# The booking circuit breaker (HttpListingAvailability), no retry on the search's hot path: at half the last 20 calls
+# failing (at least 10) or slower than 300 ms it opens for 15 s and searches with dates skip the date filter at once.
+resilience4j:
+  circuitbreaker:
+    instances:
+      booking:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers,circuitbreakerevents
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 30s
+
+# The staleness check (spring.modulith.events.staleness) logs every 30 s at INFO that it found nothing.
+logging:
+  level:
+    org.springframework.modulith.events.core.DefaultEventPublicationRegistry: WARN

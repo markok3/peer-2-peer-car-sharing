@@ -1,0 +1,34 @@
+# The Trips service (migration step 11, the monolith until then): Booking, Payments, Trip inspections, Damage
+# claims and Balances, on the database that was the monolith's (carsharing). One replica: its jobs are safe with
+# two (ShedLock), but nothing has been checked with two yet.
+name: trips
+replicaCount: 1
+
+image:
+  repository: carsharing/trips
+  tag: ""                       # empty: global.imageTag
+
+containerPort: 8081
+
+env:
+  DB_NAME: carsharing
+
+# Local development values (the same as deploy/compose and the realm files); empty ones are left to the service's
+# defaults (fake providers). Production sets existingSecret instead and keeps these out of Helm.
+existingSecret: ""
+secrets:
+  DB_USER: carsharing_app
+  DB_PASSWORD: carsharing
+  STRIPE_SECRET_KEY: ""
+  STRIPE_WEBHOOK_SECRET: ""
+  STRIPE_ACCOUNTS_WEBHOOK_SECRET: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+
+startupProbe:
+  failureThreshold: 120         # x 5 s: up to 10 minutes. Flyway on an empty database, and on a small node all JVMs start at once

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.carsharing</groupId>
+        <artifactId>carsharing-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <!-- Reviews' published language (migration step 5): the records of com.carsharing.reviews.events, in their
+         original package. Every deployable that publishes or listens to them depends on this jar (fields only grow,
+         CONVENTIONS.md section 28). -->
+    <artifactId>carsharing-reviews-events</artifactId>
+    <name>carsharing-reviews-events</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-kernel</artifactId>
+        </dependency>
+        <!-- @NamedInterface on the package and @Externalized on the records -->
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-events-api</artifactId>
+        </dependency>
+    </dependencies>
+</project>

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.carsharing</groupId>
+        <artifactId>carsharing-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <!-- The notifications service (migration step 5, docs/architecture/migration-step-5-notifications-service-v1.md):
+         emails and texts to renters, hosts and support agents. A pure consumer: it follows other services' events
+         through the inbound relay, keeps its own contact copies and has no HTTP API of its own. -->
+    <artifactId>carsharing-notifications</artifactId>
+    <name>carsharing-notifications</name>
+    <description>Peer-to-peer car sharing: the notifications service</description>
+
+    <properties>
+        <spring-boot.run.skip>false</spring-boot.run.skip>
+        <jib.skip>false</jib.skip>
+        <jib.image.name>notifications</jib.image.name>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-kernel</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-platform</artifactId>
+        </dependency>
+        <!-- The events it follows -->
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-renters-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-hosts-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-listing-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-booking-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-payments-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-claims-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-reviews-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-support-events</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Email over SMTP (provider smtp); SendGrid and Twilio are called with RestClient -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-devtools</artifactId>
+            <scope>runtime</scope>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>com.google.cloud.tools</groupId>
+                <artifactId>jib-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

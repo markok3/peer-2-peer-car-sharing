@@ -1,0 +1,366 @@
+# The microservices branch next to the working monolith (main), on one laptop.
+#
+# Main's stack (docker-compose.yml, project "car-sharing") keeps running: Postgres, Keycloak and S3Mock are shared
+# (the branch uses its own databases on the same Postgres server, the same realms and users, the same bucket).
+# This file adds what must not be shared: a second Kafka (main's topics carry main's events, and from step 3 the
+# branch also reads topics) with its own UI, and a second mail catcher, so email counts per flow can be compared.
+#
+#   docker compose -f deploy/compose/docker-compose.side-by-side.yml up -d
+#
+#   Kafka:     localhost:9192 (kafka-ms:19092 from containers)   UI: http://localhost:8095
+#   Mail:      SMTP localhost:2535, web UI http://localhost:5090
+#   Database:  carsharing_ms on main's Postgres (create once:
+#              docker exec car-sharing-postgres psql -U postgres -c "CREATE DATABASE carsharing_ms OWNER carsharing_app")
+#   API:       SERVER_PORT=8091 DB_NAME=carsharing_ms KAFKA_BOOTSTRAP_SERVERS=localhost:9192 MAIL_PORT=2535
+#   Grafana:   http://localhost:3031 (OTLP from the host: localhost:4418)
+#
+# Since migration step 2 the deployables also run here in containers (profile "apps"), the gateway on 8090 and the
+# Trips service on 8091 (the monolith until step 11), joined to main's network for Postgres, Keycloak and S3Mock:
+#   docker compose -f deploy/compose/docker-compose.side-by-side.yml --profile apps up -d
+name: car-sharing-ms
+
+services:
+  kafka-ms:
+    image: apache/kafka:${KAFKA_VERSION:-4.4.0}
+    container_name: car-sharing-ms-kafka
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_MS_PORT:-9192}:9092"
+    environment:
+      CLUSTER_ID: ${KAFKA_MS_CLUSTER_ID:-Y2Fyc2hhcmluZy1tcy1rYWZrYQ}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: HOST://:9092,DOCKER://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:${KAFKA_MS_PORT:-9192},DOCKER://kafka-ms:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - kafka-ms-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  kafka-ui-ms:
+    image: kafbat/kafka-ui:${KAFKA_UI_VERSION:-v1.5.1}
+    container_name: car-sharing-ms-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${KAFKA_UI_MS_PORT:-8095}:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: car-sharing-ms
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-ms:19092
+
+  smtp4dev-ms:
+    image: rnwood/smtp4dev:${SMTP4DEV_VERSION:-v3}
+    container_name: car-sharing-ms-smtp4dev
+    restart: unless-stopped
+    ports:
+      - "${SMTP4DEV_MS_WEB_PORT:-5090}:80"
+      - "${SMTP4DEV_MS_SMTP_PORT:-2535}:25"
+
+  otel-lgtm-ms:
+    image: grafana/otel-lgtm:${OTEL_LGTM_VERSION:-0.42.0}
+    container_name: car-sharing-ms-otel-lgtm
+    restart: unless-stopped
+    ports:
+      - "${GRAFANA_MS_PORT:-3031}:3000"
+      - "${OTLP_HTTP_MS_PORT:-4418}:4318"
+    volumes:
+      - otel-lgtm-ms-data:/data
+
+  # The same images as docker-compose.apps.yml, wired to this file's Kafka, mail and Grafana and to main's Postgres
+  # (database DB_NAME), Keycloak and S3Mock.
+  gateway-ms:
+    image: carsharing/gateway:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-gateway
+    profiles: [apps]
+    restart: unless-stopped
+    mem_limit: 640m   # the JVM sizes its heap from it; keeps this stack from starving main's
+    depends_on:
+      trips-ms:
+        condition: service_started
+    ports:
+      - "${GATEWAY_MS_PORT:-8090}:8080"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8080
+      TRIPS_URL: ${TRIPS_URL:-http://trips-ms:8081}
+      MEDIA_URL: ${MEDIA_URL:-http://media-ms:8082}
+      COMMUNITY_URL: ${COMMUNITY_URL:-http://community-ms:8084}
+      SUPPORT_URL: ${SUPPORT_URL:-http://support-ms:8086}
+      CATALOG_URL: ${CATALOG_URL:-http://catalog-ms:8088}
+      ACCOUNTS_URL: ${ACCOUNTS_URL:-http://accounts-ms:8089}
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+
+  # The Trips service (migration step 11) on the database the side-by-side monolith used (carsharing_ms_s1).
+  trips-ms:
+    image: carsharing/trips:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-trips
+    profiles: [apps]
+    restart: unless-stopped
+    mem_limit: 1024m   # the JVM sizes its heap from it; keeps this stack from starving main's
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${TRIPS_MS_PORT:-8091}:8081"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8081
+      DB_HOST: postgres
+      DB_NAME: ${DB_NAME:-carsharing_ms_s1}
+      KAFKA_BOOTSTRAP_SERVERS: kafka-ms:19092
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # The media service (migration step 4), its own database carsharing_ms_media (user carsharing_media, created by
+  # postgres/init/03-create-service-databases.sh) in main's Postgres; same S3Mock bucket as main.
+  media-ms:
+    image: carsharing/media:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-media
+    profiles: [apps]
+    restart: unless-stopped
+    mem_limit: 900m   # the JVM sizes its heap from it; keeps this stack from starving main's
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${MEDIA_MS_PORT:-8092}:8082"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8082
+      DB_HOST: postgres
+      DB_NAME: ${MEDIA_DB_NAME:-carsharing_ms_media}
+      DB_USER: carsharing_media
+      KAFKA_BOOTSTRAP_SERVERS: kafka-ms:19092
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      MEDIA_S3_ENDPOINT: http://s3mock:9090
+      MEDIA_S3_PUBLIC_ENDPOINT: http://localhost:9090
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # The notifications service (migration step 5): database carsharing_ms_notifications (user
+  # carsharing_notifications), mail to this stack's smtp4dev. No HTTP API: the port serves the health probes.
+  notifications-ms:
+    image: carsharing/notifications:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-notifications
+    profiles: [apps]
+    restart: unless-stopped
+    mem_limit: 900m   # the JVM sizes its heap from it; keeps this stack from starving main's
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${NOTIFICATIONS_MS_PORT:-8093}:8083"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8083
+      DB_HOST: postgres
+      DB_NAME: ${NOTIFICATIONS_DB_NAME:-carsharing_ms_notifications}
+      DB_USER: carsharing_notifications
+      KAFKA_BOOTSTRAP_SERVERS: kafka-ms:19092
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      MAIL_HOST: smtp4dev-ms
+      MAIL_PORT: 25
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8083 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # The community service (migration step 6): Messaging and Reviews, database carsharing_ms_community,
+  # the STOMP WebSocket /ws behind the gateway. One instance only (presence and the broker are in memory).
+  community-ms:
+    image: carsharing/community:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-community
+    profiles: [apps]
+    restart: unless-stopped
+    mem_limit: 900m   # the JVM sizes its heap from it; keeps this stack from starving main's
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${COMMUNITY_MS_PORT:-8094}:8084"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8084
+      DB_HOST: postgres
+      DB_NAME: ${COMMUNITY_DB_NAME:-carsharing_ms_community}
+      DB_USER: carsharing_community
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      KAFKA_BOOTSTRAP_SERVERS: kafka-ms:19092
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8084 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # The support service (migration step 7): support cases and the staff audit log, database carsharing_ms_support;
+  # asks Listing in catalog-ms over HTTP with a token of the services realm.
+  support-ms:
+    image: carsharing/support:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-support
+    profiles: [apps]
+    restart: unless-stopped
+    mem_limit: 900m   # the JVM sizes its heap from it; keeps this stack from starving main's
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${SUPPORT_MS_PORT:-8096}:8086"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8086
+      DB_HOST: postgres
+      DB_NAME: ${SUPPORT_DB_NAME:-carsharing_ms_support}
+      DB_USER: carsharing_support
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      KAFKA_BOOTSTRAP_SERVERS: kafka-ms:19092
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      LISTING_URL: ${LISTING_URL:-http://catalog-ms:8088}     # Listing moved to the catalog service (step 9)
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8086 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # The catalog service (migration step 9), its own database carsharing_ms_catalog (user carsharing_catalog); asks
+  # Booking (trips-ms) which cars are free.
+  catalog-ms:
+    image: carsharing/catalog:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-catalog
+    profiles: [apps]
+    restart: unless-stopped
+    mem_limit: 900m   # the JVM sizes its heap from it; keeps this stack from starving main's
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${CATALOG_MS_PORT:-8098}:8088"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8088
+      DB_HOST: postgres
+      DB_NAME: ${CATALOG_DB_NAME:-carsharing_ms_catalog}
+      DB_USER: carsharing_catalog
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      KAFKA_BOOTSTRAP_SERVERS: kafka-ms:19092
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      BOOKING_URL: ${BOOKING_URL:-http://trips-ms:8081}
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8088 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # The accounts service (migration step 10): renter and host accounts; asks Balances (trips-ms) whether a host
+  # can be paid. One replica: the wrong-password throttle is in memory.
+  accounts-ms:
+    image: carsharing/accounts:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-accounts
+    profiles: [apps]
+    restart: unless-stopped
+    mem_limit: 900m   # the JVM sizes its heap from it; keeps this stack from starving main's
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${ACCOUNTS_MS_PORT:-8099}:8089"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8089
+      DB_HOST: postgres
+      DB_NAME: ${ACCOUNTS_DB_NAME:-carsharing_ms_accounts}
+      DB_USER: carsharing_accounts
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      KAFKA_BOOTSTRAP_SERVERS: kafka-ms:19092
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      BALANCES_URL: ${BALANCES_URL:-http://trips-ms:8081}
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8089 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+networks:
+  default:
+  # main's stack (docker-compose.yml, project "car-sharing"): postgres, keycloak, s3mock
+  main:
+    name: car-sharing_default
+    external: true
+
+volumes:
+  kafka-ms-data:
+  otel-lgtm-ms-data:

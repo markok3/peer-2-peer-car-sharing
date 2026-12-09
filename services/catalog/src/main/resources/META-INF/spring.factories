@@ -1,0 +1,4 @@
+# Spring Data repository fragments whose implementation lives outside the fragment interface's package (CONVENTIONS.md
+# section 8): Spring Data looks for <Fragment>Impl only next to the interface, so it is registered here.
+com.carsharing.listing.domain.repository.ListingRepository=\
+com.carsharing.listing.infrastructure.persistence.ListingCityCountsImpl
