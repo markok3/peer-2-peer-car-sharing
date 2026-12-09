@@ -1,6 +1,9 @@
 package com.carsharing.booking.application.mapper;
 
 import com.carsharing.booking.application.dto.BookingResponse;
+import com.carsharing.booking.application.dto.MileageResponse;
+import com.carsharing.booking.domain.model.MileageTerms;
+import com.carsharing.booking.domain.model.MileageUsage;
 import com.carsharing.booking.application.dto.DeliveryRequestDto;
 import com.carsharing.booking.application.dto.DeliveryResponse;
 import com.carsharing.booking.application.dto.PickupSpotResponse;
@@ -68,6 +71,7 @@ public interface BookingDtoMapper {
     @Mapping(target = "hostPhotoUrl", ignore = true)
     @Mapping(target = "earlyReturn", expression = "java(toEarlyReturn(booking))")
     @Mapping(target = "securityDepositAmount", source = "booking.securityDeposit.amount")
+    @Mapping(target = "mileage", expression = "java(toMileage(booking))")
     BookingResponse toResponse(Booking booking, boolean overlapsPendingRequest);
 
     @Mapping(target = "status", source = "earlyReturn.status")
@@ -106,6 +110,24 @@ public interface BookingDtoMapper {
     default DeliveryPoint toDeliveryPoint(DeliveryRequestDto dto) {
         return Objects.isNull(dto) ? null
                 : new DeliveryPoint(dto.airport(), dto.address(), dto.latitude(), dto.longitude());
+    }
+
+    /** Extra mileage v1: the allowance the renter booked with and, once the trip ended, how far it went. */
+    default MileageResponse toMileage(Booking booking) {
+        MileageTerms terms = booking.getMileageTerms();
+        MileageUsage usage = booking.getMileageUsage();
+        if (Objects.isNull(terms) && Objects.isNull(usage)) {
+            return null;
+        }
+        return new MileageResponse(
+                Objects.isNull(terms) ? null : terms.dailyLimitKm(),
+                Objects.nonNull(usage) ? usage.includedKm() : booking.includedKm(),
+                Objects.isNull(terms) ? null : terms.extraKmFee().amount(),
+                Objects.isNull(usage) ? null : usage.pickUpOdometerKm(),
+                Objects.isNull(usage) ? null : usage.returnOdometerKm(),
+                Objects.isNull(usage) ? null : usage.drivenKm(),
+                Objects.isNull(usage) ? null : usage.extraKm(),
+                Objects.isNull(usage) || Objects.isNull(usage.extraCharge()) ? null : usage.extraCharge().amount());
     }
 
     /** The booking's early return, with the most the host may give back while it is open. */

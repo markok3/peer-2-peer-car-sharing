@@ -5,6 +5,7 @@ import com.carsharing.listing.application.dto.ArrangePhotosRequest;
 import com.carsharing.listing.application.dto.AirportResponse;
 import com.carsharing.listing.application.dto.ChangeDeliveryRequest;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
+import com.carsharing.listing.application.dto.ChangeMileageRequest;
 import com.carsharing.listing.application.dto.ChangeSecurityDepositRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
@@ -58,6 +59,9 @@ public interface IListingService {
 
     /** Security deposit v1: the owner sets what renters leave on their card, or none. */
     ListingResponse changeSecurityDeposit(UUID actor, UUID listingId, ChangeSecurityDepositRequest request);
+
+    /** Extra mileage v1: the kilometres a day the car includes and the fee per extra km (own car only). */
+    ListingResponse changeMileage(UUID actor, UUID listingId, ChangeMileageRequest request);
 
     /** The airports hosts may hand cars over at. */
     List<AirportResponse> airports();

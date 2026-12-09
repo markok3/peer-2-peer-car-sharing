@@ -24,6 +24,8 @@ import java.util.UUID;
  * @param earlyReturn            the renter's latest request to return early, {@code null} if they never asked
  * @param securityDepositAmount  security deposit v1: what the renter leaves on their card during the trip, in the
  *                               total's currency; {@code null} for none
+ * @param mileage                extra mileage v1: the trip's kilometre allowance and, once ended, how far it went;
+ *                               {@code null} for unlimited kilometres before the trip ended
  */
 public record BookingResponse(
         UUID id,
@@ -58,7 +60,8 @@ public record BookingResponse(
         String hostFirstName,
         String hostPhotoUrl,
         EarlyReturnResponse earlyReturn,
-        BigDecimal securityDepositAmount
+        BigDecimal securityDepositAmount,
+        MileageResponse mileage
 ) {
 
     public BookingResponse withHost(String firstName, String photoUrl) {
@@ -67,6 +70,6 @@ public record BookingResponse(
                 declineReason, declineMessage, carName, thumbnailUrl, city, pickupAddress, pickupSpot, delivery,
                 renterFirstName, cancelledBy, cancelledAt,
                 cancelReason, cancelMessage, overlapsPendingRequest, firstName, photoUrl, earlyReturn,
-                securityDepositAmount);
+                securityDepositAmount, mileage);
     }
 }

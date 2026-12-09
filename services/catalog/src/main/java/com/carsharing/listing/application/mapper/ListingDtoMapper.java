@@ -32,6 +32,7 @@ import com.carsharing.listing.application.dto.MoneyDto;
 import com.carsharing.listing.application.dto.PublicHostResponse;
 import com.carsharing.listing.application.dto.PublicListingResponse;
 import com.carsharing.listing.application.dto.PublicLocationResponse;
+import com.carsharing.listing.application.dto.ChangeMileageRequest;
 import com.carsharing.listing.application.dto.RentalTermsDto;
 import com.carsharing.listing.application.dto.SetAvailabilityRequest;
 import com.carsharing.listing.application.service.ListingBrowse;
@@ -51,6 +52,7 @@ import com.carsharing.listing.domain.model.ImageId;
 import com.carsharing.listing.domain.model.Listing;
 import com.carsharing.listing.domain.model.ListingId;
 import com.carsharing.listing.domain.model.Location;
+import com.carsharing.listing.domain.model.Mileage;
 import com.carsharing.listing.domain.model.RentalTerms;
 import com.carsharing.listing.domain.model.SafetyStandardsAcknowledgement;
 import com.carsharing.listing.domain.repository.CityCount;
@@ -83,6 +85,12 @@ public interface ListingDtoMapper {
     Availability toAvailability(SetAvailabilityRequest request);
 
     RentalTerms toRentalTerms(RentalTermsDto dto);
+
+    /** Extra mileage v1: {@code null} (no choice sent) stays {@code null}; no limit is unlimited. */
+    default Mileage toMileage(ChangeMileageRequest request) {
+        return Objects.isNull(request) ? null
+                : new Mileage(request.dailyMileageLimit(), toMoney(request.extraKmFee()));
+    }
 
     Location toLocation(LocationDto dto);
 

@@ -1,5 +1,6 @@
 package com.carsharing.payments.application.job;
 
+import com.carsharing.payments.application.service.IMileageChargeService;
 import com.carsharing.payments.application.service.ITripPaymentService;
 import java.time.Clock;
 import java.time.Duration;
@@ -22,6 +23,7 @@ public class PendingRefundsJob {
     static final Duration PENDING_AFTER = Duration.ofMinutes(10);
 
     private final ITripPaymentService tripPayments;
+    private final IMileageChargeService mileageCharges;
     private final Clock clock;
 
     @SchedulerLock(name = "payments.PendingRefundsJob", lockAtMostFor = "PT20M")
@@ -34,5 +36,7 @@ public class PendingRefundsJob {
                 log.warn("Could not finish the refunds of trip payment {}; trying again next run", id, e);
             }
         });
+        // Extra mileage v1: refunds our team decided on disputed mileage charges.
+        mileageCharges.finishPendingRefunds();
     }
 }

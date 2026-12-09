@@ -122,6 +122,12 @@ public class HostEarning extends BaseAggregateRoot {
     @Column(updatable = false)
     private EarningKind kind;
 
+    /**
+     * Extra mileage v1: the renter disputes the mileage charge this earning comes from; it isn't released until our
+     * team decided.
+     */
+    private boolean heldForReview;
+
     /** The damage claim a {@code CLAIM} earning pays; {@code null} for trips. */
     @Column(updatable = false)
     private UUID claimId;
@@ -215,9 +221,55 @@ public class HostEarning extends BaseAggregateRoot {
         return earning;
     }
 
+    /**
+     * A renter paid {@code grossMinor} for the kilometres a trip of the host's car went over its allowance (extra
+     * mileage v1): the host earns it like the trip's price, minus the platform fee of {@code policy}. The trip is
+     * over, so it waits only for the dispute window (and for our team, while the renter disputes it).
+     */
+    public static HostEarning recordMileage(HostEarningId id, HostId host, BookingId booking, String carName,
+                                            long grossMinor, String currency, FeePolicy policy, Instant paidAt,
+                                            GatewayReference sourceCharge, Duration disputeWindow) {
+        Guard.isTrue(grossMinor > 0, "a mileage earning needs a positive amount");
+        HostEarning earning = new HostEarning();
+        earning.id = Guard.notNull(id, "id");
+        earning.hostId = Guard.notNull(host, "hostId");
+        earning.bookingId = Guard.notNull(booking, "bookingId");
+        earning.kind = EarningKind.MILEAGE;
+        earning.carName = carName;
+        earning.currency = Currency.getInstance(Guard.notBlank(currency, "currency")).getCurrencyCode();
+        earning.grossMinor = grossMinor;
+        earning.feeMinor = policy.feeOf(grossMinor);
+        earning.netMinor = grossMinor - earning.feeMinor;
+        earning.feePolicyVersion = policy.version();
+        earning.feeBasisPoints = policy.basisPoints();
+        earning.status = EarningStatus.IN_DISPUTE_WINDOW;
+        earning.chargedAt = Guard.notNull(paidAt, "paidAt");
+        earning.settledAt = paidAt;
+        earning.releaseOn = paidAt.plus(Guard.notNull(disputeWindow, "disputeWindow"));
+        earning.sourceCharge = sourceCharge;
+        earning.registerEvent(HostEarningRecorded.of(id.value(), host.value(), booking.value(), grossMinor,
+                earning.feeMinor, earning.netMinor, earning.currency));
+        return earning;
+    }
+
+    /** Extra mileage v1: the renter disputes the mileage charge; the earning waits for our team's decision. */
+    public void holdForReview() {
+        Guard.isTrue(kind == EarningKind.MILEAGE, "only a mileage earning waits for a dispute decision");
+        this.heldForReview = true;
+    }
+
+    /** Extra mileage v1: our team decided; the earning is released as usual (after any refund was taken from it). */
+    public void reviewEnded() {
+        this.heldForReview = false;
+    }
+
     /** The group the host's transfer joins at the provider: the renter's payment it comes from. */
     public String transferGroup() {
-        return kind != EarningKind.TRIP ? "claim_" + claimId : "trip_payment_" + tripPaymentId;
+        return switch (kind) {
+            case TRIP -> "trip_payment_" + tripPaymentId;
+            case MILEAGE -> "mileage_" + bookingId.value();
+            case CLAIM, DEPOSIT -> "claim_" + claimId;
+        };
     }
 
     public void settle(Instant at, Duration disputeWindow) {
@@ -230,7 +282,7 @@ public class HostEarning extends BaseAggregateRoot {
     }
 
     public boolean isDueForRelease(Instant now) {
-        return status == EarningStatus.IN_DISPUTE_WINDOW && !now.isBefore(releaseOn);
+        return status == EarningStatus.IN_DISPUTE_WINDOW && !now.isBefore(releaseOn) && !heldForReview;
     }
 
     /**

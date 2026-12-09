@@ -1,0 +1,11 @@
+Subject: Your renter disputes the extra kilometres charge for the {carName}
+
+Hi {firstName},
+
+The renter of your {carName} disputes the {amount} charged for {extraKm} extra km. Our team compares the odometer
+photos from check-in and check-out and decides. Until then, this amount waits in your earnings; the trip's own
+earnings aren't affected.
+
+See the trip: {appUrl}/host/trips/{bookingId}
+
+The Car Sharing team
