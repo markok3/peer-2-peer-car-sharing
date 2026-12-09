@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.carsharing</groupId>
+        <artifactId>carsharing-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <!-- Balances' published language (migration step 7): the records of com.carsharing.balances.events, in their
+         original package. The support service follows PayoutFailed. -->
+    <artifactId>carsharing-balances-events</artifactId>
+    <name>carsharing-balances-events</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-kernel</artifactId>
+        </dependency>
+        <!-- @NamedInterface on the package and @Externalized on the records -->
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-events-api</artifactId>
+        </dependency>
+    </dependencies>
+</project>
