@@ -144,6 +144,7 @@ app:
         - carsharing.booking.bookings
         - carsharing.payments.claim-charges
         - carsharing.payments.security-deposits
+        - carsharing.payments.mileage-charges
         - carsharing.claims.damage-claims
         - carsharing.reviews.trip-reviews
 

@@ -1,0 +1,11 @@
+Subject: We've decided your extra kilometres dispute for the {carName}
+
+Hi {firstName},
+
+{outcomeLine}
+
+{noteLine}
+
+Your trip: {appUrl}/trips/{bookingId}
+
+The Car Sharing team
