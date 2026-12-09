@@ -22,3 +22,6 @@ _to_delete/
 # Helm: packaged dependencies (helm dependency update)
 deploy/k8s/*/charts/
 deploy/k8s/local-secrets/
+
+# Editor and tool leftovers
+.Rhistory
