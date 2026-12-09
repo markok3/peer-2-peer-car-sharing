@@ -5,7 +5,7 @@
 # This file adds what must not be shared: a second Kafka (main's topics carry main's events, and from step 3 the
 # branch also reads topics) with its own UI, and a second mail catcher, so email counts per flow can be compared.
 #
-#   docker compose -f docker-compose/docker-compose.side-by-side.yml up -d
+#   docker compose -f deploy/compose/docker-compose.side-by-side.yml up -d
 #
 #   Kafka:     localhost:9192 (kafka-ms:19092 from containers)   UI: http://localhost:8095
 #   Mail:      SMTP localhost:2535, web UI http://localhost:5090
