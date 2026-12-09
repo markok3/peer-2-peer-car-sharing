@@ -69,8 +69,8 @@ the gateway takes port 8080 and the monolith moves to 8081; the frontend changes
 ```bash
 # In the IDE or a terminal: the monolith on 8081, the media service on 8082 (step 4), the notifications service on
 # 8083 (step 5), the community service on 8084 (step 6), the support service on 8086 (step 7), the catalog service
-# on 8088 (step 9), then the gateway on 8080. Once per Keycloak: ./scripts/keycloak-services-realm.sh (the services'
-# own logins, steps 7 and 9). The services need their databases once:
+# on 8088 (step 9), the accounts service on 8089 (step 10), then the gateway on 8080. Once per Keycloak:
+# ./scripts/keycloak-services-realm.sh (the services' own logins, steps 7, 9 and 10). The services need their databases once:
 #   docker exec car-sharing-postgres sh /docker-entrypoint-initdb.d/03-create-service-databases.sh
 SERVER_PORT=8081 ./mvnw -pl monolith -am spring-boot:run
 ./mvnw -pl services/media -am spring-boot:run
@@ -78,6 +78,7 @@ SERVER_PORT=8081 ./mvnw -pl monolith -am spring-boot:run
 ./mvnw -pl services/community -am spring-boot:run
 ./mvnw -pl services/support -am spring-boot:run
 ./mvnw -pl services/catalog -am spring-boot:run
+./mvnw -pl services/accounts -am spring-boot:run
 ./mvnw -pl gateway spring-boot:run
 
 # Or everything in containers, with traces and logs in Grafana (http://localhost:3030)

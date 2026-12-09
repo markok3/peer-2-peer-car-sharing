@@ -112,3 +112,11 @@ As built in step 7 (the support service asks Listing, `support.infrastructure.li
   `SecurityConfig` lets `/actuator/circuitbreakers` through (the gateway never routes `/actuator`).
 - The owner's side needs nothing but the controller under `/internal/v1/`: the platform's `internalCallsFilterChain`
   checks the token (realm `services`, audience `app.security.internal-audience`, default `carsharing-internal`).
+
+As built in step 10 (the accounts service asks Balances, `hosts.infrastructure.balances`):
+
+- **Fail closed only where the answer decides something.** Hosts' activation needs Balances' answer and answers 503
+  without it; the account's own responses only display the payout account and show it as not ready when Balances does
+  not answer. Decide per use case; a read that only shows a hint should not break when another service is down.
+- **Logins are not platform code any more:** `ILoginAccounts`, `ICurrentPasswordCheck` and the Keycloak adapter live in
+  the accounts service (and the monolith, for the rollback). A service that changes Keycloak users brings its own.
