@@ -267,6 +267,14 @@ public class TripPayment extends BaseAggregateRoot {
         return Objects.nonNull(claimTermsVersion) && claimTermsVersion >= ClaimCollectionPolicy.DEPOSIT_TERMS_VERSION;
     }
 
+    /**
+     * Whether the kilometres this trip goes over its allowance may be charged to the trip's card at check-out
+     * (extra mileage v1): the renter agreed to checkout terms that cover it.
+     */
+    public boolean allowsAutomaticMileageCharges() {
+        return Objects.nonNull(claimTermsVersion) && claimTermsVersion >= ClaimCollectionPolicy.MILEAGE_TERMS_VERSION;
+    }
+
     /** Whether a damage claim about this trip may be charged to the renter's saved card (claims v3). */
     public boolean allowsAutomaticClaimCharges() {
         return Objects.nonNull(claimTermsVersion);

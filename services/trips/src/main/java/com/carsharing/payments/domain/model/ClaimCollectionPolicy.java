@@ -33,6 +33,16 @@ public record ClaimCollectionPolicy(int termsVersion, Duration remindAfter, Dura
     public static final ClaimCollectionPolicy V2 = new ClaimCollectionPolicy(2, V1.remindAfter(), V1.overdueAfter(),
             V1.retryAfter(), V1.maxAutoAttempts(), V1.escalateAfter(), V1.coverAfter());
 
+    /**
+     * V3 (2026-12-09, extra mileage v1): the same times; the checkout terms also let us charge the kilometres a trip
+     * goes over its allowance to the renter's card at check-out.
+     */
+    public static final ClaimCollectionPolicy V3 = new ClaimCollectionPolicy(3, V1.remindAfter(), V1.overdueAfter(),
+            V1.retryAfter(), V1.maxAutoAttempts(), V1.escalateAfter(), V1.coverAfter());
+
+    /** The first terms version that covers charges for extra kilometres. */
+    public static final int MILEAGE_TERMS_VERSION = 3;
+
     /** The first terms version that covers the security deposit. */
     public static final int DEPOSIT_TERMS_VERSION = 2;
 
