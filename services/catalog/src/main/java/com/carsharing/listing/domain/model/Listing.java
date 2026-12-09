@@ -601,11 +601,9 @@ public class Listing extends BaseAggregateRoot {
             Guard.isTrue(Objects.isNull(dailyPrice) || dailyPrice.currency().equals(extraKmFee.currency()),
                     "the fee per extra km must be in the car's currency");
         }
-        RentalTerms changed = rentalTerms.withMileage(dailyLimit, extraKmFee);
-        if (changed.equals(rentalTerms)) {
-            return;
-        }
-        this.rentalTerms = changed;
+        this.rentalTerms = rentalTerms.withMileage(dailyLimit, extraKmFee);
+        // Sent on every save of an active car, changed or not: Booking learns the terms of cars listed before extra
+        // mileage v1 (their CarListed had none) once the host saves them; its copy is set, so repeats change nothing.
         if (status == ListingStatus.ACTIVE) {
             registerEvent(ListingMileageChanged.of(id.value(), dailyLimit, extraKmFee));
         }
