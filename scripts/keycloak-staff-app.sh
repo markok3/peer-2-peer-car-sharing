@@ -6,7 +6,7 @@
 #   - redirect URI   http://localhost:3001/api/auth/callback/keycloak-staff
 #   - web origin     http://localhost:3001
 #   - post-logout    http://localhost:3001/*
-# Idempotent: safe to run again. Uses kcadm.sh inside the Keycloak container (docker-compose must be up).
+# Idempotent: safe to run again. Uses kcadm.sh inside the Keycloak container (deploy/compose must be up).
 #
 # Usage: ./scripts/keycloak-staff-app.sh
 #        env: KEYCLOAK_CONTAINER (car-sharing-keycloak), KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD (admin / admin),
@@ -28,7 +28,7 @@ docker exec "$CONTAINER" /opt/keycloak/bin/kcadm.sh config credentials --config 
 
 ID=$(kcadm get clients -r "$REALM" -q clientId="$CLIENT_ID" --fields id --format csv --noquotes | tr -d '\r')
 if [ -z "$ID" ]; then
-  echo "Client $CLIENT_ID not found in realm $REALM: import docker-compose/keycloak/realms/staff-realm.json first" >&2
+  echo "Client $CLIENT_ID not found in realm $REALM: import deploy/compose/keycloak/realms/staff-realm.json first" >&2
   exit 1
 fi
 

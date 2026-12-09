@@ -14,7 +14,7 @@ target/
 .env
 .env.local
 .env.*.local
-docker-compose/.env
+deploy/compose/.env
 
 # Scratch folder with files to be removed by hand
 _to_delete/
