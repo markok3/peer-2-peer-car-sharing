@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.carsharing</groupId>
+        <artifactId>carsharing-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <!-- The media service (migration step 4, docs/architecture/migration-step-4-media-service-v1.md): the first module
+         extracted from the monolith. Images in S3, processed into WebP variants; publishes ImageProcessed and
+         ImageRejected to Kafka through its own outbox. Depends on no other business module. -->
+    <artifactId>carsharing-media</artifactId>
+    <name>carsharing-media</name>
+    <description>Peer-to-peer car sharing: the media service</description>
+
+    <properties>
+        <spring-boot.run.skip>false</spring-boot.run.skip>
+        <jib.skip>false</jib.skip>
+        <jib.image.name>media</jib.image.name>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-kernel</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-platform</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-media-events</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Images in Amazon S3 (AWS SDK v2; locally S3Mock from deploy/compose) -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+        </dependency>
+        <!-- Image processing: Thumbnailator resizes (and applies the EXIF orientation), TwelveMonkeys reads JPEGs the JDK
+             cannot, webp-imageio reads and writes WebP (libwebp, bundled for macOS, Linux and Windows) -->
+        <dependency>
+            <groupId>net.coobird</groupId>
+            <artifactId>thumbnailator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-jpeg</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.usefulness</groupId>
+            <artifactId>webp-imageio</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-devtools</artifactId>
+            <scope>runtime</scope>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>com.google.cloud.tools</groupId>
+                <artifactId>jib-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
