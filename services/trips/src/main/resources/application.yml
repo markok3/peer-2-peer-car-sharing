@@ -1,13 +1,13 @@
 spring:
   application:
-    name: monolith
+    name: trips                    # also the consumer group (carsharing-trips) and the service name in traces
 
-  # Local secrets (STRIPE_SECRET_KEY, ...) as KEY=value lines in .env.local, next to monolith/pom.xml (the working
-  # directory of `./mvnw -pl monolith spring-boot:run` and of the IntelliJ run configuration) or in the repository root
-  # (where it was before migration step 1). Git ignores the file; real environment variables win over it. Never put
-  # secrets in this file.
+  # Local secrets (STRIPE_SECRET_KEY, ...) as KEY=value lines in .env.local, in the repository root or next to
+  # services/trips/pom.xml (the working directory of `./mvnw -pl services/trips spring-boot:run`). Git ignores the
+  # file; real environment variables win over it. Never put secrets in this file.
   config:
     import:
+      - optional:file:../../.env.local[.properties]
       - optional:file:../.env.local[.properties]
       - optional:file:.env.local[.properties]
 
