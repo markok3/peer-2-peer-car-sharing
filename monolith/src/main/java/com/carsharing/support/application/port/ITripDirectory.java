@@ -5,9 +5,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Support's own port to the trips cases are about: a trip as Booking reports it right now. Implemented by the
- * anticorruption layer {@code infrastructure.booking.BookingTripDirectory}, the only class that talks to Booking; when
- * the modules are split it becomes a REST client and nothing else changes.
+ * Support's own port to the trips cases are about: a trip as Booking last published it. Implemented by
+ * {@code infrastructure.directory.CopiedTripDirectory} over Support's own copy of each booked trip, filled from
+ * Booking's events (migration step 7, D4; before, it asked Booking's {@code booking.Trips}).
  */
 public interface ITripDirectory {
 
