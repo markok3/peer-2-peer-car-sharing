@@ -67,8 +67,8 @@ spring:
           services:
             token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}/realms/services/protocol/openid-connect/token
 
-  # Booking's car availability over HTTP (CarAvailabilityClient, D2). Booking is in the monolith (the future Trips
-  # service). 300 ms: every search with dates waits on it; past that the search answers without the date filter.
+  # Booking's car availability over HTTP (CarAvailabilityClient, D2). Booking is in the Trips service
+  # (step 11). 300 ms: every search with dates waits on it; past that the search answers without the date filter.
   http:
     serviceclient:
       booking:

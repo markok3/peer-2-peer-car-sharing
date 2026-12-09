@@ -7,19 +7,20 @@
         <groupId>com.carsharing</groupId>
         <artifactId>carsharing-parent</artifactId>
         <version>0.0.1-SNAPSHOT</version>
-        <relativePath>../pom.xml</relativePath>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
 
-    <!-- The modular monolith (Spring Modulith). It shrinks as modules move to services/ and becomes services/trips in
-         the last step of the migration plan. -->
-    <artifactId>carsharing-monolith</artifactId>
-    <name>carsharing-monolith</name>
-    <description>Peer-to-peer car sharing: a Spring Modulith modular monolith</description>
+    <!-- The Trips service (migration step 11, docs/architecture/migration-step-11-trips-service-v1.md): the modular
+         monolith once the other contexts became services. Booking, Payments, Trip inspections, Damage claims and
+         Balances, still a Spring Modulith application. -->
+    <artifactId>carsharing-trips</artifactId>
+    <name>carsharing-trips</name>
+    <description>Peer-to-peer car sharing: the Trips service</description>
 
     <properties>
         <spring-boot.run.skip>false</spring-boot.run.skip>
         <jib.skip>false</jib.skip>
-        <jib.image.name>monolith</jib.image.name>
+        <jib.image.name>trips</jib.image.name>
     </properties>
 
     <dependencies>

@@ -67,8 +67,8 @@ spring:
           services:
             token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}/realms/services/protocol/openid-connect/token
 
-  # Balances' payout readiness over HTTP (PayoutReadinessClient, D3). Balances stays in the monolith (the future
-  # Trips service; step 8 skipped, D17). Asked only while a host is onboarding.
+  # Balances' payout readiness over HTTP (PayoutReadinessClient, D3). Balances is in the Trips
+  # service (step 8 skipped, D17). Asked only while a host is onboarding.
   http:
     serviceclient:
       balances:
