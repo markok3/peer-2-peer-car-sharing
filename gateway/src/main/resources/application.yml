@@ -74,6 +74,27 @@ spring:
               uri: ${COMMUNITY_URL:http://localhost:8084}
               predicates:
                 - Path=/ws,/ws/**
+            # Support service (migration step 7): requesters' and staff's case work and the staff audit log
+            - id: support-api
+              uri: ${SUPPORT_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/v1/support/**,/api/v1/admin/support/**,/api/v1/admin/audit-log,/api/v1/admin/audit-log/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: support
+                    fallbackUri: forward:/fallback/unavailable
+                - name: Retry
+                  args:
+                    retries: 2
+                    methods: GET
+                    series:
+                    statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                    backoff:
+                      firstBackoff: 100ms
+                      maxBackoff: 500ms
+                      factor: 2
+                      basedOnPreviousValue: false
             - id: monolith-api
               uri: ${MONOLITH_URL:http://localhost:8081}
               predicates:
