@@ -90,8 +90,8 @@ app:
     upload-url-ttl: ${MEDIA_UPLOAD_URL_TTL:10m}
     download-url-ttl: ${MEDIA_DOWNLOAD_URL_TTL:1h}
     public-base-url: ${MEDIA_PUBLIC_BASE_URL:http://localhost:9090/carsharing-media}
-    # Megapixels decoded at once (about 8 MB of heap each): four phone photos (12 MP) together, the rest wait.
-    processing-megapixels: ${MEDIA_PROCESSING_MEGAPIXELS:50}
+    # Megapixels decoded at once (about 8 MB of heap each): two phone photos (12 MP) together, the rest wait.
+    processing-megapixels: ${MEDIA_PROCESSING_MEGAPIXELS:24}
 
   event-topics:
     partitions: ${KAFKA_TOPIC_PARTITIONS:3}
