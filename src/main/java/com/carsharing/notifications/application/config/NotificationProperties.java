@@ -1,5 +1,6 @@
 package com.carsharing.notifications.application.config;
 
+import java.time.Duration;
 import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -15,6 +16,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                          Hosts, context map decisions v1)
  * @param supportAlertsTo   the support team's inbox for urgent new cases; empty: no alert emails
  * @param staffAppUrl       the staff console's address (a separate frontend), for links in alerts to staff
+ * @param retry             how messages that failed with a transient error are sent again
  */
 @ConfigurationProperties("app.notifications")
 public record NotificationProperties(
@@ -24,8 +26,21 @@ public record NotificationProperties(
         @DefaultValue SmsProvider sms,
         @DefaultValue Twilio twilio,
         String supportAlertsTo,
-        @DefaultValue("http://localhost:3001") String staffAppUrl
+        @DefaultValue("http://localhost:3001") String staffAppUrl,
+        @DefaultValue Retry retry
 ) {
+
+    /**
+     * @param every       how often the job looks for messages to send again, and how old a failure must be
+     * @param maxAttempts attempts per message; after the last one it stays parked in {@code event_publication}
+     * @param maxBackoff  the longest pause between two attempts (the pause doubles from {@code every})
+     */
+    public record Retry(
+            @DefaultValue("PT15S") Duration every,
+            @DefaultValue("10") int maxAttempts,
+            @DefaultValue("PT1H") Duration maxBackoff
+    ) {
+    }
 
     /**
      * @param provider       {@code log} (default: only writes the email to the log), {@code smtp} (any SMTP server,
