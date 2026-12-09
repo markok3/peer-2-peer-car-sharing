@@ -47,6 +47,13 @@ is `shared-lib/kernel`. Built in migration steps 1–3 (`docs/architecture/migra
   read goes to `<topic>.dlt` after `read-attempts` (3); any other failure is retried without limit (the partition
   waits, nothing is lost or reordered). Event records are read by their simple name, so the same record class must be
   on the consumer's classpath; fields only ever grow, and unknown fields are ignored.
+- **Listeners fed by the relay run in parallel** (async, one transaction each). A burst for one aggregate (a
+  compacted topic still holds every snapshot until its segment is compacted) can make two listeners insert the same
+  local copy, or update it at once. Such a failure happens at commit, which also rolls back the entry's "failed" mark,
+  so the entry stays `PROCESSING`. Set `spring.modulith.events.staleness.processing` (the notifications service: 2
+  minutes, checked every 30 s) so it counts as failed, and resubmit failed entries of the service's own listeners
+  (`IncompleteEventPublications`, as `UndeliveredNotificationsJob` does); the retry finds the copy and the latest
+  snapshot wins.
 
 ## Scheduled jobs
 
