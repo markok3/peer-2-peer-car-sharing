@@ -54,6 +54,7 @@ allowance after the trip, from the odometer readings, and let the guest dispute 
 ## Known limits
 
 - Booking learns a car's limit and fee only from `CarListed` and `ListingMileageChanged`, so cars listed before this
-  change count as unlimited for new bookings until the host saves their kilometres once (the car's Kilometres page).
+  change count as unlimited for new bookings until the host saves their kilometres once (the car's Kilometres page;
+  saving an active car always sends `ListingMileageChanged`, even with the same values).
 - Bookings made before v1 have no snapshot and are never charged.
 - Without both odometer readings nothing is charged; the host can still open a support case.
