@@ -810,6 +810,12 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
   `Cookie` before the services and accepts 64 KB of headers (the web app's login cookies); its WebSocket origins are
   `CORS_ALLOWED_ORIGINS`. Provider keys for a local cluster come from `.env.local` through `deploy/k8s/local-secrets.sh`
   (`deploy/k8s/local-secrets/`, ignored by Git).
+- **The staff console in the cluster** (`migration-step-12-kubernetes-v3-staff-console.md`): chart `staff` (image
+  `carsharing/staff` from the staff repo's `Dockerfile`) with its own Ingress on its own host, **`global.staffPublicUrl`**
+  (locally `http://staff.localhost:8070`), so its login cookies stay apart and production can put an allow-list on it
+  alone. It calls the gateway (`API_INTERNAL_BASE_URL`) and Keycloak by Service name; the same value is the staff
+  realm's redirect (`${CARSHARING_STAFF_APP_URL:http://localhost:3001}`) and Notifications' `STAFF_APP_URL`.
+  An upgrade of `carsharing-platform` must repeat `--set keycloak.themeJarHostPath=...`, or Keycloak loses the theme.
 
 ## 30. Platform plumbing for services (microservices step 3)
 
