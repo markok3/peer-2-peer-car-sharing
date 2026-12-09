@@ -89,10 +89,12 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness",
                                 "/actuator/info").permitAll()
-                        // Circuit breaker states of a service's calls to other services (only where exposed; the
-                        // gateway never routes /actuator, so only the network reaches it).
+                        // Circuit breaker states of a service's calls to other services (only where exposed) and
+                        // the metrics Prometheus scrapes (step 12 v4). The gateway never routes /actuator, so only
+                        // the network reaches them.
                         .requestMatchers("/actuator/circuitbreakers", "/actuator/circuitbreakers/**",
-                                "/actuator/circuitbreakerevents", "/actuator/circuitbreakerevents/**").permitAll()
+                                "/actuator/circuitbreakerevents", "/actuator/circuitbreakerevents/**",
+                                "/actuator/prometheus").permitAll()
                         // The ID verification provider's decisions (signed, checked in the renters module) and the
                         // fake provider's page for local development (only served when app.renters.license-verification.provider=fake).
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/license-checks").permitAll()
