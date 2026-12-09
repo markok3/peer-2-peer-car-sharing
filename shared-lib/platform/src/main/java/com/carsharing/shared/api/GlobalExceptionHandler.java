@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -108,8 +109,28 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
+        if (ex instanceof org.springframework.web.ErrorResponse springError) {
+            return handleSpringMvcError(springError, request);
+        }
         log.error("Unexpected error on {}", request.getRequestURI(), ex);
         return build(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error", Map.of(), request);
+    }
+
+    /**
+     * Spring MVC's own request errors (a method the path doesn't support, a missing query parameter, an unsupported
+     * media type, a {@code ResponseStatusException}) carry their status: answer with it (405, 400, 415, ...) and its
+     * headers ({@code Allow}), never with a 500.
+     */
+    private ResponseEntity<ErrorResponse> handleSpringMvcError(org.springframework.web.ErrorResponse springError,
+                                                               HttpServletRequest request) {
+        HttpStatus status = HttpStatus.resolve(springError.getStatusCode().value());
+        if (Objects.isNull(status) || status.is5xxServerError()) {
+            log.error("Request failed on {}", request.getRequestURI(), (Throwable) springError);
+        }
+        HttpStatus answered = Objects.requireNonNullElse(status, HttpStatus.INTERNAL_SERVER_ERROR);
+        String detail = Objects.requireNonNullElse(springError.getBody().getDetail(), answered.getReasonPhrase());
+        ResponseEntity<ErrorResponse> response = build(answered, detail, Map.of(), request);
+        return ResponseEntity.status(answered).headers(springError.getHeaders()).body(response.getBody());
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, Map<String, String> fieldErrors,
