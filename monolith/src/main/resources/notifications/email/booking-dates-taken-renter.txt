@@ -1,9 +1,0 @@
-Subject: The {carName} is no longer free on your dates
-
-Hi {firstName},
-
-the {carName} was booked for some of the days you asked for ({startDate} to {endDate}), so your request has ended.
-
-You won't be charged. Find another car for these dates: {appUrl}/search
-
-The Car Sharing team

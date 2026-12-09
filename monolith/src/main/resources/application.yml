@@ -38,22 +38,9 @@ spring:
     # Migration step 1 squashed the old history into one baseline per schema (V1 platform, V2..V15 one per module).
     # New migrations continue from V16, in the folder of the schema they change.
     out-of-order: true
-
-  # Outgoing mail (Notifications provider "smtp"). Defaults: smtp4dev from deploy/compose, no login, no TLS.
-  mail:
-    host: ${MAIL_HOST:localhost}
-    port: ${MAIL_PORT:2525}
-    username: ${MAIL_USERNAME:}
-    password: ${MAIL_PASSWORD:}
-    properties:
-      mail:
-        smtp:
-          auth: ${MAIL_SMTP_AUTH:false}
-          starttls:
-            enable: ${MAIL_SMTP_STARTTLS:false}
-          connectiontimeout: 5000
-          timeout: 5000
-          writetimeout: 5000
+    # Step 11: the baselines of the modules that became services left the classpath; their schemas are retired
+    # (V19), the history rows stay.
+    ignore-migration-patterns: "*:missing"
 
   modulith:
     events:
@@ -110,35 +97,13 @@ app:
     keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
     audience: carsharing-api
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
-    # Changing a login's name, email and password from the app's own Settings forms (shared.security.ILoginAccounts):
-    # the confidential client carsharing-api-admin of each realm (service account with realm-management manage-users,
-    # view-users, query-users; password grant only to check a current password). Locally the secrets below are the
-    # ones in deploy/compose/keycloak/realms and scripts/keycloak-admin-clients.sh; set real ones in production.
-    keycloak:
-      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
-      client-id: ${KEYCLOAK_API_ADMIN_CLIENT_ID:carsharing-api-admin}
-      client-secrets:
-        renters: ${KEYCLOAK_RENTERS_API_ADMIN_SECRET:renters-api-admin-dev-secret}
-        hosts: ${KEYCLOAK_HOSTS_API_ADMIN_SECRET:hosts-api-admin-dev-secret}
-      timeout: 10s
 
-  # Notifications module: emails to renters and hosts. Locally they go over SMTP to smtp4dev (deploy/compose, web UI
-  # http://localhost:5080). "smtp" uses spring.mail.* (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD), for example
-  # SendGrid's relay smtp.sendgrid.net:587 with user "apikey"; "sendgrid" uses SendGrid's HTTP API; "log" only writes
-  # the emails to the log (no mail server needed).
   # Trip inspections module: check-in and check-out photos of the car. Pick-up and return days are counted in the same
   # zone as Booking's.
   inspections:
     zone: ${BOOKING_ZONE:Europe/Skopje}
     # Development only, the same switch as Booking's same-day-return: the check-out opens on the pick-up day.
     same-day-return: ${SAME_DAY_RETURN:true}
-
-  # Reviews (docs/reviews/reviews-v1-plan.md): both sides may review a trip for this long after it ends (double-blind:
-  # published when both wrote or when the period ends); the job closes ended periods.
-  reviews:
-    period: ${REVIEWS_PERIOD:P14D}
-    period-check: ${REVIEWS_PERIOD_CHECK:PT15M}
-    zone: ${BOOKING_ZONE:Europe/Skopje}
 
   # Damage claims (support v6, slice 3): hosts file within the filing window after the return day ends, renters answer
   # within the answer window, then unanswered claims go to our team.
@@ -148,88 +113,6 @@ app:
     deadline-check: ${CLAIMS_DEADLINE_CHECK:PT15M}
     currency: ${PAYMENTS_SETTLEMENT_CURRENCY:EUR}
     zone: ${BOOKING_ZONE:Europe/Skopje}
-
-  # Support (docs/support/support-system-v2-plan-in-app-messaging.md): reply targets per priority (calendar time),
-  # when waiting and solved cases are tidied up, and the zone "today" is counted in for a case's priority.
-  support:
-    sla:
-      urgent-first-reply: ${SUPPORT_SLA_URGENT_FIRST:PT15M}
-      urgent-next-reply: ${SUPPORT_SLA_URGENT_NEXT:PT30M}
-      high-first-reply: ${SUPPORT_SLA_HIGH_FIRST:PT2H}
-      high-next-reply: ${SUPPORT_SLA_HIGH_NEXT:PT4H}
-      normal-first-reply: ${SUPPORT_SLA_NORMAL_FIRST:PT8H}
-      normal-next-reply: ${SUPPORT_SLA_NORMAL_NEXT:PT8H}
-      low-first-reply: ${SUPPORT_SLA_LOW_FIRST:PT24H}
-      low-next-reply: ${SUPPORT_SLA_LOW_NEXT:PT24H}
-    solve-pending-after: ${SUPPORT_SOLVE_PENDING_AFTER:P10D}
-    close-solved-after: ${SUPPORT_CLOSE_SOLVED_AFTER:P7D}
-    housekeeping: ${SUPPORT_HOUSEKEEPING:PT15M}
-    zone: ${BOOKING_ZONE:Europe/Skopje}
-
-  notifications:
-    app-url: ${APP_URL:http://localhost:3000}
-    support-alerts-to: ${SUPPORT_ALERTS_EMAIL:}     # support team inbox for urgent new cases; empty: none
-    staff-app-url: ${STAFF_APP_URL:http://localhost:3001}     # the staff console (separate frontend)
-    zone: ${BOOKING_ZONE:Europe/Skopje}     # times in emails (a request's deadline) are written in this zone
-    email:
-      provider: ${NOTIFICATIONS_EMAIL_PROVIDER:smtp}    # smtp | sendgrid | log
-      from-address: ${NOTIFICATIONS_EMAIL_FROM:no-reply@carsharing.local}
-      from-name: ${NOTIFICATIONS_EMAIL_FROM_NAME:Car Sharing}
-      sendgrid-api-key: ${SENDGRID_API_KEY:}
-    # Text messages (SMS) to hosts about bookings and trips, only to a verified mobile number with trip texts on.
-    # "log" only writes them to the log; "twilio" sends them with Twilio (needs the twilio settings below and
-    # TWILIO_SMS_FROM, an alphanumeric sender ID such as CarSharing, or TWILIO_MESSAGING_SERVICE_SID).
-    sms:
-      provider: ${NOTIFICATIONS_SMS_PROVIDER:log}       # log | twilio
-      from: ${TWILIO_SMS_FROM:}
-      messaging-service-sid: ${TWILIO_MESSAGING_SERVICE_SID:}
-    # Twilio account for the "twilio" providers. Secrets only from the environment (locally .env.local, ignored by
-    # Git); no defaults on purpose.
-    twilio:
-      account-sid: ${TWILIO_ACCOUNT_SID:}
-      auth-token: ${TWILIO_AUTH_TOKEN:}
-
-  # Hosts module: proving that a host controls a mobile number (context map decisions v1: Hosts' own adapters, no
-  # longer in Notifications). "fake" writes the code to the log and keeps it in memory; "twilio" uses Twilio Verify
-  # (the same Twilio account as Notifications' SMS, plus TWILIO_VERIFY_SERVICE_SID).
-  hosts:
-    phone-verification:
-      provider: ${PHONE_VERIFICATION_PROVIDER:fake}     # fake | twilio
-      # Local development only ("fake"): every code is this value (scripts/seed-demo.sh uses 000000). Empty =
-      # random codes, written to the log.
-      fixed-code: ${PHONE_VERIFICATION_FIXED_CODE:000000}
-      locale: ${PHONE_VERIFICATION_LOCALE:en}           # language of the Twilio Verify text
-      twilio:
-        account-sid: ${TWILIO_ACCOUNT_SID:}
-        auth-token: ${TWILIO_AUTH_TOKEN:}
-        verify-service-sid: ${TWILIO_VERIFY_SERVICE_SID:}
-
-  # Media module: images in S3. Locally S3Mock from deploy/compose (any credentials, path-style URLs). In AWS leave
-  # MEDIA_S3_ENDPOINT, MEDIA_S3_PUBLIC_ENDPOINT and the keys empty (the IAM role is used), set MEDIA_S3_PATH_STYLE=false
-  # and MEDIA_PUBLIC_BASE_URL to the CloudFront distribution that serves the bucket's public/ prefix.
-  # Public images get permanent URLs <public-base-url>/public/<id>/v<spec>/<variant>.webp; private ones presigned URLs.
-  # Renters module: the automatic driver's license check (no staff). "fake" serves a local page with Approve / Ask to
-  # retry (scripts/seed-demo.sh uses it); "veriff" opens a Veriff session and receives its decision webhook at
-  # <api-url>/api/v1/webhooks/license-checks (signed with the shared secret, header X-HMAC-SIGNATURE).
-  renters:
-    license-verification:
-      provider: ${LICENSE_VERIFICATION_PROVIDER:fake}   # fake | veriff
-      # Local development: every renter's license counts as verified on their first login (and when a check is
-      # started), without any provider. On by default here; set LICENSE_AUTO_VERIFY=false to try the check flow,
-      # and always false in production.
-      auto-verify: ${LICENSE_AUTO_VERIFY:true}
-      app-url: ${APP_URL:http://localhost:3000}
-      api-url: ${API_URL:http://localhost:8080}
-      veriff:
-        base-url: ${VERIFF_BASE_URL:https://stationapi.veriff.com}
-        api-key: ${VERIFF_API_KEY:}
-        shared-secret: ${VERIFF_SHARED_SECRET:}
-
-  # Messaging module: history pages and the single-use tickets that authenticate the WebSocket (STOMP at /ws).
-  messaging:
-    page-size: ${MESSAGING_PAGE_SIZE:30}
-    max-page-size: 100
-    realtime-ticket-ttl: ${MESSAGING_REALTIME_TICKET_TTL:PT30S}
 
   # Booking module: dates are calendar days in this zone; a request the host doesn't answer expires after the window
   # (or at the start of the pick-up day, whichever is first).
@@ -289,42 +172,19 @@ app:
       secret-key: ${STRIPE_SECRET_KEY:}
       accounts-webhook-secret: ${STRIPE_ACCOUNTS_WEBHOOK_SECRET:}
 
-  media:
-    bucket: ${MEDIA_BUCKET:carsharing-media}
-    region: ${MEDIA_S3_REGION:eu-central-1}
-    endpoint: ${MEDIA_S3_ENDPOINT:http://localhost:9090}
-    public-endpoint: ${MEDIA_S3_PUBLIC_ENDPOINT:}
-    path-style-access: ${MEDIA_S3_PATH_STYLE:true}
-    access-key-id: ${MEDIA_S3_ACCESS_KEY_ID:local}
-    secret-access-key: ${MEDIA_S3_SECRET_ACCESS_KEY:local}
-    upload-url-ttl: ${MEDIA_UPLOAD_URL_TTL:10m}
-    download-url-ttl: ${MEDIA_DOWNLOAD_URL_TTL:1h}
-    public-base-url: ${MEDIA_PUBLIC_BASE_URL:http://localhost:9090/carsharing-media}
-
   # Kafka topics of the @Externalized events (shared.infrastructure.messaging, docs/architecture/kafka-step0-v1.md).
   # Topic names come from the annotations: carsharing.<module>.<aggregate>, key = the aggregate's id.
   event-topics:
     partitions: ${KAFKA_TOPIC_PARTITIONS:3}
     replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}   # 3 in production
-    short-retention: 1d          # email change links expire after 24 h; the records with them need not stay longer
-    short-retention-topics:
-      - carsharing.renters.email-change-requests
-      - carsharing.hosts.email-change-requests
-    # Migration step 0b: contact snapshots, keyed by account id. Compaction keeps the latest of every account for
-    # good, so a new service (Notifications in step 5) builds its copy by reading the topic from the start.
-    compacted-topics:
-      - carsharing.renters.renter-contacts
-      - carsharing.hosts.host-contacts
-      - carsharing.support.agent-contacts
     resend-every: 1m             # events Kafka did not take are sent again this often ...
     resend-after: 1m             # ... once they are this old
 
-  # Migration step 3 (docs/architecture/migration-step-3-platform-plumbing-v1.md). The monolith owns every module that
-  # is not switched off below (empty list), so it sends those modules' events. Since step 4 it reads back the events
-  # of the services that run outside it (docs/architecture/migration-step-4-media-service-v1.md): Media's images and
-  # the staff actions services record for the audit log, which the monolith keeps until Support moves out.
+  # Migration step 11 (docs/architecture/migration-step-11-trips-service-v1.md): what is left of the monolith is the
+  # Trips service. It owns and sends the events of Booking, Payments, Trip inspections, Damage claims and Balances,
+  # and reads the events of the services it follows (step 3 plumbing: the relay and its inbox).
   events:
-    owned-modules: ${EVENTS_OWNED_MODULES:}
+    owned-modules: ${EVENTS_OWNED_MODULES:booking,payments,inspections,claims,balances}
     inbound:
       enabled: ${EVENTS_INBOUND_ENABLED:true}
       # Media's images; Listing's events from the catalog service since step 9 (Booking's copies); the account and
@@ -347,31 +207,6 @@ app:
   audit:
     staff-actions:
       sink: ${STAFF_ACTIONS_SINK:kafka}
-
-  # Strangler toggle: app.modules.<module>.enabled=false leaves the module's beans out (its tables stay) and stops
-  # sending its events. Every module is on unless switched off here or by the environment
-  # (APP_MODULES_<MODULE>_ENABLED). Rollback of a step: switch the module back on and point the gateway at it.
-  modules:
-    media:
-      enabled: ${APP_MODULES_MEDIA_ENABLED:false}     # the media service runs it (step 4)
-    notifications:
-      enabled: ${APP_MODULES_NOTIFICATIONS_ENABLED:false}     # the notifications service runs it (step 5)
-    messaging:
-      enabled: ${APP_MODULES_MESSAGING_ENABLED:false}     # the community service runs it (step 6)
-    reviews:
-      enabled: ${APP_MODULES_REVIEWS_ENABLED:false}       # the community service runs it (step 6)
-    support:
-      enabled: ${APP_MODULES_SUPPORT_ENABLED:false}       # the support service runs it (step 7)
-    listing:
-      enabled: ${APP_MODULES_LISTING_ENABLED:false}       # the catalog service runs it (step 9)
-    favourites:
-      enabled: ${APP_MODULES_FAVOURITES_ENABLED:false}    # the catalog service runs it (step 9)
-    vehiclecatalog:
-      enabled: ${APP_MODULES_VEHICLECATALOG_ENABLED:false}   # the catalog service runs it (step 9)
-    renters:
-      enabled: ${APP_MODULES_RENTERS_ENABLED:false}       # the accounts service runs it (step 10)
-    hosts:
-      enabled: ${APP_MODULES_HOSTS_ENABLED:false}         # the accounts service runs it (step 10)
 
 springdoc:
   swagger-ui:

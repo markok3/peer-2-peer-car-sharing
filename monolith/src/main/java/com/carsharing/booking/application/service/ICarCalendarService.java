@@ -7,16 +7,25 @@ import com.carsharing.booking.domain.model.BookingTerms;
 import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
-import com.carsharing.listing.ListingAvailability;
 import com.carsharing.shared.domain.Money;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
- * Keeps each car's calendar in step with Listing and with cancelled or shortened bookings, and answers Listing's availability questions.
+ * Keeps each car's calendar in step with Listing and with cancelled or shortened bookings, and answers the catalog's availability questions
+ * (over {@code /internal/v1/car-availability} since migration step 9).
  * All operations are idempotent, because events can be delivered more than once.
  */
-public interface ICarCalendarService extends ListingAvailability {
+public interface ICarCalendarService {
+
+    /**
+     * The cars among {@code listingIds} that can't be booked for these dates (reserved, blocked, closed or unknown).
+     * Answered from Booking's own calendars only (one hop).
+     */
+    Set<UUID> unavailableListingIds(Collection<UUID> listingIds, LocalDate startDate, LocalDate endDate);
 
     void carListed(ListingId listingId, HostId hostId, Money dailyPrice, BookingTerms terms, CarSummary summary);
 
