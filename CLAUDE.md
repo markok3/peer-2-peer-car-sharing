@@ -793,6 +793,15 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
   `postgres.databases` and `local-cluster.sh`. `local-cluster.sh` installs the services one at a time. Checked on k3s in
   Docker (Ingress on :8070); production hardening (Strimzi, CloudNativePG, NetworkPolicies, HPA, dashboards) is the
   next iteration. k9s is installed for monitoring (context `carsharing-k3s`).
+- **The whole app on one address** (`migration-step-12-kubernetes-v2-frontend-one-address.md`): the web app runs in
+  the cluster (chart `frontend`, image from the frontend repo's `Dockerfile`) and the Ingress sends `/api/auth` and
+  every unrouted path to it, `/api` and `/ws` to the gateway, `/auth` to Keycloak. **One value, `global.appPublicUrl`**,
+  decides Keycloak's public URL and issuer (`<appPublicUrl>/auth`), the login theme's links, `AUTH_URL`, CORS, the
+  WebSocket origin and the image URLs; the realm files read it as `${CARSHARING_APP_URL:http://localhost:3000}`
+  (Compose sets the same variable). Never hard-code `localhost:3000` or `:8070` anywhere else. The gateway drops
+  `Cookie` before the services and accepts 64 KB of headers (the web app's login cookies); its WebSocket origins are
+  `CORS_ALLOWED_ORIGINS`. Provider keys for a local cluster come from `.env.local` through `deploy/k8s/local-secrets.sh`
+  (`deploy/k8s/local-secrets/`, ignored by Git).
 
 ## 30. Platform plumbing for services (microservices step 3)
 
