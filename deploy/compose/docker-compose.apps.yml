@@ -31,6 +31,7 @@ services:
       COMMUNITY_URL: ${COMMUNITY_URL:-http://community:8084}
       SUPPORT_URL: ${SUPPORT_URL:-http://support:8086}
       CATALOG_URL: ${CATALOG_URL:-http://catalog:8088}
+      ACCOUNTS_URL: ${ACCOUNTS_URL:-http://accounts:8089}
       KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:3000/auth}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
@@ -265,6 +266,44 @@ services:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8088 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # The accounts service (migration step 10): renter and host accounts; asks the monolith's Balances whether a host
+  # can be paid. One replica: the wrong-password throttle is in memory.
+  accounts:
+    image: carsharing/accounts:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-accounts
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "${ACCOUNTS_PORT:-8089}:8089"
+    env_file:
+      - path: ../../.env.local
+        required: false
+    environment:
+      SERVER_PORT: 8089
+      DB_HOST: postgres
+      DB_NAME: ${ACCOUNTS_DB_NAME:-carsharing_accounts}
+      DB_USER: ${ACCOUNTS_DB_USER:-carsharing_accounts}
+      DB_PASSWORD: ${SUPPORT_DB_PASSWORD:-carsharing}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:3000/auth}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      BALANCES_URL: ${BALANCES_URL:-http://monolith:8081}
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8089 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
       interval: 10s
       timeout: 5s
       retries: 12

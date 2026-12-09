@@ -4,7 +4,6 @@ import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.FieldRuleViolationException;
 import com.carsharing.shared.domain.ServiceUnavailableException;
 import com.carsharing.shared.domain.TooManyAttemptsException;
-import com.carsharing.shared.security.LoginAccountsUnavailableException;
 import com.carsharing.shared.domain.ForbiddenOperationException;
 import com.carsharing.shared.domain.NotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,15 +70,6 @@ public class GlobalExceptionHandler {
                                                            HttpServletRequest request) {
         log.error("Outside service call failed on {}", request.getRequestURI(), ex);
         return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), Map.of(), request);
-    }
-
-    /** Keycloak could not be reached or failed: nothing was changed, the client may try again. */
-    @ExceptionHandler(LoginAccountsUnavailableException.class)
-    ResponseEntity<ErrorResponse> handleLoginAccountsUnavailable(LoginAccountsUnavailableException ex,
-                                                                 HttpServletRequest request) {
-        log.error("Identity provider call failed on {}", request.getRequestURI(), ex);
-        return build(HttpStatus.SERVICE_UNAVAILABLE,
-                "We couldn't save this change right now. Please try again in a moment.", Map.of(), request);
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
