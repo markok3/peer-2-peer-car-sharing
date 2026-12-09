@@ -99,6 +99,7 @@ services:
       - "${GATEWAY_MS_PORT:-8090}:8080"
     networks: [default, main]
     environment:
+      REDIS_HOST: redis
       SERVER_PORT: 8080
       TRIPS_URL: ${TRIPS_URL:-http://trips-ms:8081}
       MEDIA_URL: ${MEDIA_URL:-http://media-ms:8082}
@@ -230,6 +231,7 @@ services:
       - "${COMMUNITY_MS_PORT:-8094}:8084"
     networks: [default, main]
     environment:
+      REDIS_HOST: redis
       SERVER_PORT: 8084
       DB_HOST: postgres
       DB_NAME: ${COMMUNITY_DB_NAME:-carsharing_ms_community}
@@ -334,6 +336,7 @@ services:
       - "${ACCOUNTS_MS_PORT:-8099}:8089"
     networks: [default, main]
     environment:
+      REDIS_HOST: redis
       SERVER_PORT: 8089
       DB_HOST: postgres
       DB_NAME: ${ACCOUNTS_DB_NAME:-carsharing_ms_accounts}
