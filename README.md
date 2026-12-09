@@ -57,6 +57,9 @@ for renters, hosts and staff; the script also sets it on a Keycloak that importe
   services will need onto topics `carsharing.<module>.<aggregate>` (microservices step 0,
   [docs/architecture/kafka-step0-v1.md](docs/architecture/kafka-step0-v1.md)). The API also runs without Kafka:
   the events wait in the outbox and are sent once it is up (`EVENTS_EXTERNALIZATION_ENABLED=false` turns it off).
+- Redis: `localhost:6379` (`docker exec -it car-sharing-redis redis-cli`): the gateway's rate limits, wrong-password
+  counts and live chat's WebSocket tickets ([docs/architecture/redis-rate-limits-v1.md](docs/architecture/redis-rate-limits-v1.md)).
+  Without it the gateway and the password check let requests through; live chat can't connect.
 - Keycloak for the browser: http://localhost:3000/auth (the frontend forwards `/auth` to Keycloak, so the login
   pages share the app's URL and cookies). The tokens' issuer is therefore `http://localhost:3000/auth/realms/<realm>`,
   even for tokens fetched from 8180 directly. The API checks that issuer and fetches the signing keys from
