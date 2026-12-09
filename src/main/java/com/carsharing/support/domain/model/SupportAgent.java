@@ -2,12 +2,14 @@ package com.carsharing.support.domain.model;
 
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.Guard;
+import com.carsharing.support.events.AgentContactDetailsChanged;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -50,14 +52,28 @@ public class SupportAgent extends BaseAggregateRoot {
     }
 
     public static SupportAgent link(AgentId id, String displayName, String email, Instant now) {
-        return new SupportAgent(id, displayName, email, now);
+        SupportAgent agent = new SupportAgent(id, displayName, email, now);
+        agent.shareContactDetails();
+        return agent;
     }
 
     /** The agent signed in again: their login's current name and email. */
     public void seen(String newDisplayName, String newEmail, Instant now) {
+        boolean changed = !Objects.equals(displayName, newDisplayName) || !Objects.equals(email, newEmail);
         this.displayName = Guard.notBlank(newDisplayName, "displayName");
         this.email = newEmail;
         this.lastSeenAt = Guard.notNull(now, "now");
+        if (changed) {
+            shareContactDetails();
+        }
+    }
+
+    /**
+     * Publishes how to reach this agent ({@link AgentContactDetailsChanged}), so Notifications keeps its own copy
+     * instead of asking Support.
+     */
+    private void shareContactDetails() {
+        registerEvent(AgentContactDetailsChanged.of(id.value(), displayName, email));
     }
 
     public Assignee asAssignee() {

@@ -7,6 +7,7 @@ import com.carsharing.renters.domain.enums.RestrictionReason;
 import com.carsharing.renters.events.DriverLicenseVerified;
 import com.carsharing.renters.events.LicenseCheckNeedsRetry;
 import com.carsharing.renters.events.RenterClosed;
+import com.carsharing.renters.events.RenterContactDetailsChanged;
 import com.carsharing.renters.events.RenterEmailChangeRequested;
 import com.carsharing.renters.events.RenterEmailChanged;
 import com.carsharing.renters.events.RenterPasswordChanged;
@@ -142,6 +143,7 @@ public class RenterAccount extends BaseAggregateRoot {
     public static RenterAccount open(RenterId keycloakUserId, PersonName name, Email email) {
         RenterAccount renter = new RenterAccount(keycloakUserId, name, email, RenterStatus.ACTIVE);
         renter.registerEvent(RenterRegistered.of(renter.id.value(), email.value()));
+        renter.shareContactDetails();
         return renter;
     }
 
@@ -150,8 +152,12 @@ public class RenterAccount extends BaseAggregateRoot {
      * Keycloak is the source of truth for both.
      */
     public void syncProfile(PersonName name, Email email) {
+        boolean changed = !Objects.equals(this.name, name) || !Objects.equals(this.email, email);
         this.name = Guard.notNull(name, "name");
         this.email = Guard.notNull(email, "email");
+        if (changed) {
+            shareContactDetails();
+        }
     }
 
     /**
@@ -272,12 +278,14 @@ public class RenterAccount extends BaseAggregateRoot {
         ensureActive();
         this.status = RenterStatus.CLOSED;
         registerEvent(RenterClosed.of(id.value()));
+        shareContactDetails();
     }
 
     /** The renter chooses which optional emails they get. */
     public void changeEmailPreferences(EmailPreferences preferences) {
         ensureActive();
         this.emailPreferences = Guard.notNull(preferences, "emailPreferences");
+        shareContactDetails();
     }
 
     /**
@@ -287,6 +295,7 @@ public class RenterAccount extends BaseAggregateRoot {
     public void changeName(PersonName name) {
         ensureActive();
         this.name = Guard.notNull(name, "name");
+        shareContactDetails();
     }
 
     /**
@@ -337,6 +346,7 @@ public class RenterAccount extends BaseAggregateRoot {
         this.email = newEmail;
         this.pendingEmailChange = null;
         registerEvent(RenterEmailChanged.of(id.value(), oldEmail.value(), newEmail.value()));
+        shareContactDetails();
     }
 
     /** The renter drops the pending email change; the link stops working. Nothing to do when none is pending. */
@@ -359,5 +369,14 @@ public class RenterAccount extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("Renter account %s is %s".formatted(id,
                     status.name().toLowerCase()));
         }
+    }
+
+    /**
+     * Publishes the renter's whole contact as it is now ({@link RenterContactDetailsChanged}), so the modules that keep
+     * a copy (Notifications, Messaging, Reviews, Damage claims, Support) stay in step without asking Renters.
+     */
+    private void shareContactDetails() {
+        registerEvent(RenterContactDetailsChanged.of(id.value(), email.value(), name.firstName(), name.lastName(),
+                emailPreferences.tripUpdates(), emailPreferences.tipsAndOffers(), status == RenterStatus.CLOSED));
     }
 }
