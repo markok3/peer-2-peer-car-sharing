@@ -8,14 +8,13 @@
  * from the REST API). Messages may carry photos: public Media images whose URLs Messaging copies from
  * {@code media :: events} (docs/messaging/messaging-v2-photos-and-live-new-chats.md).
  * <p>
- * Downstream of Booking (events only) and asks the open host services {@link com.carsharing.renters.RenterContacts}
- * and {@link com.carsharing.hosts.HostContacts} for display names when it opens a conversation (one hop, through
- * its own port {@code IParticipantDirectory}); keeps hosts' profile photos from Hosts' {@code HostPublicProfileChanged}. Own schema {@code messaging}; publishes {@code ConversationStarted}
+ * Downstream of Booking (events only) and keeps its own copy of renters' and hosts' names from their contact
+ * snapshot events (migration step 0b), read through its own port {@code IParticipantDirectory}; keeps hosts' profile photos from Hosts' {@code HostPublicProfileChanged}. Own schema {@code messaging}; publishes {@code ConversationStarted}
  * and {@code MessageSent}. Nothing depends on it.
  */
 @ApplicationModule(
         displayName = "Messaging",
-        allowedDependencies = {"shared", "booking :: events", "renters", "hosts", "hosts :: events",
+        allowedDependencies = {"shared", "booking :: events", "renters :: events", "hosts :: events",
                 "media :: events"}
 )
 package com.carsharing.messaging;

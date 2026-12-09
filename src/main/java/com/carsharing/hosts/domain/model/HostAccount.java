@@ -4,6 +4,7 @@ import com.carsharing.hosts.domain.enums.HostStatus;
 import com.carsharing.hosts.domain.enums.OnboardingItem;
 import com.carsharing.hosts.events.HostActivated;
 import com.carsharing.hosts.events.HostClosed;
+import com.carsharing.hosts.events.HostContactDetailsChanged;
 import com.carsharing.hosts.events.HostEmailChangeRequested;
 import com.carsharing.hosts.events.HostEmailChanged;
 import com.carsharing.hosts.events.HostPasswordChanged;
@@ -160,6 +161,7 @@ public class HostAccount extends BaseAggregateRoot {
         HostAccount host = new HostAccount(keycloakUserId, name, email, HostStatus.ONBOARDING);
         host.registerEvent(HostRegistered.of(host.id.value(), email.value()));
         host.sharePublicProfile();
+        host.shareContactDetails();
         return host;
     }
 
@@ -170,6 +172,7 @@ public class HostAccount extends BaseAggregateRoot {
      */
     public void syncProfile(PersonName name, Email email) {
         String firstName = this.name.firstName();
+        PersonName oldName = this.name;
         Email oldEmail = this.email;
         this.name = Guard.notNull(name, "name");
         this.email = Guard.notNull(email, "email");
@@ -178,6 +181,9 @@ public class HostAccount extends BaseAggregateRoot {
         }
         if (!firstName.equals(name.firstName())) {
             sharePublicProfile();
+        }
+        if (!oldEmail.equals(email) || !oldName.equals(name)) {
+            shareContactDetails();
         }
     }
 
@@ -225,6 +231,7 @@ public class HostAccount extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("The code is wrong or has expired; ask for a new one");
         }
         this.phoneNumber = number;
+        shareContactDetails();
     }
 
 
@@ -347,18 +354,21 @@ public class HostAccount extends BaseAggregateRoot {
         ensureOpen();
         this.status = HostStatus.CLOSED;
         registerEvent(HostClosed.of(id.value()));
+        shareContactDetails();
     }
 
     /** The host chooses which optional emails they get. */
     public void changeEmailPreferences(EmailPreferences preferences) {
         ensureOpen();
         this.emailPreferences = Guard.notNull(preferences, "emailPreferences");
+        shareContactDetails();
     }
 
     /** The host chooses which optional text messages they get on their verified mobile number. */
     public void changeSmsPreferences(SmsPreferences preferences) {
         ensureOpen();
         this.smsPreferences = Guard.notNull(preferences, "smsPreferences");
+        shareContactDetails();
     }
 
     /**
@@ -372,6 +382,7 @@ public class HostAccount extends BaseAggregateRoot {
         if (!firstName.equals(name.firstName())) {
             sharePublicProfile();
         }
+        shareContactDetails();
     }
 
     /**
@@ -422,6 +433,7 @@ public class HostAccount extends BaseAggregateRoot {
         this.email = newEmail;
         this.pendingEmailChange = null;
         registerEvent(HostEmailChanged.of(id.value(), oldEmail.value(), newEmail.value()));
+        shareContactDetails();
     }
 
     /** The host drops the pending email change; the link stops working. Nothing to do when none is pending. */
@@ -444,6 +456,18 @@ public class HostAccount extends BaseAggregateRoot {
         this.publicProfileSharedAt = Instant.now();
         registerEvent(HostPublicProfileChanged.of(id.value(), name.firstName(),
                 Objects.isNull(profilePhoto) ? null : profilePhoto.urls().thumbnailUrl()));
+    }
+
+    /**
+     * Publishes the host's whole contact as it is now ({@link HostContactDetailsChanged}), so the modules that keep a
+     * copy (Notifications, Messaging, Reviews, Damage claims, Support) stay in step without asking Hosts.
+     */
+    private void shareContactDetails() {
+        registerEvent(HostContactDetailsChanged.of(id.value(), email.value(), name.firstName(), name.lastName(),
+                emailPreferences.tripUpdates(), emailPreferences.tipsAndOffers(),
+                Objects.isNull(phoneNumber) ? null : phoneNumber.value(),
+                Objects.requireNonNullElse(smsPreferences, SmsPreferences.defaults()).tripUpdates(),
+                status == HostStatus.CLOSED));
     }
 
     /** Onboarding and active hosts can still change things; suspended and closed ones cannot. */

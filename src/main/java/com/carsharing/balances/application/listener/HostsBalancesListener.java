@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Keeps Balances' local copy of each host's email from Hosts' events (context map decisions v1: Hosts is upstream, so
- * Balances listens and never asks back through {@code hosts.HostContacts}).
+ * Balances listens and never asks back).
  */
 @Component
 @RequiredArgsConstructor

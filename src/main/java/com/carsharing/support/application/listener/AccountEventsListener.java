@@ -1,10 +1,12 @@
 package com.carsharing.support.application.listener;
 
 import com.carsharing.hosts.events.HostClosed;
+import com.carsharing.hosts.events.HostContactDetailsChanged;
 import com.carsharing.hosts.events.HostReinstated;
 import com.carsharing.hosts.events.HostSuspended;
 import com.carsharing.hosts.events.HostTerminated;
 import com.carsharing.renters.events.RenterClosed;
+import com.carsharing.renters.events.RenterContactDetailsChanged;
 import com.carsharing.renters.events.RenterReinstated;
 import com.carsharing.renters.events.RenterSuspended;
 import com.carsharing.renters.events.RenterTerminated;
@@ -72,6 +74,18 @@ public class AccountEventsListener {
     @ApplicationModuleListener
     void on(HostClosed event) {
         changed(RequesterKind.HOST, event.hostId(), RequesterAccountState.CLOSED, null, null, event.occurredAt());
+    }
+
+    @ApplicationModuleListener
+    void on(RenterContactDetailsChanged event) {
+        accounts.contactChanged(RequesterKind.RENTER, event.renterId(), event.firstName(), event.lastName(),
+                event.email(), event.occurredAt());
+    }
+
+    @ApplicationModuleListener
+    void on(HostContactDetailsChanged event) {
+        accounts.contactChanged(RequesterKind.HOST, event.hostId(), event.firstName(), event.lastName(),
+                event.email(), event.occurredAt());
     }
 
     private void changed(RequesterKind kind, UUID accountId, RequesterAccountState state, UUID decidedBy,

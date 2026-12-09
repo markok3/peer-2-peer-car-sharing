@@ -97,6 +97,10 @@ public class EventExternalizationConfig {
         if (properties.shortRetentionTopics().contains(name)) {
             builder.config(TopicConfig.RETENTION_MS_CONFIG, String.valueOf(properties.shortRetention().toMillis()));
         }
+        if (properties.compactedTopics().contains(name)) {
+            // Kafka keeps at least the latest record of every key for good; older ones are cleaned up
+            builder.compact();
+        }
         return builder.build();
     }
 

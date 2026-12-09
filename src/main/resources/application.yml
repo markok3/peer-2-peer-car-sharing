@@ -299,6 +299,12 @@ app:
     short-retention-topics:
       - carsharing.renters.email-change-requests
       - carsharing.hosts.email-change-requests
+    # Migration step 0b: contact snapshots, keyed by account id. Compaction keeps the latest of every account for
+    # good, so a new service (Notifications in step 5) builds its copy by reading the topic from the start.
+    compacted-topics:
+      - carsharing.renters.renter-contacts
+      - carsharing.hosts.host-contacts
+      - carsharing.support.agent-contacts
     resend-every: 1m             # events Kafka did not take are sent again this often ...
     resend-after: 1m             # ... once they are this old
 

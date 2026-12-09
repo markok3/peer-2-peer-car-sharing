@@ -32,7 +32,7 @@ public class NotificationServiceImpl implements INotificationService {
     public void notify(RecipientKind kind, UUID accountId, EmailTemplate template, Map<String, String> model) {
         directory.find(kind, accountId).ifPresentOrElse(
                 recipient -> send(kind, accountId, recipient, recipient.email(), template, model),
-                () -> log.warn("{} {} does not exist: {} not sent", kind, accountId, template));
+                () -> notKnownYet(kind, accountId, template));
     }
 
     @Override
@@ -40,7 +40,7 @@ public class NotificationServiceImpl implements INotificationService {
                          Map<String, String> model) {
         directory.find(kind, accountId).ifPresentOrElse(
                 recipient -> send(kind, accountId, recipient, address, template, model),
-                () -> log.warn("{} {} does not exist: {} not sent", kind, accountId, template));
+                () -> notKnownYet(kind, accountId, template));
     }
 
     @Override
@@ -50,7 +50,7 @@ public class NotificationServiceImpl implements INotificationService {
                         number -> sendText(kind, accountId, recipient, number.value(), template, model),
                         () -> log.debug("{} to {} {} not sent: no verified mobile number or trip texts turned off",
                                 template, kind, accountId)),
-                () -> log.warn("{} {} does not exist: {} not sent", kind, accountId, template));
+                () -> notKnownYet(kind, accountId, template));
     }
 
     private void sendText(RecipientKind kind, UUID accountId, Recipient recipient, String to, SmsTemplate template,
@@ -67,6 +67,16 @@ public class NotificationServiceImpl implements INotificationService {
             log.error("{} to {} {} was rejected and is not retried: {}", template, kind, accountId,
                     ex.getMessage());
         }
+    }
+
+    /**
+     * Since migration step 0b the recipient comes from Notifications' own copy, filled from the owner's events. The
+     * message may arrive before the account's first snapshot (a welcome email right after sign-up): a transient
+     * failure, so the event publication is kept and {@code UndeliveredNotificationsJob} sends it again later.
+     */
+    private static void notKnownYet(RecipientKind kind, UUID accountId, Object template) {
+        throw NotificationDeliveryException.transientFailure("%s %s is not known to Notifications yet: %s waits"
+                .formatted(kind, accountId, template), null);
     }
 
     private void send(RecipientKind kind, UUID accountId, Recipient recipient, Email to, EmailTemplate template,
