@@ -1,5 +1,6 @@
 package com.carsharing.shared.infrastructure.messaging;
 
+import java.time.Duration;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -13,11 +14,13 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                     inbound relay republishes in-process is never sent again (no echo). Empty: every module (the
  *                     monolith with all modules)
  * @param inbound      the inbound relay: other deployables' events read from Kafka and published in-process
+ * @param retry        sending failed listener entries again (migration step 6)
  */
 @ConfigurationProperties("app.events")
 public record EventsProperties(
         @DefaultValue List<String> ownedModules,
-        @DefaultValue Inbound inbound
+        @DefaultValue Inbound inbound,
+        @DefaultValue Retry retry
 ) {
 
     /**
@@ -31,6 +34,20 @@ public record EventsProperties(
             @DefaultValue List<String> topics,
             @DefaultValue("") String groupId,
             @DefaultValue("3") int readAttempts
+    ) {
+    }
+
+    /**
+     * {@code FailedListenersRetryJob}: Spring Modulith resubmits a failed listener entry only on restart; with this on,
+     * a failed entry of one of this deployable's listeners is resubmitted after a pause that doubles with every attempt
+     * ({@code every}, 2 x, 4 x ... up to {@code maxBackoff}), at most {@code maxAttempts} times, then it stays FAILED in
+     * {@code event_publication}. Notifications' listeners are left to its own {@code UndeliveredNotificationsJob}.
+     */
+    public record Retry(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("PT15S") Duration every,
+            @DefaultValue("PT1H") Duration maxBackoff,
+            @DefaultValue("10") int maxAttempts
     ) {
     }
 }
