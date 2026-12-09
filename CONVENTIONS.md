@@ -10,8 +10,8 @@ This file is the source of truth for how code in this project is structured. Fol
 | Language | Java 25 |
 | Framework | Spring Boot 4.2.x |
 | Modularity | Spring Modulith 2.2.x (via `spring-modulith-bom`) |
-| Build | Maven, a single project with the Maven wrapper (`./mvnw`) |
-| Database | PostgreSQL 18, run in Docker (`docker-compose/`) |
+| Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `monolith`), Maven wrapper (`./mvnw`); run with `./mvnw -pl monolith -am spring-boot:run` (section 5) |
+| Database | PostgreSQL 18, run in Docker (`deploy/compose/`) |
 | Migrations | Flyway |
 | Persistence | Spring Data JPA (Hibernate 7), `ddl-auto: validate` (schema comes only from Flyway) |
 | Auditing | Spring Data auditing (who/when) + Hibernate Envers (full change history) |
@@ -98,7 +98,7 @@ Rules:
 
 One security setup for the whole application, in the shared kernel. No module has its own security code.
 
-- **Who may log in where:** three Keycloak realms, three user bases. `renters` (self sign-up), `hosts` (self sign-up), `staff` (no sign-up, accounts created by an admin). Each realm has the client `carsharing-web` (the Next.js app, code flow + PKCE) and `carsharing-dev-cli` (password grant, local scripts only). Realm files: `docker-compose/keycloak/realms/*.json`, imported on the first start.
+- **Who may log in where:** three Keycloak realms, three user bases. `renters` (self sign-up), `hosts` (self sign-up), `staff` (no sign-up, accounts created by an admin). Each realm has the client `carsharing-web` (the Next.js app, code flow + PKCE) and `carsharing-dev-cli` (password grant, local scripts only). Realm files: `deploy/compose/keycloak/realms/*.json`, imported on the first start.
 - **Roles:** each realm gives every user one realm role as its default role: `RENTER`, `HOST` or `STAFF`. The staff realm also has `SUPERVISOR` (support v6), given by an admin only (`scripts/keycloak-staff-roles.sh` for an existing Keycloak): supervisors terminate renter and host accounts and read the staff audit log. `AccountKind.extraRoles()` lists such roles; the converter grants `ROLE_SUPERVISOR` only together with the realm's own role. `SecurityConfig` trusts exactly the three issuers (explicit allow-list, `JwtIssuerAuthenticationManagerResolver`), checks signature, expiry, issuer and audience `carsharing-api`. `RealmJwtAuthenticationConverter` grants `ROLE_<role>` only when the token carries its own realm's role (`realm_access.roles`), so a role and an issuer that don't match grant nothing.
 - **Identity is (issuer, sub), never the email.** The issuer fixes the kind (`AccountKind`), the `sub` is the account id inside it. Emails are not unique across kinds.
 - **What goes where:**
@@ -118,18 +118,21 @@ One security setup for the whole application, in the shared kernel. No module ha
 ## 5. Project layout
 
 ```
-peer-2-peer-car-sharing/
-├── CONVENTIONS.md, README.md, pom.xml, mvnw
-├── docker-compose/                           PostgreSQL and Keycloak for local development (keycloak/realms: realm imports)
-└── src/main
+peer-2-peer-car-sharing/                      a Maven multi-module build since migration step 1 (tag v1-modular-monolith = the single-module layout)
+├── CONVENTIONS.md, README.md, pom.xml (carsharing-parent: versions, BOMs, plugin configuration), mvnw
+├── deploy/compose/                           PostgreSQL, Keycloak, Kafka, S3Mock, smtp4dev for local development (keycloak/realms: realm imports;
+│                                             docker-compose.side-by-side.yml: a second Kafka and smtp4dev for the microservices branch)
+├── shared-lib
+│   ├── kernel/src/main/java/com/carsharing/shared/domain      BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
+│   └── platform/src/main/java/com/carsharing/shared            the rest of the open shared kernel (one Modulith module "shared" with the kernel):
+│       ├── package-info.java                 @ApplicationModule(type = OPEN)
+│       ├── api                               GlobalExceptionHandler, ErrorResponse
+│       ├── audit                             AuditAwareImpl (who performs the action), Envers AuditRevision + listener
+│       ├── security                          AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
+│       └── infrastructure/{config,security,messaging}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties; Kafka externalization
+└── monolith/src/main                         the modular monolith (artifact carsharing-monolith), shrinking as modules move to services/
     ├── java/com/carsharing
     │   ├── CarSharingApplication.java
-    │   ├── shared                            open shared kernel
-    │   │   ├── domain                        BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
-    │   │   ├── api                           GlobalExceptionHandler, ErrorResponse
-    │   │   ├── audit                         AuditAwareImpl (who performs the action), Envers AuditRevision + listener
-    │   │   ├── security                      AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
-    │   │   └── infrastructure/{config,security,messaging}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties; Kafka externalization
     │   ├── renters | hosts | listing | booking | inspections | payments | balances | favourites | messaging | reviews | support | claims | notifications | media | vehiclecatalog
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
@@ -139,8 +142,13 @@ peer-2-peer-car-sharing/
     │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
-        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,balances,favourites,messaging,reviews,support,claims,media}
+        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,balances,favourites,messaging,reviews,support,claims,notifications,media}
 ```
+
+- Package names never change when code moves between Maven modules (plan v1, rule 9). A library never depends on the monolith.
+- `./mvnw -DskipTests package` builds everything; `./mvnw -pl monolith -am spring-boot:run` builds the libraries and runs
+  the monolith (`spring-boot.run.skip` is true everywhere but in deployables). `.env.local` is read from `monolith/`
+  or the repository root.
 
 ## 6. Records
 
@@ -255,12 +263,13 @@ public class Booking extends BaseAggregateRoot { ... }
 
 ## 12. Database and Docker
 
-- One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f docker-compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
+- One PostgreSQL container with two databases, `carsharing` (the app) and `keycloak`, plus the Keycloak container (port 8180, under `/auth`; the browser reaches it as http://localhost:3000/auth through the frontend, which is also the tokens' issuer), for local development: `docker compose -f deploy/compose/docker-compose.yml up -d`. Keycloak loads the login theme jar built in the frontend repo (`keycloak-theme/`), see README.
 - **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `claims`, `media`, `notifications`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications' schema holds only its contact copies (section 13a).
 - Kafka (`apache/kafka`, one KRaft node, `localhost:9092`, auto-creation off) and kafbat kafka-ui (http://localhost:8085) carry the externalized events (section 28).
 S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
-- Flyway migrations live in `src/main/resources/db/migration/<module>/`. Version numbers are global (`V5__...`, `V6__...`), whatever the folder. Never edit an applied migration; add a new one.
-- Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `docker-compose/.env.example`.
+- Flyway migrations live in `monolith/src/main/resources/db/migration/<module>/`. Version numbers are global (`V16__...`, `V17__...`), whatever the folder. Never edit an applied migration; add a new one.
+- **Baselines (migration step 1, fresh database):** the old history V1..V167 was squashed into `shared/V1__platform_baseline.sql` (`audit` schema, `public.event_publication`) and one `<module>/V<n>__<module>_baseline.sql` per module schema (V2 renters ... V15 media), so each module takes one file to its service. New migrations start at V16. The old migrations (and the version ranges in section 16) are in Git history (tag `v1-modular-monolith`).
+- Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `deploy/compose/.env.example`.
 
 ## 13. Notifications
 
@@ -341,7 +350,7 @@ Plans: `docs/payments/payments-v1-plan.md`, `payments-v2-plan-host-balances.md`,
 - **Damage claim charges (claims v2, `docs/claims/damage-claims-v2-resolution-centre-and-payment.md`):** `ClaimCharge` (`payments.claim_charges`, id = the claim id, audited), opened `DUE` by `ClaimPaymentsListener` (bean `paymentsClaimEventsListener`) when the renter accepts a claim or staff approve some of it. Never charged automatically: the renter pays in their Resolution centre with one of their saved cards (`POST /api/v1/payments/me/claim-charges/{claimId}/payment {paymentMethodId}`): `PAYING` → the provider charges at once (Stripe: PaymentIntent, automatic capture, `transfer_group` `claim_<id>`) → `PAID`, `PROCESSING` or `ACTION_REQUIRED` (3-D Secure: `clientToken`, then `POST /{claimId}/confirmation`); a refused card goes back to `DUE` with `lastFailure`. Each attempt has its own idempotency key `claim-charge:<id>:<attempt>` (at most 10); a new attempt first cancels an unfinished 3-D Secure intent; an attempt a crash interrupted is sent again with its key. Payment webhooks about a claim's intent re-read it (`refreshFromProvider`). Paid → `ClaimChargePaid` (for Balances and Support). `GET /payments/me/claim-charges`, `GET /{claimId}`. Claims shows it through its port `claims.ClaimPayments` as `payment` on claim responses.
 - **Collecting unpaid claims (claims v3, `docs/claims/damage-claims-v3-unpaid-claims-collection.md`, like Turo's and Airbnb's):** checkout asks for consent: `TripAuthorizationRequest.claimChargesConsent` (required `true`, the sentence under the Book button) is stored on the `TripPayment` (`claim_terms_version`, `claim_terms_accepted_at`), and a claim charge opened for that trip copies it (`auto_charge_allowed`, `auto_charge_card_id` = the trip's card). `ClaimCollectionPolicy` (versioned, `app.payments.claim-collection.*`, counted from `dueSince`): reminder at 5 days (`ClaimChargeReminderIssued`), overdue at 7 (`ClaimChargeOverdue`; `ClaimDebts.ensureNoneOverdue` makes `TripPaymentServiceImpl.authorize` refuse new trips with `UnpaidClaimException`, 422, because Booking can't depend on Payments), then with consent an automatic off-session charge of the trip's card (else the default, `PaymentProfile.cardForAutomaticCharge`; Stripe `off_session=true`; a bank that wants 3-D Secure or a refused card fails the try with `ClaimAutoChargeFailed`, the renter pays in the Resolution centre) every 3 days, at most 3 tries; escalated at 14 days (`ClaimChargeEscalated`: the support case needs a decision, staff may suspend the renter with reason `UNPAID_CLAIM`); at 30 days the platform pays the host (`ClaimChargeCoveredByPlatform`, Balances' protection fund) and the renter still owes it. `ClaimCollectionJob` (`app.payments.claim-collection-check`, 15 minutes) → `IClaimChargeService.collect` per unpaid claim, each step in its own transaction (`ClaimCharge.collectionStep`), the charge outside any transaction with key `claim-charge:<id>:<attempt>`; an interrupted automatic attempt is sent again. `ClaimChargePaid` carries `automatic` and `coveredByPlatform`. Claim charges from before v3 have no consent: never charged automatically, but overdue, escalated and covered like the others. `ClaimChargeResponse` and `claims.ClaimPayment` carry `payBy`, `overdue`, `autoChargeAllowed`, `nextAutomaticChargeAt`, `autoAttempts`, `escalatedAt`, `coveredAt`.
 - **Security:** no card data beyond brand, last 4, expiry, fingerprint and the typed name; secrets only from the environment (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`; locally `.env.local`, read through `spring.config.import` and ignored by Git); the Stripe adapter refuses to start without them and refuses live keys unless `app.payments.live-mode=true`; every Stripe POST has an idempotency key made from our ids; logs carry ids only. Webhooks: `POST /api/v1/webhooks/payments` (public, signature checked on the raw body with Stripe's 5-minute tolerance, at most 256 KB, live events refused in test mode), every event id stored in `payments.processed_gateway_events` in the same transaction as its effect. Payments' own `api.advice.PaymentsErrorHandler` answers 503 (provider unreachable, nothing charged), 400 (bad webhook) and 429 with `Retry-After` (too many card setups or trip payments) before the shared handler.
-- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Parallel branches add migrations (`spring.flyway.out-of-order: true`): check main's highest version before adding one (slice 2 uses V43 in booking and V44 in payments, slice 3 V45, slice 4 V46 in balances, slice 5 V47 in payments and V48 in balances, slice 6 V49 in payments and V80–V81 in balances; payments and balances have V45–V49 and V80–V81, messaging took V50–V59 (V51 photos, V52 photos worked out when read), SMS uses V60 in hosts and V61 in booking, host profile photos use V70–V79, the host dashboard V90–V94 (V90 in booking), reviews V95–V99, ending a trip early V100–V104 (V100 and V102 in booking, V101 in payments), support V120–V129 (V120 and V121 in support), support v6 V130–V139 (V130 shared audit log, V131 renters, V132 hosts, V133 support; slice 2: V134 listing, V135 balances, V137 payments, V138 support; slice 3: V136 claims, V139 inspections), claims v2 V140–V143 (V140 support, V141 payments, V142 balances, V143 support photos), claims v3 V144–V149 (V144 payments, V145 balances), security deposit V150–V159 (V150 listing, V151 booking, V152 payments, V153 balances)).
+- **Database:** one partial unique index keeps a card once per renter; the "one default card" rule is a deferred exclusion constraint (moving the default changes two rows in one transaction). Parallel branches add migrations (`spring.flyway.out-of-order: true`): check main's highest version before adding one (on the microservices branch these were squashed into baselines in step 1, section 12; the history: slice 2 uses V43 in booking and V44 in payments, slice 3 V45, slice 4 V46 in balances, slice 5 V47 in payments and V48 in balances, slice 6 V49 in payments and V80–V81 in balances; payments and balances have V45–V49 and V80–V81, messaging took V50–V59 (V51 photos, V52 photos worked out when read), SMS uses V60 in hosts and V61 in booking, host profile photos use V70–V79, the host dashboard V90–V94 (V90 in booking), reviews V95–V99, ending a trip early V100–V104 (V100 and V102 in booking, V101 in payments), support V120–V129 (V120 and V121 in support), support v6 V130–V139 (V130 shared audit log, V131 renters, V132 hosts, V133 support; slice 2: V134 listing, V135 balances, V137 payments, V138 support; slice 3: V136 claims, V139 inspections), claims v2 V140–V143 (V140 support, V141 payments, V142 balances, V143 support photos), claims v3 V144–V149 (V144 payments, V145 balances), security deposit V150–V159 (V150 listing, V151 booking, V152 payments, V153 balances)).
 - Stripe does not onboard businesses registered in North Macedonia; see v1 plan section 3 before going live. Test mode only for now.
 
 ## 16a. Balances (host earnings and the ledger)
