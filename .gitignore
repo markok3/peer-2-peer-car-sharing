@@ -19,9 +19,9 @@ deploy/compose/.env
 # Scratch folder with files to be removed by hand
 _to_delete/
 
-# Helm: packaged dependencies (helm dependency update)
-deploy/k8s/*/charts/
-deploy/k8s/local-secrets/
+# The Kubernetes setup moved to ../peer-2-peer-car-sharing-gitops (step 12 v5); leftovers of the old folder (packaged
+# chart dependencies, local-secrets with your keys) stay ignored
+deploy/k8s/
 
 # Editor and tool leftovers
 .Rhistory

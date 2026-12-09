@@ -13,7 +13,7 @@
 #        env: KEYCLOAK_CONTAINER (car-sharing-keycloak), KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD (admin / admin),
 #             STAFF_APP_URL (http://localhost:3001),
 #             KEYCLOAK_EXEC (how to run a command next to Keycloak; default docker exec $KEYCLOAK_CONTAINER)
-# The local cluster (deploy/k8s, staff console at global.staffPublicUrl), whose Keycloak imported the realm before:
+# The local cluster (the gitops repository, staff console at global.staffPublicUrl), whose Keycloak imported the realm before:
 #   KEYCLOAK_EXEC="kubectl -n carsharing exec deploy/keycloak --" STAFF_APP_URL=http://staff.localhost:8070 \
 #     ./scripts/keycloak-staff-app.sh
 set -euo pipefail
