@@ -63,6 +63,22 @@ for renters, hosts and staff; the script also sets it on a Keycloak that importe
 
 In IntelliJ, you can also run `CarSharingApplication` directly once the containers are up.
 
+**With the gateway** (microservices step 2, [docs/architecture/migration-step-2-gateway-v1.md](docs/architecture/migration-step-2-gateway-v1.md)):
+the gateway takes port 8080 and the monolith moves to 8081; the frontend changes nothing.
+
+```bash
+# In the IDE or a terminal: the monolith on 8081, then the gateway on 8080
+SERVER_PORT=8081 ./mvnw -pl monolith -am spring-boot:run
+./mvnw -pl gateway spring-boot:run
+
+# Or everything in containers, with traces and logs in Grafana (http://localhost:3030)
+./mvnw -DskipTests package jib:dockerBuild
+docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.apps.yml up -d
+```
+
+Every answer carries `X-Trace-Id`; in Grafana (Explore → Tempo) it shows the request through the gateway and the
+monolith. The Helm charts in `deploy/k8s` are a skeleton (see its README); the Kubernetes setup comes last.
+
 Realm files are imported only when the realm does not exist yet. After changing them, start Keycloak with a fresh
 database: `docker compose -f deploy/compose/docker-compose.yml down -v` (this also wipes the app database).
 If your PostgreSQL volume was created before Keycloak was added, the same command makes the init script create the
