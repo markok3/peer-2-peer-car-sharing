@@ -117,3 +117,41 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
+
+  # The notifications service (migration step 5): its own database carsharing_notifications, mail to smtp4dev.
+  notifications:
+    image: carsharing/notifications:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-notifications
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "${NOTIFICATIONS_PORT:-8083}:8083"
+    env_file:
+      - path: ../../.env.local
+        required: false
+    environment:
+      SERVER_PORT: 8083
+      DB_HOST: postgres
+      DB_NAME: ${NOTIFICATIONS_DB_NAME:-carsharing_notifications}
+      DB_USER: ${NOTIFICATIONS_DB_USER:-carsharing_notifications}
+      DB_PASSWORD: ${NOTIFICATIONS_DB_PASSWORD:-carsharing}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:3000/auth}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      MAIL_HOST: smtp4dev
+      MAIL_PORT: 25
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8083 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+

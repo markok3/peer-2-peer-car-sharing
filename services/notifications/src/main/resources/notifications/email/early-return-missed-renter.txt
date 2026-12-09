@@ -1,0 +1,9 @@
+Subject: Your trip with the {carName} still ends on {bookedReturnDate}
+
+Hi {firstName},
+
+the trip wasn't ended on {returnDate}, the early return day the host agreed to, so the early return has lapsed: nothing is refunded and your trip ends on {bookedReturnDate} as booked.
+
+You're responsible for the car until then. If you still want to bring it back early, ask the host for a new day on the trip page: {appUrl}/trips/{bookingId}
+
+The Car Sharing team

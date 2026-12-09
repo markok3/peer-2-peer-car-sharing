@@ -1,0 +1,1 @@
+Car Sharing: your {carName} is picked up tomorrow. Have it clean and fuelled. {appUrl}/host/trips/{bookingId}
