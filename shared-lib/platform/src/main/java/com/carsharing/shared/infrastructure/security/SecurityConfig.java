@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
@@ -56,7 +57,30 @@ public class SecurityConfig {
 
     private final SecurityProperties properties;
 
+    /**
+     * Service-to-service queries ({@code /internal/**}, migration D13): only a client-credentials token of the
+     * {@code services} realm with the audience {@code carsharing-internal}; user tokens get 401. The gateway never
+     * routes these paths, so only other services inside the network reach them.
+     */
     @Bean
+    @Order(1)
+    SecurityFilterChain internalCallsFilterChain(HttpSecurity http) throws Exception {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.servicesJwkSetUri()).build();
+        OAuth2TokenValidator<Jwt> audience = new JwtClaimValidator<List<String>>(JwtClaimNames.AUD,
+                aud -> Objects.nonNull(aud) && aud.contains(properties.internalAudience()));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(properties.servicesIssuer()), audience));
+        http
+                .securityMatcher("/internal/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(decoder)));
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)            // stateless API, no cookies
@@ -66,6 +90,10 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness",
                                 "/actuator/info").permitAll()
+                        // Circuit breaker states of a service's calls to other services (only where exposed; the
+                        // gateway never routes /actuator, so only the network reaches it).
+                        .requestMatchers("/actuator/circuitbreakers", "/actuator/circuitbreakers/**",
+                                "/actuator/circuitbreakerevents", "/actuator/circuitbreakerevents/**").permitAll()
                         // The ID verification provider's decisions (signed, checked in the renters module) and the
                         // fake provider's page for local development (only served when app.renters.license-verification.provider=fake).
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/license-checks").permitAll()

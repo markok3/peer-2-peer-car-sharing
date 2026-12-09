@@ -14,10 +14,30 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                            http://localhost:8180/auth. Defaults to {@code keycloakUrl}
  * @param audience           value every access token must carry in {@code aud}
  * @param corsAllowedOrigins browser origins allowed to call the API (the Next.js frontend)
+ * @param internalAudience   value a service's token must carry in {@code aud} to call {@code /internal/**}
+ *                           (migration D13; default {@code carsharing-internal})
  */
 @ConfigurationProperties("app.security")
 public record SecurityProperties(String keycloakUrl, String keycloakInternalUrl, String audience,
-                                 List<String> corsAllowedOrigins) {
+                                 List<String> corsAllowedOrigins, String internalAudience) {
+
+    /** The realm of the services' own clients (D13): their tokens are the only ones {@code /internal/**} accepts. */
+    public static final String SERVICES_REALM = "services";
+
+    public String internalAudience() {
+        return Objects.isNull(internalAudience) || internalAudience.isBlank() ? "carsharing-internal" : internalAudience;
+    }
+
+    /** The issuer of the services' tokens, e.g. http://localhost:3000/auth/realms/services. */
+    public String servicesIssuer() {
+        return trim(keycloakUrl) + "/realms/" + SERVICES_REALM;
+    }
+
+    /** The services realm's signing keys, fetched straight from Keycloak. */
+    public String servicesJwkSetUri() {
+        String base = Objects.isNull(keycloakInternalUrl) || keycloakInternalUrl.isBlank() ? keycloakUrl : keycloakInternalUrl;
+        return trim(base) + "/realms/" + SERVICES_REALM + "/protocol/openid-connect/certs";
+    }
 
     /** The issuer of tokens from the realm of the given kind, e.g. http://localhost:3000/auth/realms/renters. */
     public String issuerOf(AccountKind kind) {

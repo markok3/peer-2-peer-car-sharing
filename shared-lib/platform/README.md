@@ -94,3 +94,21 @@ implementation moves to another service, its adapter becomes an HTTP client:
   business needs to go on (D13 lists them) fails the request with 503 rather than answering from stale data.
 - **Service identity (D13):** a client-credentials token of the caller's own Keycloak client, added by Spring
   Security's `OAuth2ClientHttpRequestInterceptor`; the owner accepts it only on `/internal/**`.
+
+As built in step 7 (the support service asks Listing, `support.infrastructure.listing`), worth copying:
+
+- Dependencies: `spring-boot-starter-restclient`, `spring-boot-starter-security-oauth2-client` and
+  `resilience4j-spring-boot4`, with `resilience4j-bom` 2.4.0 imported in the service's own `dependencyManagement`
+  (Spring Cloud manages an older Resilience4j without the Boot 4 module; the gateway keeps that one).
+- The token: a `spring.security.oauth2.client.registration.services` (client credentials, `token-uri` of the realm
+  `services` on `KEYCLOAK_INTERNAL_URL`) and an `AuthorizedClientServiceOAuth2AuthorizedClientManager` with a fixed
+  service principal, so the token is cached once for the service and works outside requests (listeners, jobs). Add
+  the interceptor to the group with a `RestClientHttpServiceGroupConfigurer` (`groups.filterByName(...)`).
+- A new caller needs its own client in the realm: add it to `CALLERS` in `scripts/keycloak-services-realm.sh` and to
+  `deploy/compose/keycloak/realms/services-realm.json`.
+- Resilience4j programmatically (`Retry.decorateSupplier(retry, CircuitBreaker.decorateSupplier(breaker, call))`, no
+  AOP); a 404 is an answer, caught inside the call so the breaker counts it as a success. Record and retry only
+  `ResourceAccessException` and `HttpServerErrorException`. Expose `circuitbreakers` in the actuator: the platform's
+  `SecurityConfig` lets `/actuator/circuitbreakers` through (the gateway never routes `/actuator`).
+- The owner's side needs nothing but the controller under `/internal/v1/`: the platform's `internalCallsFilterChain`
+  checks the token (realm `services`, audience `app.security.internal-audience`, default `carsharing-internal`).
