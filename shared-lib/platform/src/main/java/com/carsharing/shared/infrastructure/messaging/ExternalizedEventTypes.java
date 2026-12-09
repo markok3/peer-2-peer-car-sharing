@@ -21,16 +21,16 @@ import org.springframework.util.ClassUtils;
 public final class ExternalizedEventTypes {
 
     private final Map<String, Class<?>> typesByName;
-    private final SortedSet<String> topics;
+    private final Map<Class<?>, String> topicByType;
 
-    private ExternalizedEventTypes(Map<String, Class<?>> typesByName, SortedSet<String> topics) {
+    private ExternalizedEventTypes(Map<String, Class<?>> typesByName, Map<Class<?>, String> topicByType) {
         this.typesByName = Map.copyOf(typesByName);
-        this.topics = topics;
+        this.topicByType = Map.copyOf(topicByType);
     }
 
-    static ExternalizedEventTypes scan(Collection<String> basePackages, ClassLoader classLoader) {
+    public static ExternalizedEventTypes scan(Collection<String> basePackages, ClassLoader classLoader) {
         Map<String, Class<?>> typesByName = new LinkedHashMap<>();
-        SortedSet<String> topics = new TreeSet<>();
+        Map<Class<?>, String> topicByType = new LinkedHashMap<>();
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AnnotationTypeFilter(Externalized.class));
         for (String basePackage : basePackages) {
@@ -49,10 +49,10 @@ public final class ExternalizedEventTypes {
                 if (target.isEmpty() || target.startsWith("#{")) {
                     throw new IllegalStateException(type.getName() + " needs a fixed topic in @Externalized");
                 }
-                topics.add(target);
+                topicByType.put(type, target);
             });
         }
-        return new ExternalizedEventTypes(typesByName, topics);
+        return new ExternalizedEventTypes(typesByName, topicByType);
     }
 
     /** Contract name (simple record name) → event type. */
@@ -60,7 +60,19 @@ public final class ExternalizedEventTypes {
         return typesByName;
     }
 
+    /** Every topic an externalized event goes to. */
     public List<String> topics() {
+        return List.copyOf(new TreeSet<>(topicByType.values()));
+    }
+
+    /** The topics of the events this deployable publishes: those of its own modules (migration step 3). */
+    public List<String> topicsOf(OwnedModules ownedModules) {
+        SortedSet<String> topics = new TreeSet<>();
+        topicByType.forEach((type, topic) -> {
+            if (ownedModules.owns(type)) {
+                topics.add(topic);
+            }
+        });
         return List.copyOf(topics);
     }
 }
