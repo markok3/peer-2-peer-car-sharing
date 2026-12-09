@@ -99,6 +99,10 @@ spring:
 server:
   port: ${SERVER_PORT:8088}
   forward-headers-strategy: framework
+  # Keep idle connections longer than any caller does (gateway 15 s, the JDK HTTP client 30 s), so a caller never
+  # reuses a connection Tomcat already closed ("Connection prematurely closed BEFORE response", step 11).
+  tomcat:
+    keep-alive-timeout: 60s
 
 app:
   # Tokens are checked like in the monolith; the gateway answers CORS.
