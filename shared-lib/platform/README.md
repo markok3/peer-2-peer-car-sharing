@@ -26,10 +26,15 @@ is `shared-lib/kernel`. Built in migration steps 1–3 (`docs/architecture/migra
      audit:
        staff-actions:
          sink: kafka                      # its staff requests go to the deployable that keeps the log
+   server:
+     tomcat:
+       keep-alive-timeout: 60s            # longer than the gateway (15 s) and the JDK HTTP client (30 s) keep idle
+                                          # connections, so no caller sends on a connection Tomcat closed (step 11)
    ```
 
 4. **Images:** `jib.skip` false and `jib.image.name` in the pom (`carsharing/<name>`).
-5. **Gateway:** a route above the `/api/v1/**` catch-all and its `<NAME>_URL`.
+5. **Gateway:** a route with every path the service serves and its `<NAME>_URL`. There is no catch-all since step 11:
+   a path no route names is a 404.
 
 ## Messaging
 
@@ -119,4 +124,4 @@ As built in step 10 (the accounts service asks Balances, `hosts.infrastructure.b
   without it; the account's own responses only display the payout account and show it as not ready when Balances does
   not answer. Decide per use case; a read that only shows a hint should not break when another service is down.
 - **Logins are not platform code any more:** `ILoginAccounts`, `ICurrentPasswordCheck` and the Keycloak adapter live in
-  the accounts service (and the monolith, for the rollback). A service that changes Keycloak users brings its own.
+  the accounts service (step 11 removed the monolith's copy). A service that changes Keycloak users brings its own.
