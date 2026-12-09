@@ -1,9 +1,10 @@
 #!/bin/sh
 # One database and one user per extracted service (migration plan D7): carsharing_media (step 4) and
-# carsharing_notifications (step 5). Runs on the
+# carsharing_notifications (step 5), carsharing_community (step 6). Runs on the
 # first start of an empty data volume; safe to run again. For an existing volume run it once by hand, for example for
 # the side-by-side stack's database:
 #   docker exec -e MEDIA_DB_NAME=carsharing_ms_media -e NOTIFICATIONS_DB_NAME=carsharing_ms_notifications \
+#     -e COMMUNITY_DB_NAME=carsharing_ms_community \
 #     car-sharing-postgres sh /docker-entrypoint-initdb.d/03-create-service-databases.sh
 # (main's container mounts main's checkout: copy the file in with docker cp if it is not there yet)
 set -eu
@@ -22,3 +23,5 @@ SQL
 create "${MEDIA_DB_NAME:-carsharing_media}" "${MEDIA_DB_USER:-carsharing_media}" "${MEDIA_DB_PASSWORD:-carsharing}"
 create "${NOTIFICATIONS_DB_NAME:-carsharing_notifications}" "${NOTIFICATIONS_DB_USER:-carsharing_notifications}" \
   "${NOTIFICATIONS_DB_PASSWORD:-carsharing}"
+create "${COMMUNITY_DB_NAME:-carsharing_community}" "${COMMUNITY_DB_USER:-carsharing_community}" \
+  "${COMMUNITY_DB_PASSWORD:-carsharing}"
