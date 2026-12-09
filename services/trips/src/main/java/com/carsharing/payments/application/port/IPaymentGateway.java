@@ -3,6 +3,7 @@ package com.carsharing.payments.application.port;
 import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
+import com.carsharing.payments.domain.model.MileageChargeId;
 import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
 import com.carsharing.payments.domain.model.SecurityDepositId;
@@ -84,6 +85,21 @@ public interface IPaymentGateway {
     HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent);
 
     RefundResult refund(RefundId refund, TripPaymentId payment, GatewayReference hold, Amount amount);
+
+    // --- Extra kilometres (extra mileage v1) ----------------------------------------------------------------------
+
+    /**
+     * Charges {@code amount} for the kilometres a trip went over its allowance on the renter's saved card, at once.
+     * On-session (the renter pays on the trip page): {@code CAPTURED}, {@code ACTION_REQUIRED} (3-D Secure),
+     * {@code PROCESSING} or {@code FAILED}. Off-session (at check-out, as the renter agreed when they booked): never
+     * {@code ACTION_REQUIRED}, a bank that wants the renter is {@code FAILED}. The same {@code idempotencyKey} is the
+     * same charge.
+     */
+    HoldResult chargeMileage(MileageChargeId charge, String idempotencyKey, GatewayReference payer,
+                             GatewayReference card, Amount amount, boolean offSession);
+
+    /** Gives {@code amount} of a mileage charge back to the renter's card (our team decided a dispute). */
+    RefundResult refundMileage(String idempotencyKey, GatewayReference intent, Amount amount);
 
     // --- Security deposits (security deposit v1) ------------------------------------------------------------------
 

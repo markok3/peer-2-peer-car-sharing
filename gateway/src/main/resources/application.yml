@@ -261,7 +261,7 @@ spring:
             - id: trips-api
               uri: ${TRIPS_URL:http://localhost:8081}
               predicates:
-                - Path=/api/v1/bookings,/api/v1/bookings/**,/api/v1/car-calendars/**,/api/v1/host-calendars/**,/api/v1/host-performance,/api/v1/host-performance/**,/api/v1/trip-inspections/**,/api/v1/car-damages,/api/v1/car-damages/**,/api/v1/payments/**,/api/v1/claims,/api/v1/claims/**,/api/v1/balances/**,/api/v1/admin/bookings,/api/v1/admin/bookings/**,/api/v1/admin/claims,/api/v1/admin/claims/**,/api/v1/admin/trip-payments,/api/v1/admin/trip-payments/**,/api/v1/admin/trip-deposits/**,/api/v1/admin/balances/**,/api/v1/admin/trip-inspections/**,/api/v1/admin/car-damages,/api/v1/webhooks/payments,/api/v1/webhooks/payout-accounts
+                - Path=/api/v1/bookings,/api/v1/bookings/**,/api/v1/car-calendars/**,/api/v1/host-calendars/**,/api/v1/host-performance,/api/v1/host-performance/**,/api/v1/trip-inspections/**,/api/v1/car-damages,/api/v1/car-damages/**,/api/v1/payments/**,/api/v1/claims,/api/v1/claims/**,/api/v1/balances/**,/api/v1/admin/bookings,/api/v1/admin/bookings/**,/api/v1/admin/claims,/api/v1/admin/claims/**,/api/v1/admin/trip-payments,/api/v1/admin/trip-payments/**,/api/v1/admin/trip-deposits/**,/api/v1/admin/mileage-charges,/api/v1/admin/mileage-charges/**,/api/v1/admin/balances/**,/api/v1/admin/trip-inspections/**,/api/v1/admin/car-damages,/api/v1/webhooks/payments,/api/v1/webhooks/payout-accounts
               filters:
                 # Everyday limit (RateLimitConfig): a bucket per account or client address and route
                 - name: RequestRateLimiter

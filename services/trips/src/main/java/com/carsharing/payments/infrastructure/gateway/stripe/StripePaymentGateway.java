@@ -19,6 +19,7 @@ import com.carsharing.payments.domain.model.Amount;
 import com.carsharing.payments.domain.model.CardDetails;
 import com.carsharing.payments.domain.model.ClaimChargeId;
 import com.carsharing.payments.domain.model.GatewayReference;
+import com.carsharing.payments.domain.model.MileageChargeId;
 import com.carsharing.payments.domain.model.RefundId;
 import com.carsharing.payments.domain.model.RenterId;
 import com.carsharing.payments.domain.model.SecurityDepositId;
@@ -306,6 +307,70 @@ public class StripePaymentGateway implements IPaymentGateway {
         }
     }
 
+    /**
+     * Extra mileage v1: a PaymentIntent charged at once (automatic capture) with the saved card, in its own transfer
+     * group so the host's transfer of it is found next to it. Off-session it is merchant-initiated (the card was saved
+     * with {@code usage=off_session}); a bank that wants the renter to confirm fails the try, and the renter pays on the
+     * trip page.
+     */
+    @Override
+    public HoldResult chargeMileage(MileageChargeId charge, String idempotencyKey, GatewayReference payer,
+                                    GatewayReference card, Amount amount, boolean offSession) {
+        PaymentIntentCreateParams.Builder builder = PaymentIntentCreateParams.builder()
+                .setAmount(amount.minor())
+                .setCurrency(amount.currency().toLowerCase(Locale.ROOT))
+                .setCustomer(payer.value())
+                .setPaymentMethod(card.value())
+                .addAllowedPaymentMethodType(PaymentIntentCreateParams.AllowedPaymentMethodType.CARD)
+                .setCaptureMethod(PaymentIntentCreateParams.CaptureMethod.AUTOMATIC)
+                .setConfirm(true)
+                .setDescription(offSession ? "Extra kilometres (charged at check-out)" : "Extra kilometres")
+                .setTransferGroup("mileage_" + charge)
+                .putMetadata("mileage_charge_id", charge.toString())
+                .addExpand("latest_charge");
+        if (offSession) {
+            builder.setOffSession(true).putMetadata("automatic", "true");
+        } else {
+            builder.setUseStripeSdk(true);
+        }
+        try {
+            PaymentIntent intent = stripe.v1().paymentIntents().create(builder.build(), idempotent(idempotencyKey));
+            if (intent.getAmount() != amount.minor() || !amount.currency().equalsIgnoreCase(intent.getCurrency())) {
+                log.error("Charge {} for mileage {} has another amount than asked", intent.getId(), charge);
+                throw new PaymentProviderUnavailableException("Stripe returned a charge with another amount", null);
+            }
+            HoldResult result = toResult(intent);
+            if (offSession && result.status() == HoldStatus.ACTION_REQUIRED) {
+                return HoldResult.failed(result.hold(), MILEAGE_BANK_WANTS_CONFIRMATION);
+            }
+            return result;
+        } catch (CardException declined) {
+            if (offSession && "authentication_required".equals(declined.getCode())) {
+                return HoldResult.failed(declined(declined).hold(), MILEAGE_BANK_WANTS_CONFIRMATION);
+            }
+            return declined(declined);
+        } catch (StripeException ex) {
+            throw unavailable("charge mileage", ex);
+        }
+    }
+
+    @Override
+    public RefundResult refundMileage(String idempotencyKey, GatewayReference intent, Amount amount) {
+        RefundCreateParams params = RefundCreateParams.builder()
+                .setPaymentIntent(intent.value())
+                .setAmount(amount.minor())
+                .setReason(RefundCreateParams.Reason.REQUESTED_BY_CUSTOMER)
+                .putMetadata("mileage_refund", idempotencyKey)
+                .build();
+        Refund created = call("refund mileage", () -> stripe.v1().refunds().create(params,
+                idempotent(idempotencyKey)));
+        if (created.getAmount() != amount.minor()) {
+            log.error("Refund {} ({}) has another amount than asked", created.getId(), idempotencyKey);
+            throw new PaymentProviderUnavailableException("Stripe returned a refund with another amount", null);
+        }
+        return toResult(created);
+    }
+
     @Override
     public HoldResult cancelClaimCharge(String idempotencyKey, GatewayReference intent) {
         PaymentIntentCancelParams params = PaymentIntentCancelParams.builder()
@@ -512,6 +577,8 @@ public class StripePaymentGateway implements IPaymentGateway {
     private static final String DEPOSIT_NEEDS_RENTER =
             "Your bank wants you to confirm the deposit yourself. Renew it on the trip page.";
 
+    private static final String MILEAGE_BANK_WANTS_CONFIRMATION =
+            "Your bank wants you to confirm this payment yourself. Pay it on the trip's page.";
     private static final String BANK_WANTS_CONFIRMATION =
             "Your bank wants you to confirm this payment yourself. Pay it in the Resolution centre.";
 
