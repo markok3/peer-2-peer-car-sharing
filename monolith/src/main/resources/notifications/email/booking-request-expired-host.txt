@@ -1,9 +1,0 @@
-Subject: A request for your {carName} expired
-
-Hi {firstName},
-
-you didn't answer the request for your {carName} from {startDate} to {endDate} in time, so it has expired.
-
-Hosts who answer quickly get more bookings. See your trips: {appUrl}/host/trips
-
-The Car Sharing team

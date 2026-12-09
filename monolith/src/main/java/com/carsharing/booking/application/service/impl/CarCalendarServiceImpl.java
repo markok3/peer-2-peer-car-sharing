@@ -10,7 +10,6 @@ import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
 import com.carsharing.booking.domain.repository.CarCalendarRepository;
-import com.carsharing.listing.ListingAvailability;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
 import java.time.LocalDate;

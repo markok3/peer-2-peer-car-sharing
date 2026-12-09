@@ -1,7 +1,0 @@
-# Spring Data repository fragments whose implementation lives outside the fragment interface's package.
-# Spring Data looks for <Fragment>Impl only next to the interface (the domain package); the JPA implementation stays in
-# the module's infrastructure package and is registered here, keyed by the repository that uses it.
-com.carsharing.listing.domain.repository.ListingRepository=\
-com.carsharing.listing.infrastructure.persistence.ListingCityCountsImpl
-com.carsharing.reviews.domain.repository.TripReviewRepository=\
-com.carsharing.reviews.infrastructure.persistence.ReviewRatingsImpl

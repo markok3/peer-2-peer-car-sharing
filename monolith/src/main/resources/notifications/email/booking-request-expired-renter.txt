@@ -1,9 +1,0 @@
-Subject: Your request for the {carName} expired
-
-Hi {firstName},
-
-the host didn't answer your request for the {carName} from {startDate} to {endDate} in time, so it has expired.
-
-You won't be charged. Find another car for these dates: {appUrl}/search
-
-The Car Sharing team

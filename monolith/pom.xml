@@ -39,10 +39,6 @@
         </dependency>
         <dependency>
             <groupId>com.carsharing</groupId>
-            <artifactId>carsharing-messaging-events</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.carsharing</groupId>
             <artifactId>carsharing-balances-events</artifactId>
         </dependency>
         <!-- Events of the modules the notifications service follows (migration step 5) -->
@@ -70,14 +66,6 @@
             <groupId>com.carsharing</groupId>
             <artifactId>carsharing-claims-events</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.carsharing</groupId>
-            <artifactId>carsharing-reviews-events</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.carsharing</groupId>
-            <artifactId>carsharing-support-events</artifactId>
-        </dependency>
 
         <!-- Web and validation -->
         <dependency>
@@ -99,11 +87,6 @@
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
 
-        <!-- Messaging: STOMP over WebSocket (simple in-memory broker) for real-time chat pushes -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-websocket</artifactId>
-        </dependency>
 
         <!-- Persistence -->
         <dependency>
@@ -128,32 +111,7 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Notifications: email over SMTP (app.notifications.email.provider=smtp) -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-mail</artifactId>
-        </dependency>
 
-        <!-- Media: images in Amazon S3 (AWS SDK v2; locally S3Mock from deploy/compose) -->
-        <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>s3</artifactId>
-        </dependency>
-        <!-- Media: image processing. Thumbnailator resizes (and applies the EXIF orientation), TwelveMonkeys reads
-             JPEGs that the JDK cannot (CMYK, broken markers), webp-imageio reads and writes WebP (libwebp, bundled
-             for macOS, Linux and Windows) -->
-        <dependency>
-            <groupId>net.coobird</groupId>
-            <artifactId>thumbnailator</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.twelvemonkeys.imageio</groupId>
-            <artifactId>imageio-jpeg</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.github.usefulness</groupId>
-            <artifactId>webp-imageio</artifactId>
-        </dependency>
 
         <!-- Payments and Balances: Stripe, test mode first. Imported only in <module>.infrastructure.gateway.stripe;
              the rest of the code knows only the in-house gateway ports -->

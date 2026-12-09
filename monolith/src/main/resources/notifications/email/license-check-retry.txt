@@ -1,9 +1,0 @@
-Subject: Please check your driver's license again
-
-Hi {firstName},
-
-we couldn't verify your driver's license yet. {hint}
-
-You can try again here: {appUrl}/account/verification
-
-The Car Sharing team

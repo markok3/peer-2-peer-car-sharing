@@ -9,12 +9,12 @@
  * <p>
  * Slice 5: hosts' payout accounts ({@code PayoutAccount}, opened at the provider, embedded onboarding) and payouts
  * ({@code Payout}, one transfer per released earning). Keeps each host's email from Hosts' events ({@code PayoutHost},
- * context map decisions v1: Hosts is upstream, Balances never asks it) and implements Hosts' port
- * {@code hosts.PayoutReadiness}.
+ * context map decisions v1: Hosts is upstream, Balances never asks it) and answers Hosts' port
+ * {@code hosts.PayoutReadiness} over {@code /internal/v1/payout-readiness} (migration step 10).
  */
 @ApplicationModule(
         displayName = "Balances",
-        allowedDependencies = {"shared", "payments :: events", "booking :: events", "hosts", "hosts :: events"}
+        allowedDependencies = {"shared", "payments :: events", "booking :: events", "hosts :: events"}
 )
 package com.carsharing.balances;
 
