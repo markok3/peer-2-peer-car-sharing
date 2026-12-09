@@ -8,6 +8,7 @@ import com.carsharing.hosts.domain.model.UploadedImage;
 import com.carsharing.hosts.domain.model.ImageId;
 import com.carsharing.hosts.domain.model.ImageUrls;
 import com.carsharing.hosts.domain.repository.UploadedImageRepository;
+import com.carsharing.shared.domain.ServiceUnavailableException;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.PhoneNumber;
 import com.carsharing.hosts.application.dto.HostAccountResponse;
@@ -277,11 +278,21 @@ public class HostAccountServiceImpl implements IHostAccountService {
 
     /**
      * The response, with what is still missing. Only an onboarding host needs Balances' answer on the payout account;
-     * reading an active host's own account never waits on Balances (context map decisions v1).
+     * reading an active host's own account never waits on Balances (context map decisions v1). When Balances does not
+     * answer (a separate service since migration step 10) the payout account is shown as not ready yet, so opening the
+     * account, reading it and the other onboarding steps still work; only {@link #activate} needs the real answer.
      */
     private HostAccountResponse respond(HostAccount host) {
-        boolean payoutAccountReady = !host.isOnboarding() || payoutReadiness.isReady(host.getId().value());
-        return mapper.toResponse(host, payoutAccountReady);
+        return mapper.toResponse(host, !host.isOnboarding() || payoutAccountReadyAsFarAsKnown(host));
+    }
+
+    private boolean payoutAccountReadyAsFarAsKnown(HostAccount host) {
+        try {
+            return payoutReadiness.isReady(host.getId().value());
+        } catch (ServiceUnavailableException e) {
+            log.warn("Showing host {}'s payout account as not ready: {}", host.getId().value(), e.getMessage());
+            return false;
+        }
     }
 
     private HostAccount load(UUID hostId) {
