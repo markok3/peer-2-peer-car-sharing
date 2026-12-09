@@ -327,7 +327,7 @@ app:
     owned-modules: ${EVENTS_OWNED_MODULES:}
     inbound:
       enabled: ${EVENTS_INBOUND_ENABLED:true}
-      topics: ${EVENTS_INBOUND_TOPICS:carsharing.media.images,carsharing.audit.staff-actions}
+      topics: ${EVENTS_INBOUND_TOPICS:carsharing.media.images}     # the staff actions go to Support since step 7
       group-id: ${EVENTS_INBOUND_GROUP_ID:}     # empty: carsharing-<spring.application.name>
       read-attempts: 3                          # then <topic>.dlt
     # Step 6: failed listener entries are sent again with a growing pause (FailedListenersRetryJob), not only on a
@@ -338,11 +338,12 @@ app:
       max-backoff: PT1H
       max-attempts: 10
 
-  # Staff audit log (D10): "jpa" keeps it here in audit.staff_actions; "kafka" (extracted services) sends each entry
-  # to carsharing.audit.staff-actions through the outbox, for the deployable that keeps the log.
+  # Staff audit log (D10): "jpa" keeps it here in audit.staff_actions; "kafka" sends each entry to
+  # carsharing.audit.staff-actions through the outbox, for the deployable that keeps the log: the support service
+  # since step 7 (for a rollback: jpa, and the relay reads the topic again).
   audit:
     staff-actions:
-      sink: ${STAFF_ACTIONS_SINK:jpa}
+      sink: ${STAFF_ACTIONS_SINK:kafka}
 
   # Strangler toggle: app.modules.<module>.enabled=false leaves the module's beans out (its tables stay) and stops
   # sending its events. Every module is on unless switched off here or by the environment
@@ -356,6 +357,8 @@ app:
       enabled: ${APP_MODULES_MESSAGING_ENABLED:false}     # the community service runs it (step 6)
     reviews:
       enabled: ${APP_MODULES_REVIEWS_ENABLED:false}       # the community service runs it (step 6)
+    support:
+      enabled: ${APP_MODULES_SUPPORT_ENABLED:false}       # the support service runs it (step 7)
 
 springdoc:
   swagger-ui:
