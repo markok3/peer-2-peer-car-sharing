@@ -38,6 +38,7 @@
         <module>services/media</module>
         <module>services/notifications</module>
         <module>services/community</module>
+        <module>services/support</module>
     </modules>
 
     <properties>
