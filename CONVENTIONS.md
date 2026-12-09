@@ -24,6 +24,7 @@ This file is the source of truth for how code in this project is structured. Fol
 | Object storage | Amazon S3 through the AWS SDK for Java v2 (`software.amazon.awssdk:s3`, BOM); locally S3Mock in Docker |
 | Image processing | Thumbnailator (resize, EXIF orientation), TwelveMonkeys `imageio-jpeg`, `webp-imageio` (libwebp, WebP read/write) |
 | Messaging | Spring Modulith `spring-modulith-events-kafka`; Kafka 4.4 (one KRaft node) and kafbat kafka-ui in Docker (section 28) |
+| Shared counters | Redis 8 in Docker (Spring Data Redis): the gateway's rate limits, wrong-password counts, WebSocket tickets (section 29) |
 | API docs | springdoc-openapi (Swagger UI at `/swagger-ui.html`, "Authorize" with a bearer token) |
 | Tests | **None.** This project does not have tests; do not add test code or test dependencies. |
 
@@ -115,7 +116,7 @@ One security setup for the whole application, in the shared kernel. No module ha
 - **Name, email and password are changed through our API, not Keycloak's screens** (`docs/accounts/account-settings-v1-in-app-identity-changes.md`). Keycloak stays the login store; the account modules change it through the port `shared.security.ILoginAccounts` (adapter `shared.infrastructure.security.keycloak.KeycloakLoginAccounts`: Admin REST API with the confidential client `carsharing-api-admin` per realm, client-credentials token cached; config `app.security.keycloak.*`, bound by `LoginAccountsConfig`). Since migration step 10 these classes live only in the accounts service (step 11 removed the monolith's copy), not in the platform library; `LoginAccountsUnavailableException` is a `ServiceUnavailableException` (503). Set the client up with `scripts/keycloak-admin-clients.sh` (idempotent; the realm files only apply on a first import).
   - Each module keeps the rule in its aggregate (`changeName`, `requestEmailChange`, `confirmEmailChange`, `cancelEmailChange`, `passwordChanged`), changes Keycloak after the aggregate accepted the change and saves last, so a Keycloak failure (503, `LoginAccountsUnavailableException`) leaves the account unchanged.
   - Email changes wait for a link: `PendingEmailChange` (new email, SHA-256 of a random 32-byte token, 24 h) on the account; the raw token only travels in `…EmailChangeRequested` to Notifications. Confirming changes the email, username and `emailVerified` in Keycloak (409 there becomes a `newEmail` field error).
-  - Sensitive changes need the current password, checked by `ICurrentPasswordCheck` (password grant through the realm's password-only direct grant flow, the session is logged out at once; 5 wrong passwords in 15 minutes per account → 429 with `Retry-After`, in memory). A password change signs out every other session of the account (the token's `sid` is kept).
+  - Sensitive changes need the current password, checked by `ICurrentPasswordCheck` (password grant through the realm's password-only direct grant flow, the session is logged out at once; 5 wrong passwords in 15 minutes per account → 429 with `Retry-After`, counted in Redis so every replica agrees; without Redis the check goes on uncounted). A password change signs out every other session of the account (the token's `sid` is kept).
 - **Refresh tokens** are rotated and single-use (`revokeRefreshToken`, max reuse 0). The frontend refreshes them; the API only ever sees access tokens (5 minutes).
 
 ## 5. Project layout
@@ -337,7 +338,7 @@ Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `doc
 - **Generic subdomain.** `media` stores images and knows nothing about cars, listings, renters or hosts; it depends only on `shared`. Other modules keep image ids (`UUID`), never files or foreign keys. From `media.events.ImageProcessed` (published after every processing, upsert by `imageId`, ignore a lower `specVersion`) they may store the permanent URLs of **public** images in their own entities, and keep `imageId` + `uploaderId` to check that a caller attaches only their own images. Private images (`url = null`) are stored by id only and read through Media.
 - **Own table** `media.images` (aggregate `Image`): uploader (kind + id), access (`PUBLIC`/`PRIVATE`), status `AWAITING_UPLOAD → UPLOADED → READY | REJECTED`, declared and detected format, master size, keys, variants (JSONB), `spec_version`. Image bytes never go into the database.
 - **Upload:** `POST /api/v1/media/images` announces 1..20 files (all-or-nothing) and returns one presigned PUT ticket per file; the browser uploads straight to S3; `POST /images/{id}/completion` checks the stored size and registers `ImageUploaded`. Creating several new `Image`s in one transaction is a documented exception to "one aggregate per transaction" (new, independent aggregates).
-- **Processing** is asynchronous (`ImageProcessingListener` on Media's internal events in `domain.event`): sniff the format from the content, refuse > 50 MP before decoding, apply EXIF orientation, strip all metadata by re-encoding, write a WebP master and the variants of `VariantSpec.CURRENT` (thumbnail 320, small 640, medium 1280, large 1920; never enlarged). Bad files are `REJECTED` (permanent); storage errors are thrown so the event publication is retried.
+- **Processing** is asynchronous (`ImageProcessingListener` on Media's internal events in `domain.event`): sniff the format from the content, refuse > 50 MP before decoding, apply EXIF orientation, strip all metadata by re-encoding, write a WebP master and the variants of `VariantSpec.CURRENT` (thumbnail 320, small 640, medium 1280, large 1920; never enlarged). Bad files are `REJECTED` (permanent); storage errors are thrown so the event publication is retried. At most `app.media.processing-megapixels` (default 50) are decoded at once (a fair semaphore, one permit per megapixel, about 8 MB of heap each); more uploads wait their turn, so a batch of photos can't run the service out of memory (`docs/media/media-processing-memory-v1-cluster-oom.md`).
 - **Keys are deterministic:** `uploads/<id>` (raw, expired after a day), `masters/<id>.webp`, `public/<id>/v<spec>/<variant>.webp`, `private/<id>/v<spec>/<variant>.webp` (variants immutable, cached forever). To resize existing images, bump `VariantSpec.CURRENT` and call `POST /api/v1/admin/media/reprocessing` (STAFF).
 - **Ports:** `application.port.IObjectStorage` (adapter `infrastructure.storage.S3ObjectStorage`, AWS SDK v2) and `application.port.IImageProcessor` (adapter `infrastructure.processing.ImageIoImageProcessor`). Configuration `app.media.*` (`MediaProperties`); static keys only locally, the IAM role in AWS.
 - **Reads:** the bucket is private. Public variants have permanent URLs: `app.media.public-base-url` (CloudFront serving only `public/*` in production, S3Mock locally) + key, built by the domain interface `PublicImageUrls`. Private images get presigned GET URLs (1 hour) and only for their uploader and staff (`Image.isViewableBy`); never store those.
@@ -431,8 +432,8 @@ Plan and scenarios: `docs/messaging/messaging-v1-plan.md`, then `docs/messaging/
 - **Aggregates:** `Conversation` (both `Participant`s with their read marker, `lastSequence`, inbox preview, trips; `post`, `recordBookingNews`, `markRead` forward only and never past the last message, `unreadFor`, `ensureParticipant`) and `Message` (sequence 1, 2, 3... per conversation, text 1-2000 characters or a notice, `reactions` JSONB: one per participant, only `Reaction.ALLOWED`, none on notices). Actors are `Actor(role, accountId)`; staff are refused.
 - **Photos (v2):** a message is text (1-2000 characters), photos or both; at most 10 photos (`Message.MAX_PHOTOS`), each image once, only the sender's own. Photos are Media `PUBLIC` images (like inspection photos). A message keeps only the image ids (`Message.photoIds`, JSONB; the V51 column `photos` is no longer mapped). `ParticipantImage` (`messaging.participant_images`, `READY` with size and URLs or `REJECTED`) is the local copy of Media's answers (`ImageProcessed`, `ImageRejected`; `MediaEventsListener`, bean `messagingMediaEventsListener`). **How a photo shows is worked out whenever a message is read or pushed** (`Message.photosAsShown` → `ShownPhoto`: `PROCESSING` while Media's answer hasn't arrived, `READY`, or `REJECTED` also when the image is not the sender's own), so the message and Media's answer may arrive in either order. When a `ParticipantImage` changes it publishes `ParticipantImageChanged`; after commit `ParticipantImagesListener` (bean `messagingParticipantImagesListener`) → `IParticipantImageService.imageKnown` pushes `MESSAGE_UPDATED` for that uploader's messages still waiting (`awaitingPhotos`, a hint only), and a message committed later is pushed by its own `MessageSent` with the image already known. The frontend never lets a photo go back to processing (`keepKnownPhotos`). A photo-only message previews as "📷 Photo" / "📷 N photos".
 - **Events:** published `ConversationStarted`, `MessageSent` (`messaging.events`); internal `ConversationRead`, `MessageReactionChanged`, `MessagePhotosChanged`, `ParticipantImageChanged` (`domain.event`). `MessagingRealtimeListener` pushes the first five after commit.
-- **Real time:** STOMP over a plain WebSocket at `/ws` (`infrastructure.config.MessagingWebSocketConfig`, simple broker, heartbeats 10 s). The frontend keeps tokens on the server, so the browser authenticates the CONNECT frame with a **single-use ticket** (header `ticket`, 30 s) from `POST /api/v1/messaging/realtime-tickets` (`InMemoryRealtimeTickets`, `StompTicketChannelInterceptor`). Clients may only subscribe to `/user/queue/messaging` and never SEND; every command is REST. Pushes are `RealtimeEvent {type, conversationId, payload}`: `MESSAGE_SENT`, `REACTION_CHANGED`, `MESSAGE_UPDATED` (a photo processed or rejected), `CONVERSATION_READ`, `PRESENCE_CHANGED`, `CONVERSATION_STARTED`; principal names are `renter:<id>` / `host:<id>`. The frontend keeps one connection open on every page while a renter or host is signed in (v2), so new chats and messages arrive wherever they are (badges and toasts).
-- **Presence** (`InMemoryPresenceTracker`, port `IPresence`): online while an account has an open session (tabs count once), "last seen" when the last closes; changes go to the counterparts of its conversations. Tickets, presence and the broker are in memory: one API instance only (Redis and a broker relay behind the same ports to scale out).
+- **Real time:** STOMP over a plain WebSocket at `/ws` (`infrastructure.config.MessagingWebSocketConfig`, simple broker, heartbeats 10 s). The frontend keeps tokens on the server, so the browser authenticates the CONNECT frame with a **single-use ticket** (header `ticket`, 30 s) from `POST /api/v1/messaging/realtime-tickets` (`RedisRealtimeTickets`, `StompTicketChannelInterceptor`). Clients may only subscribe to `/user/queue/messaging` and never SEND; every command is REST. Pushes are `RealtimeEvent {type, conversationId, payload}`: `MESSAGE_SENT`, `REACTION_CHANGED`, `MESSAGE_UPDATED` (a photo processed or rejected), `CONVERSATION_READ`, `PRESENCE_CHANGED`, `CONVERSATION_STARTED`; principal names are `renter:<id>` / `host:<id>`. The frontend keeps one connection open on every page while a renter or host is signed in (v2), so new chats and messages arrive wherever they are (badges and toasts).
+- **Presence** (`InMemoryPresenceTracker`, port `IPresence`): online while an account has an open session (tabs count once), "last seen" when the last closes; changes go to the counterparts of its conversations. Tickets are in Redis (`RedisRealtimeTickets`, `GETDEL`, so any replica redeems them); presence and the broker are in memory: one instance only until a broker relay (then presence moves to Redis behind the same port).
 - **API** (`ConversationController`, RENTER or HOST): `GET /api/v1/conversations`, `GET /{id}`, `GET /with/{counterpartId}`, `GET /{id}/messages?before={sequence}&limit=` (cursor = sequence, oldest to newest, `hasMore`, `oldestSequence`), `POST /{id}/messages` (`{text?, photoIds?}`), `PUT|DELETE /{id}/messages/{messageId}/reaction`, `PUT /{id}/read-marker`.
 - Not built: files other than images, editing or removing messages, typing indicators, emails or push notifications about messages (listen to `MessageSent`).
 
@@ -777,6 +778,12 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
   falling back to a 503 in the `ErrorResponse` shape (`FallbackController`). Every answer carries `X-Trace-Id`.
   Pooled connections idle for 15 s are dropped; the services keep idle connections 60 s
   (`server.tomcat.keep-alive-timeout`), so the gateway never sends on a connection a service already closed (step 11).
+- **Rate limits** (`docs/architecture/redis-rate-limits-v1.md`): `RequestRateLimiter` with Redis token buckets, keyed by
+  `RateLimitConfig.accountOrAddressKeyResolver` (the token's issuer and `sub`, else the client address from
+  `X-Forwarded-For`, `app.rate-limits.trusted-proxies`). Every route: 20/s, burst 60 (`RATE_LIMIT_DEFAULT_*`);
+  stricter routes listed first in `application.yml` (search, upload announcements, password and email changes).
+  Over the limit: 429 with `Retry-After` (`RetryAfterFilter`). Redis down: requests go through. A new expensive
+  endpoint gets its own route with a bucket, above the service's general route.
 - **Services behind it** set `server.forward-headers-strategy: framework`, expose `/actuator/health/liveness` and
   `/readiness` (public), and get OpenTelemetry from the platform library: traces and logs over OTLP when
   `OTLP_EXPORT_ENABLED=true` (`OTLP_TRACES_URL`, `OTLP_LOGS_URL`), one trace from the gateway through the service.
@@ -790,9 +797,25 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
   chart per deployable on the library chart `carsharing-common` (Deployment, Service, the deployable's own Secret
   `<name>-secrets` from `secrets` or `existingSecret`), `carsharing-platform` (shared ConfigMap, Ingress, and locally
   Postgres with one database per service, Kafka, Keycloak, S3Mock, smtp4dev). A new service gets a chart and an entry in
-  `postgres.databases` and `local-cluster.sh`. `local-cluster.sh` installs the services one at a time. Checked on k3s in
+  `postgres.databases` and `local-cluster.sh`. The JVM heap is `jvm.maxRamPercentage` of the memory limit (default 60;
+  Media 50 with 1536 Mi): at 75 % the media service was OOM-killed processing photos. `local-cluster.sh` installs the services one at a time. Checked on k3s in
   Docker (Ingress on :8070); production hardening (Strimzi, CloudNativePG, NetworkPolicies, HPA, dashboards) is the
   next iteration. k9s is installed for monitoring (context `carsharing-k3s`).
+- **The whole app on one address** (`migration-step-12-kubernetes-v2-frontend-one-address.md`): the web app runs in
+  the cluster (chart `frontend`, image from the frontend repo's `Dockerfile`) and the Ingress sends `/api/auth` and
+  every unrouted path to it, `/api` and `/ws` to the gateway, `/auth` to Keycloak. **One value, `global.appPublicUrl`**,
+  decides Keycloak's public URL and issuer (`<appPublicUrl>/auth`), the login theme's links, `AUTH_URL`, CORS, the
+  WebSocket origin and the image URLs; the realm files read it as `${CARSHARING_APP_URL:http://localhost:3000}`
+  (Compose sets the same variable). Never hard-code `localhost:3000` or `:8070` anywhere else. The gateway drops
+  `Cookie` before the services and accepts 64 KB of headers (the web app's login cookies); its WebSocket origins are
+  `CORS_ALLOWED_ORIGINS`. Provider keys for a local cluster come from `.env.local` through `deploy/k8s/local-secrets.sh`
+  (`deploy/k8s/local-secrets/`, ignored by Git).
+- **The staff console in the cluster** (`migration-step-12-kubernetes-v3-staff-console.md`): chart `staff` (image
+  `carsharing/staff` from the staff repo's `Dockerfile`) with its own Ingress on its own host, **`global.staffPublicUrl`**
+  (locally `http://staff.localhost:8070`), so its login cookies stay apart and production can put an allow-list on it
+  alone. It calls the gateway (`API_INTERNAL_BASE_URL`) and Keycloak by Service name; the same value is the staff
+  realm's redirect (`${CARSHARING_STAFF_APP_URL:http://localhost:3001}`) and Notifications' `STAFF_APP_URL`.
+  An upgrade of `carsharing-platform` must repeat `--set keycloak.themeJarHostPath=...`, or Keycloak loses the theme.
 
 ## 30. Platform plumbing for services (microservices step 3)
 
@@ -851,7 +874,7 @@ As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-s
 - **Community** (`services/community`, port 8084, database `carsharing_community` with the schemas `messaging` and
   `reviews`): Messaging and Reviews, routes `/api/v1/conversations/**`, `/messaging/**`, `/car-reviews/**`,
   `/renter-reviews/**`, `/trip-reviews/**`, `/admin/trip-reviews/**` and the WebSocket `/ws`; one instance only
-  (presence, tickets and the STOMP broker are in memory, D5 part two not done). Reads bookings, media images,
+  (presence and the STOMP broker are in memory, D5 part two not done; tickets are in Redis). Reads bookings, media images,
   host-accounts and the two contact topics; publishes `carsharing.reviews.trip-reviews` (Notifications) and its staff
   actions.
 - **Support** (`services/support`, port 8086, database `carsharing_support`): support cases (routes
@@ -872,7 +895,7 @@ As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-s
 - **Accounts** (`services/accounts`, port 8089, database `carsharing_accounts` with the schemas `renters` and `hosts`):
   renter and host accounts, their logins in Keycloak (`ILoginAccounts`), the license check and the hosts' phone codes,
   routes `/api/v1/renters/**`, `/hosts/**`, `/admin/renters/**`, `/admin/hosts/**`, `/webhooks/license-checks`,
-  `/dev/fake-license-checks/**`. One replica (the wrong-password throttle is in memory). Publishes the account topics,
+  `/dev/fake-license-checks/**`. Wrong-password counts are in Redis, so it can run more than one replica. Publishes the account topics,
   the compacted contact topics and the email change topics; reads media images. Asks Balances (Trips) whether an
   onboarding host's payout account is ready (`hosts.infrastructure.balances.HttpPayoutReadiness`, D3: circuit breaker
   `balances`; activation fails closed with 503, the account's own responses show the payout account as not ready).

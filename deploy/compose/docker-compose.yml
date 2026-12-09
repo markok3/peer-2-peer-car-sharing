@@ -144,6 +144,24 @@ services:
       retries: 10
       start_period: 20s
 
+  # Redis: the gateway's rate limits (token buckets), the accounts service's wrong-password counts and the community
+  # service's WebSocket tickets, shared by every replica. Short-lived counters only, nothing that must survive a loss
+  # (append-only file on, so a restart keeps the counts). redis-cli: docker exec -it car-sharing-redis redis-cli
+  redis:
+    image: redis:${REDIS_VERSION:-8-alpine}
+    container_name: car-sharing-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-ttl"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
   # Web UI for Kafka (kafbat/kafka-ui, the maintained fork of provectus kafka-ui): topics, messages with their keys
   # and headers, consumer groups. http://localhost:8085 (8080 is the API). No login: local development only.
   kafka-ui:
@@ -179,4 +197,5 @@ volumes:
   smtp4dev-data:
   s3mock-data:
   kafka-data:
+  redis-data:
   otel-lgtm-data:
