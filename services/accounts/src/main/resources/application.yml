@@ -1,0 +1,247 @@
+# The accounts service (migration step 10, docs/architecture/migration-step-10-accounts-service-v1.md): renter and
+# host accounts (Renters, Hosts), their logins in Keycloak (name, email and password changes), the driver's license
+# check and the hosts' phone codes. Asks Balances whether a host can be paid (D3). Same conventions as the monolith's
+# application.yml; only what the accounts need.
+spring:
+  application:
+    name: accounts                 # also the consumer group (carsharing-accounts) and the service name in traces
+  config:
+    import:
+      - optional:file:../../.env.local[.properties]
+      - optional:file:.env.local[.properties]
+
+  # Its own database and user (D7): carsharing_accounts, created by deploy/compose/postgres/init/03-...
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing_accounts}
+    username: ${DB_USER:carsharing_accounts}
+    password: ${DB_PASSWORD:carsharing}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+      org:
+        hibernate:
+          envers:
+            audit_table_suffix: _aud
+            revision_field_name: rev
+            revision_type_field_name: revtype
+            store_data_at_delete: true
+
+  # Its own Flyway history: V1 the platform tables (shared-lib/platform/migration-template), V2 the renters schema and
+  # V3 the hosts schema (the monolith's baselines, unedited). New migrations continue at V4 here.
+  flyway:
+    locations: classpath:db/migration
+
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+      # A listener whose transaction fails at commit (two copies of one account inserted at once, an optimistic-lock
+      # conflict) rolls back its own "failed" mark and stays PROCESSING. After 2 minutes such an entry counts as
+      # failed, so app.events.retry sends it again (by then the copy exists: an update, latest wins).
+      staleness:
+        processing: PT2M
+        check-interval: PT30S
+      externalization:
+        enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
+
+  # The service's own identity for /internal/** calls (D13): client credentials of carsharing-accounts in the
+  # services realm (scripts/keycloak-services-realm.sh). Secrets only from the environment outside local development.
+  security:
+    oauth2:
+      client:
+        registration:
+          services:
+            provider: services
+            client-id: ${SERVICE_CLIENT_ID:carsharing-accounts}
+            client-secret: ${SERVICE_CLIENT_SECRET:carsharing-accounts-dev-secret}
+            authorization-grant-type: client_credentials
+        provider:
+          services:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}/realms/services/protocol/openid-connect/token
+
+  # Balances' payout readiness over HTTP (PayoutReadinessClient, D3). Balances stays in the monolith (the future
+  # Trips service; step 8 skipped, D17). Asked only while a host is onboarding.
+  http:
+    serviceclient:
+      balances:
+        base-url: ${BALANCES_URL:http://localhost:8081}
+        connect-timeout: 500ms
+        read-timeout: 1s
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: carsharing-accounts
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 2000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        linger.ms: 5
+        reconnect.backoff.max.ms: 30000
+    admin:
+      fail-fast: false
+      operation-timeout: 5s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
+        reconnect.backoff.max.ms: 30000
+
+server:
+  port: ${SERVER_PORT:8089}
+  forward-headers-strategy: framework
+
+app:
+  # Tokens are checked like in the monolith; the gateway answers CORS.
+  security:
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
+    keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+    audience: carsharing-api
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+    # Changing names, emails and passwords in Keycloak (ILoginAccounts): the confidential client carsharing-api-admin
+    # of each user realm (scripts/keycloak-admin-clients.sh).
+    keycloak:
+      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+      client-id: ${KEYCLOAK_API_ADMIN_CLIENT_ID:carsharing-api-admin}
+      client-secrets:
+        renters: ${KEYCLOAK_RENTERS_API_ADMIN_SECRET:renters-api-admin-dev-secret}
+        hosts: ${KEYCLOAK_HOSTS_API_ADMIN_SECRET:hosts-api-admin-dev-secret}
+      timeout: 10s
+
+  # Hosts: the mobile number is confirmed with a code (CONVENTIONS.md section 15).
+  hosts:
+    phone-verification:
+      provider: ${PHONE_VERIFICATION_PROVIDER:fake}     # fake | twilio
+      # Local development only ("fake"): every code is this value (scripts/seed-demo.sh uses 000000). Empty =
+      # random codes, written to the log.
+      fixed-code: ${PHONE_VERIFICATION_FIXED_CODE:000000}
+      locale: ${PHONE_VERIFICATION_LOCALE:en}           # language of the Twilio Verify text
+      twilio:
+        account-sid: ${TWILIO_ACCOUNT_SID:}
+        auth-token: ${TWILIO_AUTH_TOKEN:}
+        verify-service-sid: ${TWILIO_VERIFY_SERVICE_SID:}
+
+  # Renters: the automatic driver's license check (CONVENTIONS.md section 15). "fake" serves a local page with Approve /
+  # Ask to retry; "veriff" opens a Veriff session and receives its decision at /api/v1/webhooks/license-checks.
+  renters:
+    license-verification:
+      provider: ${LICENSE_VERIFICATION_PROVIDER:fake}   # fake | veriff
+      # Local development: every renter's license counts as verified on their first login (and when a check is
+      # started), without any provider. On by default here; set LICENSE_AUTO_VERIFY=false to try the check flow,
+      # and always false in production.
+      auto-verify: ${LICENSE_AUTO_VERIFY:true}
+      app-url: ${APP_URL:http://localhost:3000}
+      api-url: ${API_URL:http://localhost:8080}
+      veriff:
+        base-url: ${VERIFF_BASE_URL:https://stationapi.veriff.com}
+        api-key: ${VERIFF_API_KEY:}
+        shared-secret: ${VERIFF_SHARED_SECRET:}
+
+  event-topics:
+    partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}
+    short-retention: 1d          # email change links expire after 24 h; the records with them need not stay longer
+    short-retention-topics:
+      - carsharing.renters.email-change-requests
+      - carsharing.hosts.email-change-requests
+    # Contact snapshots (step 0b), keyed by account id, compacted: the latest of every account is kept for good.
+    compacted-topics:
+      - carsharing.renters.renter-contacts
+      - carsharing.hosts.host-contacts
+
+  # The accounts service sends Renters' and Hosts' events (the account topics, the compacted contact topics and the
+  # email change requests) and reads, from its start, only Media's images (the hosts' uploaded photos).
+  events:
+    owned-modules: renters,hosts
+    inbound:
+      enabled: ${EVENTS_INBOUND_ENABLED:true}
+      topics:
+        - carsharing.media.images
+    retry:
+      enabled: ${EVENTS_RETRY_ENABLED:true}
+
+  # Staff actions on accounts (/api/v1/admin/renters, /admin/hosts) go to the support service's audit log (D10).
+  audit:
+    staff-actions:
+      sink: ${STAFF_ACTIONS_SINK:kafka}
+
+# The balances circuit breaker and retry (HttpPayoutReadiness): one more try after a timeout or a 5xx, then the
+# breaker counts it; at half the last 10 calls failing (at least 5) it opens for 30 s and onboarding answers 503.
+resilience4j:
+  circuitbreaker:
+    instances:
+      balances:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+  retry:
+    instances:
+      balances:
+        max-attempts: 2
+        wait-duration: 200ms
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers,circuitbreakerevents
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 30s
+
+# The staleness check (spring.modulith.events.staleness) logs every 30 s at INFO that it found nothing.
+logging:
+  level:
+    org.springframework.modulith.events.core.DefaultEventPublicationRegistry: WARN
