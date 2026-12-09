@@ -64,7 +64,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
-                                "/actuator/health", "/actuator/info").permitAll()
+                                "/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness",
+                                "/actuator/info").permitAll()
                         // The ID verification provider's decisions (signed, checked in the renters module) and the
                         // fake provider's page for local development (only served when app.renters.license-verification.provider=fake).
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/license-checks").permitAll()
