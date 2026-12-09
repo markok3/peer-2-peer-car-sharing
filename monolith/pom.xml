@@ -37,6 +37,39 @@
             <groupId>com.carsharing</groupId>
             <artifactId>carsharing-media-events</artifactId>
         </dependency>
+        <!-- Events of the modules the notifications service follows (migration step 5) -->
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-renters-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-hosts-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-listing-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-booking-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-payments-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-claims-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-reviews-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-support-events</artifactId>
+        </dependency>
 
         <!-- Web and validation -->
         <dependency>
