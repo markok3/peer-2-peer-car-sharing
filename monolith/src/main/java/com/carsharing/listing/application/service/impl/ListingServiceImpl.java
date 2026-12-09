@@ -11,6 +11,7 @@ import com.carsharing.listing.application.dto.SetMonthlyTripsRequest;
 import com.carsharing.listing.domain.model.ImageId;
 import com.carsharing.listing.domain.repository.HostImageRepository;
 import com.carsharing.listing.domain.repository.HostProfileRepository;
+import com.carsharing.shared.domain.ServiceUnavailableException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Year;
@@ -54,6 +55,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,6 +63,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Use cases of the Listing module. Takes request records, returns response records; mapping to and from the
  * domain happens here (MapStruct), so controllers never see aggregates. Orchestrates; the rules live in {@link Listing}.
  */
+@Slf4j
 @Service
 @Transactional
 @RequiredArgsConstructor
@@ -278,9 +281,16 @@ public class ListingServiceImpl implements IListingService {
         if (Objects.isNull(search.period()) || matches.isEmpty()) {
             return matches;
         }
-        Set<UUID> taken = availability.unavailableListingIds(
-                matches.stream().map(match -> match.listing().getId().value()).toList(),
-                search.period().startDate(), search.period().endDate());
+        Set<UUID> taken;
+        try {
+            taken = availability.unavailableListingIds(
+                    matches.stream().map(match -> match.listing().getId().value()).toList(),
+                    search.period().startDate(), search.period().endDate());
+        } catch (ServiceUnavailableException bookingDidNotAnswer) {
+            // D2: the search still answers; the dates are checked when the renter books.
+            log.warn("Searching without the date filter: {}", bookingDidNotAnswer.getMessage());
+            return matches.stream().map(ListingMatch::datesUnchecked).toList();
+        }
         return matches.stream().filter(match -> !taken.contains(match.listing().getId().value())).toList();
     }
 
