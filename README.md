@@ -91,7 +91,7 @@ docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-com
 ```
 
 Every answer carries `X-Trace-Id`; in Grafana (Explore → Tempo) it shows the request through the gateway and the
-services. The Helm charts in `deploy/k8s` are a skeleton (see its README); the Kubernetes setup comes last.
+services. Every deployable also has a Helm chart in `deploy/k8s`; its README installs them on a local Kubernetes cluster.
 
 Realm files are imported only when the realm does not exist yet. After changing them, start Keycloak with a fresh
 database: `docker compose -f deploy/compose/docker-compose.yml down -v` (this also wipes the app database).

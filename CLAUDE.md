@@ -12,7 +12,7 @@ This file is the source of truth for how code in this project is structured. Fol
 | Modularity | Spring Modulith 2.2.x (via `spring-modulith-bom`) |
 | Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `contracts/*`, `gateway`, `services/*`), Maven wrapper (`./mvnw`); run a service with `./mvnw -pl services/trips -am spring-boot:run` (section 5) |
 | Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the services (Trips on 8081, the others on 8082 to 8089; sections 29 and 31) |
-| Containers | Jib images `carsharing/gateway`, `carsharing/<service>` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm skeleton in `deploy/k8s` (Kubernetes itself is the migration's last step) |
+| Containers | Jib images `carsharing/gateway`, `carsharing/<service>` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm charts for every deployable in `deploy/k8s` (checked on a local k3s cluster in step 12; production hardening still to do) |
 | Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true` |
 | Database | PostgreSQL 18, run in Docker (`deploy/compose/`) |
 | Migrations | Flyway |
@@ -126,7 +126,7 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
 ├── deploy/compose/                           PostgreSQL, Keycloak, Kafka, S3Mock, smtp4dev, Grafana LGTM for local development (keycloak/realms:
 │                                             realm imports; docker-compose.apps.yml: the gateway and the services as containers;
 │                                             docker-compose.side-by-side.yml: a second Kafka, smtp4dev, Grafana and the apps for the microservices branch)
-├── deploy/k8s/                               Helm skeleton (carsharing-common library, carsharing-platform, gateway, monolith; step 12 renames it), section 29
+├── deploy/k8s/                               Helm: carsharing-common library, carsharing-platform, one chart per deployable, local-cluster.sh, section 29
 ├── gateway/src/main/java/com/carsharing/gateway   the API gateway (artifact carsharing-gateway), section 29
 ├── contracts/<module>-events                 events of an extracted service or of a module it follows, in their original
 │                                             package (section 31): media, renters, hosts, listing, booking, payments, claims, reviews, support,
@@ -786,8 +786,13 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
   (Grafana http://localhost:3030); the microservices branch side by side with
   `docker compose -f deploy/compose/docker-compose.side-by-side.yml --profile apps up -d` (gateway 8090, Trips
   8091, the other services 8092 to 8099, Grafana 3031).
-- **Kubernetes** (`deploy/k8s`, Helm like the course): written and checked once in step 2, the full setup is the
-  migration's last step (Marko, 2026-12-09). Until then nothing else needs a chart.
+- **Kubernetes** (`deploy/k8s`, Helm like the course; `docs/architecture/migration-step-12-kubernetes-v1.md`): one
+  chart per deployable on the library chart `carsharing-common` (Deployment, Service, the deployable's own Secret
+  `<name>-secrets` from `secrets` or `existingSecret`), `carsharing-platform` (shared ConfigMap, Ingress, and locally
+  Postgres with one database per service, Kafka, Keycloak, S3Mock, smtp4dev). A new service gets a chart and an entry in
+  `postgres.databases` and `local-cluster.sh`. `local-cluster.sh` installs the services one at a time. Checked on k3s in
+  Docker (Ingress on :8070); production hardening (Strimzi, CloudNativePG, NetworkPolicies, HPA, dashboards) is the
+  next iteration. k9s is installed for monitoring (context `carsharing-k3s`).
 
 ## 30. Platform plumbing for services (microservices step 3)
 
