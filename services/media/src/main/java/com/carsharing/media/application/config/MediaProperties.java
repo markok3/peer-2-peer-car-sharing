@@ -24,6 +24,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                          distribution in front of the bucket's {@code public/} prefix (e.g. https://images.example.com),
  *                          locally S3Mock's bucket URL (http://localhost:9090/carsharing-media). URLs built from it are
  *                          permanent and are stored by other modules, so change it only together with a redirect
+ * @param processingMegapixels how many megapixels may be decoded at once (about 8 MB of heap each while resizing);
+ *                          more uploads wait their turn. An image larger than the budget is processed alone
  */
 @ConfigurationProperties("app.media")
 public record MediaProperties(
@@ -36,10 +38,14 @@ public record MediaProperties(
         String secretAccessKey,
         @DefaultValue("10m") Duration uploadUrlTtl,
         @DefaultValue("1h") Duration downloadUrlTtl,
-        URI publicBaseUrl
+        URI publicBaseUrl,
+        @DefaultValue("50") int processingMegapixels
 ) {
 
     public MediaProperties {
         Objects.requireNonNull(publicBaseUrl, "app.media.public-base-url must be set");
+        if (processingMegapixels < 1) {
+            throw new IllegalArgumentException("app.media.processing-megapixels must be at least 1");
+        }
     }
 }
