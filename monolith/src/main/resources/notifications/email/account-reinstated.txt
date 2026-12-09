@@ -1,9 +1,0 @@
-Subject: Your account is open again
-
-Hi {firstName},
-
-our team lifted the restriction on your account. You can use the app as before.
-{note}
-
-The Car Sharing team
-{appUrl}

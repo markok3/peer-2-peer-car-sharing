@@ -10,9 +10,9 @@ This file is the source of truth for how code in this project is structured. Fol
 | Language | Java 25 |
 | Framework | Spring Boot 4.2.x |
 | Modularity | Spring Modulith 2.2.x (via `spring-modulith-bom`) |
-| Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `contracts/*`, `gateway`, `monolith`, `services/*`), Maven wrapper (`./mvnw`); run with `./mvnw -pl monolith -am spring-boot:run` (section 5) |
-| Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the monolith on 8081 (section 29) |
-| Containers | Jib images `carsharing/gateway`, `carsharing/monolith` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm skeleton in `deploy/k8s` (Kubernetes itself is the migration's last step) |
+| Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `contracts/*`, `gateway`, `services/*`), Maven wrapper (`./mvnw`); run a service with `./mvnw -pl services/trips -am spring-boot:run` (section 5) |
+| Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the services (Trips on 8081, the others on 8082 to 8089; sections 29 and 31) |
+| Containers | Jib images `carsharing/gateway`, `carsharing/<service>` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm skeleton in `deploy/k8s` (Kubernetes itself is the migration's last step) |
 | Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true` |
 | Database | PostgreSQL 18, run in Docker (`deploy/compose/`) |
 | Migrations | Flyway |
@@ -29,7 +29,7 @@ This file is the source of truth for how code in this project is structured. Fol
 
 ## 2. Architecture
 
-- **Modular monolith first.** One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
+- **Modular monolith first** (until migration step 11; since then eight deployables, section 31, each still a Spring Modulith application). One Spring Boot application built with Spring Modulith. Each bounded context is an application module. Modules stay independent enough to be extracted into separate microservices later.
 - **Modules:** `renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `claims`, `notifications`, `media`, `vehiclecatalog`, plus the `shared` kernel.
 - **Renter and host are separate accounts in separate bounded contexts**, like a delivery app's customer and courier apps. `renters` owns `RenterAccount` (with its `DriverLicense`); `hosts` owns `HostAccount` (hosts are independent contractors: `PayoutAccount`, accepted `ContractorAgreement`, ONBOARDING → ACTIVE). Each has its own Keycloak realm (login), ID (`RenterId`, `HostId` = the Keycloak `sub`), repository, service, endpoints (`/renters/me`, `/hosts/me`), schema and events. A renter account never becomes a host account or the other way around; one person who does both has two accounts. Only renters can book; only hosts can list. Never reintroduce a shared "member" or "user" type that mixes the two.
 - **Domain-Driven Design.** Bounded contexts (= modules), aggregates, entities, value objects, domain services, domain events, and a ubiquitous language per module.
@@ -112,7 +112,7 @@ One security setup for the whole application, in the shared kernel. No module ha
   | Is this the caller's own resource? | the application service now (pure ownership), or the aggregate when ownership is a business rule (`Listing.ensureOwnedBy`) |
   | Does the business allow it (verified license, active host, no overlap)? | the aggregate (`renter.ensureCanRent`, `host.ensureCanList`) |
 - **Account linking:** the first login calls `PUT /api/v1/renters/me` or `PUT /api/v1/hosts/me`, which opens the account with id = `sub` (idempotent; later calls copy name and email from the token).
-- **Name, email and password are changed through our API, not Keycloak's screens** (`docs/accounts/account-settings-v1-in-app-identity-changes.md`). Keycloak stays the login store; the account modules change it through the port `shared.security.ILoginAccounts` (adapter `shared.infrastructure.security.keycloak.KeycloakLoginAccounts`: Admin REST API with the confidential client `carsharing-api-admin` per realm, client-credentials token cached; config `app.security.keycloak.*`, bound by `LoginAccountsConfig`). Since migration step 10 these classes live in the accounts service (and the monolith, for the rollback), not in the platform library; `LoginAccountsUnavailableException` is a `ServiceUnavailableException` (503). Set the client up with `scripts/keycloak-admin-clients.sh` (idempotent; the realm files only apply on a first import).
+- **Name, email and password are changed through our API, not Keycloak's screens** (`docs/accounts/account-settings-v1-in-app-identity-changes.md`). Keycloak stays the login store; the account modules change it through the port `shared.security.ILoginAccounts` (adapter `shared.infrastructure.security.keycloak.KeycloakLoginAccounts`: Admin REST API with the confidential client `carsharing-api-admin` per realm, client-credentials token cached; config `app.security.keycloak.*`, bound by `LoginAccountsConfig`). Since migration step 10 these classes live only in the accounts service (step 11 removed the monolith's copy), not in the platform library; `LoginAccountsUnavailableException` is a `ServiceUnavailableException` (503). Set the client up with `scripts/keycloak-admin-clients.sh` (idempotent; the realm files only apply on a first import).
   - Each module keeps the rule in its aggregate (`changeName`, `requestEmailChange`, `confirmEmailChange`, `cancelEmailChange`, `passwordChanged`), changes Keycloak after the aggregate accepted the change and saves last, so a Keycloak failure (503, `LoginAccountsUnavailableException`) leaves the account unchanged.
   - Email changes wait for a link: `PendingEmailChange` (new email, SHA-256 of a random 32-byte token, 24 h) on the account; the raw token only travels in `…EmailChangeRequested` to Notifications. Confirming changes the email, username and `emailVerified` in Keycloak (409 there becomes a `newEmail` field error).
   - Sensitive changes need the current password, checked by `ICurrentPasswordCheck` (password grant through the realm's password-only direct grant flow, the session is logged out at once; 5 wrong passwords in 15 minutes per account → 429 with `Retry-After`, in memory). A password change signs out every other session of the account (the token's `sid` is kept).
@@ -124,9 +124,9 @@ One security setup for the whole application, in the shared kernel. No module ha
 peer-2-peer-car-sharing/                      a Maven multi-module build since migration step 1 (tag v1-modular-monolith = the single-module layout)
 ├── CONVENTIONS.md, README.md, pom.xml (carsharing-parent: versions, BOMs, plugin configuration), mvnw
 ├── deploy/compose/                           PostgreSQL, Keycloak, Kafka, S3Mock, smtp4dev, Grafana LGTM for local development (keycloak/realms:
-│                                             realm imports; docker-compose.apps.yml: the gateway and the monolith as containers;
+│                                             realm imports; docker-compose.apps.yml: the gateway and the services as containers;
 │                                             docker-compose.side-by-side.yml: a second Kafka, smtp4dev, Grafana and the apps for the microservices branch)
-├── deploy/k8s/                               Helm skeleton (carsharing-common library, carsharing-platform, gateway, monolith), section 29
+├── deploy/k8s/                               Helm skeleton (carsharing-common library, carsharing-platform, gateway, monolith; step 12 renames it), section 29
 ├── gateway/src/main/java/com/carsharing/gateway   the API gateway (artifact carsharing-gateway), section 29
 ├── contracts/<module>-events                 events of an extracted service or of a module it follows, in their original
 │                                             package (section 31): media, renters, hosts, listing, booking, payments, claims, reviews, support,
@@ -137,6 +137,8 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
 ├── services/support                          Support and the staff audit log (artifact carsharing-support, port 8086), section 31
 ├── services/catalog                          Listing, Favourites, the vehicle catalog (artifact carsharing-catalog, port 8088), section 31
 ├── services/accounts                         Renters and Hosts (artifact carsharing-accounts, port 8089), section 31
+├── services/trips                            Booking, Payments, Inspections, Damage claims, Balances (artifact carsharing-trips, port 8081):
+│                                             the monolith until step 11 (tag v1-modular-monolith and the ms-step tags keep its history)
 ├── shared-lib
 │   ├── kernel/src/main/java/com/carsharing/shared/domain      BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
 │   └── platform/src/main/java/com/carsharing/shared            the rest of the open shared kernel (one Modulith module "shared" with the kernel):
@@ -145,10 +147,11 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
 │       ├── audit                             AuditAwareImpl (who performs the action), Envers AuditRevision + listener
 │       ├── security                          AccountKind, AuthenticatedUser, @CurrentAccount, CurrentUser
 │       └── infrastructure/{config,security,messaging}  SharedMappingConfig, WebConfig, OpenApiConfig; SecurityConfig, converter, properties; Kafka externalization
-└── monolith/src/main                         the modular monolith (artifact carsharing-monolith), shrinking as modules move to services/
+└── services/<name>/src/main                  every service has the same shape (here the Trips service)
     ├── java/com/carsharing
-    │   ├── CarSharingApplication.java
-    │   ├── renters | hosts | listing | booking | inspections | payments | balances | favourites | messaging | reviews | support | claims | notifications | media | vehiclecatalog
+    │   ├── TripsApplication.java
+    │   ├── booking | inspections | payments | balances | claims   (other services: renters, hosts, listing, favourites, vehiclecatalog,
+    │   │                                                          media, notifications, messaging, reviews, support)
     │   │   ├── package-info.java             @ApplicationModule(allowedDependencies = ...)
     │   │   ├── events                        @NamedInterface("events"): published event records
     │   │   ├── api/controller
@@ -157,13 +160,13 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
     │   │   └── infrastructure                technical adapters of the module (storage, providers, repository fragments)
     └── resources
         ├── application.yml
-        └── db/migration/{shared,renters,hosts,listing,booking,inspections,payments,balances,favourites,messaging,reviews,support,claims,notifications,media}
+        └── db/migration/{shared,booking,inspections,payments,balances,claims}   (other services: platform/ + their schemas)
 ```
 
-- Package names never change when code moves between Maven modules (plan v1, rule 9). A library never depends on the monolith.
-- `./mvnw -DskipTests package` builds everything; `./mvnw -pl monolith -am spring-boot:run` builds the libraries and runs
-  the monolith (`spring-boot.run.skip` is true everywhere but in deployables). `.env.local` is read from `monolith/`
-  or the repository root.
+- Package names never change when code moves between Maven modules (plan v1, rule 9). A library never depends on a service.
+- `./mvnw -DskipTests package` builds everything; `./mvnw -pl services/trips -am spring-boot:run` builds the libraries
+  and runs the Trips service (`spring-boot.run.skip` is true everywhere but in deployables). `.env.local` is read from
+  the service's folder or the repository root.
 
 ## 6. Records
 
@@ -282,14 +285,14 @@ public class Booking extends BaseAggregateRoot { ... }
 - **One schema per module** (`renters`, `hosts`, `listing`, `booking`, `inspections`, `payments`, `balances`, `favourites`, `messaging`, `reviews`, `support`, `claims`, `media`, `notifications`) plus `audit`, which holds only `audit.revisions` (when and who of each Envers revision); each module's `_aud` history tables live in its own schema. Notifications' schema holds only its contact copies (section 13a).
 - Kafka (`apache/kafka`, one KRaft node, `localhost:9092`, auto-creation off) and kafbat kafka-ui (http://localhost:8085) carry the externalized events (section 28).
 S3Mock (`adobe/s3mock`, port 9090, bucket `carsharing-media` created on start) stands in for Amazon S3 locally; only `app.media.*` differs between S3Mock and AWS. A module's entities map only to its own schema (`@Table(schema = "...")`). No joins, views or foreign keys across module schemas.
-- Flyway migrations live in `monolith/src/main/resources/db/migration/<module>/`. Version numbers are global (`V16__...`, `V17__...`), whatever the folder. Never edit an applied migration; add a new one.
-- **Baselines (migration step 1, fresh database):** the old history V1..V167 was squashed into `shared/V1__platform_baseline.sql` (`audit` schema, `public.event_publication`) and one `<module>/V<n>__<module>_baseline.sql` per module schema (V2 renters ... V15 media), so each module takes one file to its service. New migrations start at V16 (step 3: `shared/V16__shedlock_and_messaging_inbox.sql`, step 6: `reviews/V17__reviews_trip_copies.sql`, step 7: `support/V18__support_trip_copies.sql`, next free V19). The old migrations (and the version ranges in section 16) are in Git history (tag `v1-modular-monolith`).
+- Flyway migrations live in `services/<service>/src/main/resources/db/migration/<module>/` (each service its own history, section 31). In the Trips service version numbers are global (`V16__...`, `V17__...`), whatever the folder. Never edit an applied migration; add a new one.
+- **Baselines (migration step 1, fresh database):** the old history V1..V167 was squashed into `shared/V1__platform_baseline.sql` (`audit` schema, `public.event_publication`) and one `<module>/V<n>__<module>_baseline.sql` per module schema (V2 renters ... V15 media), so each module takes one file to its service. New migrations start at V16 (step 3: `shared/V16__shedlock_and_messaging_inbox.sql`, step 6: `reviews/V17__reviews_trip_copies.sql`, step 7: `support/V18__support_trip_copies.sql`, step 11: `shared/V19__retire_extracted_module_schemas.sql` renames the departed modules' schemas to `retired_<module>`, next free in Trips V20). The old migrations (and the version ranges in section 16) are in Git history (tag `v1-modular-monolith`).
 - Credentials come from environment variables (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) with local defaults in `application.yml` and `deploy/compose/.env.example`.
 
 ## 13. Notifications
 
-Since migration step 5 Notifications runs as its own service (`services/notifications`, section 31); the module is
-switched off in the monolith. Change Notifications in the service only.
+Since migration step 5 Notifications runs as its own service (`services/notifications`, section 31); its code left
+the monolith in step 11. Change Notifications in the service only.
 
 - **Own contact copies, no queries** (migration step 0b, section 13a). Events carry ids (role-specific: `renterId`, `hostId`); when Notifications sends, it reads its own copy of the account's contact (`notifications.recipient_contacts`, `notifications.agent_contacts`), filled from the owners' snapshot events. Before step 0b it was stateless and asked the owners.
 - **Looking up recipients:** through its own ports `application.port.IRecipientDirectory` and `IAgentDirectory`, implemented by `infrastructure.directory.CopiedRecipientDirectory` / `CopiedAgentDirectory` over the copies (`RecipientContact.toRecipient()` builds the `Recipient` value object). A message whose recipient has no copy yet (a welcome email can arrive before the account's first snapshot) fails as a transient `NotificationDeliveryException`; `application.job.UndeliveredNotificationsJob` resubmits Notifications' failed event publications (`app.notifications.retry.*`: every 15 s, pause doubling up to 1 h, at most 10 attempts, then parked as FAILED in `event_publication`).
@@ -326,8 +329,8 @@ Plan: `docs/architecture/microservices-migration-plan-v1.md` (D1), as built: `do
 
 ## 14. Media (images)
 
-Since migration step 4 Media runs as its own service (`services/media`, section 31); the module below is switched off
-in the monolith and its events live in `contracts/media-events`. Change Media in the service only.
+Since migration step 4 Media runs as its own service (`services/media`, section 31); the module's code left the
+monolith in step 11 and its events live in `contracts/media-events`. Change Media in the service only.
 
 Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `docs/media/media-module-v2-permanent-public-urls.md` (keep later iterations as new `-v3-...` files).
 
@@ -342,7 +345,7 @@ Design and reasons: `docs/media/media-module-v1-presigned-s3-webp.md`, then `doc
 ## 15. Listing a car step by step
 
 Since migration step 9 Listing, Favourites (section 18) and the vehicle catalog run in the catalog service
-(`services/catalog`, section 31); the modules are switched off in the monolith. Change them in the service only.
+(`services/catalog`, section 31); the modules' code left the monolith in step 11. Change them in the service only.
 
 Design and reasons: `docs/listing/listing-wizard-v1-step-by-step.md` (keep later iterations as new `-v2-...` files).
 
@@ -420,7 +423,7 @@ Design and reasons: `docs/favourites/favourites-v1-saved-cars.md` (keep later it
 ## 19. Messaging (renter and host chat)
 
 Since migration step 6 Messaging and Reviews run in the community service (`services/community`, section 31); the
-modules are switched off in the monolith. Change them in the service only.
+modules' code left the monolith in step 11. Change them in the service only.
 
 Plan and scenarios: `docs/messaging/messaging-v1-plan.md`, then `docs/messaging/messaging-v2-photos-and-live-new-chats.md` (keep later iterations as new `-v3-...` files).
 
@@ -507,7 +510,7 @@ searched area show in search). Everything is the host's choice per car.
 ## 25. Support (in-app support cases and the staff console)
 
 Since migration step 7 Support runs as its own service (`services/support`, section 31) and keeps the staff audit log;
-the module is switched off in the monolith. Change Support in the service only.
+its code left the monolith in step 11. Change Support in the service only.
 
 Research and plans: `docs/support/support-system-v1-research.md`, `support-system-v2-plan-in-app-messaging.md`, then
 `support-system-v3-separate-staff-app.md`, `support-system-v4-domain-driven-research.md`, then
@@ -761,25 +764,28 @@ extracted and nothing reads the topics yet: Kafka only mirrors events, so later 
 
 As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterations as new `-v2-...` files).
 
-- **The gateway is the only way in.** `gateway/` (Spring Cloud Gateway Server WebFlux) listens on 8080; the monolith
-  runs on 8081 (`SERVER_PORT`). Routes: `/ws` and `/api/v1/**` to `MONOLITH_URL` (Swagger too). Later services get a
-  more specific route above the `/api/v1/**` catch-all and their own `<SERVICE>_URL`. `/internal/**` is always 404
+- **The gateway is the only way in.** `gateway/` (Spring Cloud Gateway Server WebFlux) listens on 8080; the Trips
+  service runs on 8081 (`SERVER_PORT`), the others on their own ports. Each service has a route with its own paths and
+  `<SERVICE>_URL` (`TRIPS_URL`, `MEDIA_URL`, ...). Since step 11 there is no catch-all: a path no route names is a 404
+  at the gateway, so a new endpoint under a new path needs its route. `/internal/**` is always 404
   (`InternalPathsFilter`): service-to-service endpoints never go through the gateway.
 - **Tokens:** the gateway checks signature, expiry, issuer (the same three realms) and audience and answers 401 for a
   bad token; requests without one go on. It decides no roles: every service keeps its own `SecurityConfig` rules.
-- **CORS** is answered by the gateway (`CORS_ALLOWED_ORIGINS`); the monolith still answers it too, for the rollback
-  (monolith alone on 8080), and `DedupeResponseHeader` keeps one header. New services answer no CORS.
+- **CORS** is answered by the gateway (`CORS_ALLOWED_ORIGINS`); the Trips service still answers it too, for the rollback
+  (Trips alone on 8080, as the monolith ran), and `DedupeResponseHeader` keeps one header. New services answer no CORS.
 - **Resilience:** connect 1 s, response 30 s, GET retried on 502/503/504, a Resilience4j circuit breaker per route
   falling back to a 503 in the `ErrorResponse` shape (`FallbackController`). Every answer carries `X-Trace-Id`.
+  Pooled connections idle for 15 s are dropped; the services keep idle connections 60 s
+  (`server.tomcat.keep-alive-timeout`), so the gateway never sends on a connection a service already closed (step 11).
 - **Services behind it** set `server.forward-headers-strategy: framework`, expose `/actuator/health/liveness` and
   `/readiness` (public), and get OpenTelemetry from the platform library: traces and logs over OTLP when
   `OTLP_EXPORT_ENABLED=true` (`OTLP_TRACES_URL`, `OTLP_LOGS_URL`), one trace from the gateway through the service.
 - **Images** are built with Jib (no Dockerfiles): set `jib.skip` false and `jib.image.name` in a deployable's pom.
-- **Running:** IDE as before (monolith alone on 8080, or 8081 plus `./mvnw -pl gateway spring-boot:run`); containers
+- **Running:** IDE (each service with `./mvnw -pl services/<name> -am spring-boot:run`, plus `./mvnw -pl gateway spring-boot:run`); containers
   with `docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.apps.yml up -d`
   (Grafana http://localhost:3030); the microservices branch side by side with
-  `docker compose -f deploy/compose/docker-compose.side-by-side.yml --profile apps up -d` (gateway 8090, monolith
-  8091, Grafana 3031).
+  `docker compose -f deploy/compose/docker-compose.side-by-side.yml --profile apps up -d` (gateway 8090, Trips
+  8091, the other services 8092 to 8099, Grafana 3031).
 - **Kubernetes** (`deploy/k8s`, Helm like the course): written and checked once in step 2, the full setup is the
   migration's last step (Marko, 2026-12-09). Until then nothing else needs a chart.
 
@@ -788,21 +794,21 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
 As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a new service uses it:
 `shared-lib/platform/README.md` (keep later iterations as new `-v2-...` files).
 
-- **Owned modules:** `app.events.owned-modules` (empty = every module, the monolith; a module switched off with
+- **Owned modules:** `app.events.owned-modules` (empty = every module, as the monolith ran; a module switched off with
   `app.modules.<module>.enabled=false` is never owned) limits which events a deployable
   sends to Kafka and which topics it creates; the shared kernel is always owned. Relayed events are never sent back.
-- **Inbound relay (inbox):** `app.events.inbound.enabled` / `.topics` (off in the monolith). `InboundEventRelay` reads
+- **Inbound relay (inbox):** `app.events.inbound.enabled` / `.topics` (off when a deployable runs every module). `InboundEventRelay` reads
   the topics (group `carsharing-<spring.application.name>`), stores `event-id` in `public.messaging_inbox` and
   republishes the event in-process in one transaction, so `@ApplicationModuleListener`s work unchanged. Unknown types
   are skipped; unreadable records go to `<topic>.dlt` after 3 tries; other failures are retried without limit.
 - **ShedLock:** every `@Scheduled` job also has `@SchedulerLock(name = "<module>.<Job>", lockAtMostFor = ...)`
   (`public.shedlock`, database time). A new job needs one too, with `lockAtMostFor` well above its run time.
 - **Module switch:** `app.modules.<module>.enabled=false` leaves the module's beans out (its tables stay); used to
-  switch a module off in the monolith once its service runs.
+  switch a module off in the monolith once its service ran (until step 11 removed their code).
 - **Staff audit log port (D10):** `StaffActionRecorder` → `shared.audit.IStaffActionSink`
   (`app.audit.staff-actions.sink`): `jpa` writes `audit.staff_actions` and stores `StaffActionRecorded` arriving from
   the others; `kafka` publishes `StaffActionRecorded` to `carsharing.audit.staff-actions` through the outbox. Since
-  step 7 the support service keeps the log (`jpa`, reads the topic) and every other deployable, the monolith included,
+  step 7 the support service keeps the log (`jpa`, reads the topic) and every other deployable, Trips included,
   sends (`kafka`); `GET /api/v1/admin/audit-log` is routed to Support.
 - **New services:** Flyway starts from `shared-lib/platform/migration-template/V1__platform.sql`; HTTP clients follow
   the README's conventions (`@HttpExchange`, `spring.http.serviceclient.<target>.*`, Resilience4j, client-credentials
@@ -812,27 +818,28 @@ As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a ne
 
 As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-step-5-notifications-service-v1.md`,
 `migration-step-6-community-service-v1.md`, `migration-step-7-support-service-v1.md`,
-`migration-step-9-catalog-service-v1.md`, `migration-step-10-accounts-service-v1.md` (step 8, Balances as a service,
-skipped: D17)
+`migration-step-9-catalog-service-v1.md`, `migration-step-10-accounts-service-v1.md`,
+`migration-step-11-trips-service-v1.md` (step 8, Balances as a service, skipped: D17)
 (keep later iterations as new `-v2-...` files).
 
 - **One deployable per service** in `services/<name>`: application class in `com.carsharing`, a copy of the module's
   packages (names never change), its own `application.yml`, Jib image `carsharing/<name>`, a route in the gateway
-  above the catch-all and `<NAME>_URL`. How to set one up: `shared-lib/platform/README.md`.
+  with its paths (no catch-all since step 11) and `<NAME>_URL`. How to set one up: `shared-lib/platform/README.md`.
 - **Its events** move to `contracts/<name>-events` (`git mv`, same package); producer and consumers depend on that jar.
-  So do the events of the modules it listens to (step 5: eight libraries); the monolith depends on all of them.
+  So do the events of the modules it listens to (step 5: eight libraries); Trips depends on those it publishes or listens to.
 - **Its own database and user** (`carsharing_<name>`, `deploy/compose/postgres/init/03-create-service-databases.sh`)
   and Flyway history: `db/migration/platform/V1__platform.sql` from the template, then its schema's baseline as V2.
-  Its migrations continue there, never in the monolith.
-- **In the monolith:** `app.modules.<name>.enabled: false` and the relay on for the service's topics; the listeners
-  stay as they are. The module's code stays switched off for the rollback until the step's finish removes it.
+  Its migrations continue there, never in another service.
+- **In the monolith (steps 4 to 10):** `app.modules.<name>.enabled: false` and the relay on for the service's topics;
+  the listeners stayed as they were. Step 11 removed the switched-off code (the step tags keep it for a rollback) and
+  archived its schemas as `retired_<module>` (`V19`).
 - **No data moves** (Marko, 2026-12-09): from step 5 on a service starts on an empty database, without cutover or
   copy scripts; local copies fill from the compacted topics. Only Media's data was moved
   (`scripts/cutover-media-service.sh`, kept as history).
 - **Stuck listener entries:** a service whose listeners are fed by the relay sets
   `spring.modulith.events.staleness.processing` and resubmits its failed entries (`shared-lib/platform/README.md`).
 - **Media** (`services/media`, port 8082, database `carsharing_media`): publishes `carsharing.media.images`, sends its
-  staff actions over Kafka to the monolith's audit log, listens to nothing.
+  staff actions over Kafka to the audit log (Support's since step 7), listens to nothing.
 - **Notifications** (`services/notifications`, port 8083, database `carsharing_notifications`, no HTTP API, no gateway
   route): reads 14 topics (56 event types, the three contact topics from the start), sends emails and texts,
   publishes nothing.
@@ -847,13 +854,13 @@ skipped: D17)
   the platform template, append-only). Reads bookings (its trip copies), media images, the account and contact topics,
   trip payments, claim charges, security deposits, payouts, damage claims and `carsharing.audit.staff-actions`;
   publishes `carsharing.support.*` (Notifications). Asks Listing over HTTP (below).
-- **Failed listener entries** are sent again by the platform's `FailedListenersRetryJob` (`app.events.retry`, on in the
-  monolith, Community and Support; Notifications has its own job), stale `PROCESSING` entries count as failed after
+- **Failed listener entries** are sent again by the platform's `FailedListenersRetryJob` (`app.events.retry`, on in
+  Trips, Community and Support; Notifications has its own job), stale `PROCESSING` entries count as failed after
   `spring.modulith.events.staleness.processing` (2 minutes).
 - **Catalog** (`services/catalog`, port 8088, database `carsharing_catalog` with the schemas `listing` and
   `favourites`): Listing, Favourites and the vehicle catalog, routes `/api/v1/listings/**`, `/admin/listings/**`,
   `/favourites/**`, `/vehicle-catalog/**`. Reads host accounts and media images; publishes
-  `carsharing.listing.listings` (the monolith's relay reads it for Booking's copies). Answers Support's listed cars on
+  `carsharing.listing.listings` (Trips' relay reads it for Booking's copies). Answers Support's listed cars on
   `/internal/v1/listed-cars` (Support's `LISTING_URL` points here) and asks Booking which cars are free
   (`listing.infrastructure.booking.HttpListingAvailability`: 300 ms, circuit breaker `booking`, no retry; when Booking
   does not answer, search hits carry `datesChecked: false`).
@@ -861,13 +868,21 @@ skipped: D17)
   renter and host accounts, their logins in Keycloak (`ILoginAccounts`), the license check and the hosts' phone codes,
   routes `/api/v1/renters/**`, `/hosts/**`, `/admin/renters/**`, `/admin/hosts/**`, `/webhooks/license-checks`,
   `/dev/fake-license-checks/**`. One replica (the wrong-password throttle is in memory). Publishes the account topics,
-  the compacted contact topics and the email change topics; reads media images. Asks Balances (monolith) whether an
+  the compacted contact topics and the email change topics; reads media images. Asks Balances (Trips) whether an
   onboarding host's payout account is ready (`hosts.infrastructure.balances.HttpPayoutReadiness`, D3: circuit breaker
   `balances`; activation fails closed with 503, the account's own responses show the payout account as not ready).
-  The monolith's relay reads the account and contact topics (Booking, Balances, Damage claims).
-- **When the monolith starts reading a topic it used to publish** (a module moved out), set its consumer group to the
-  end of that topic first, with the monolith stopped (`kafka-consumer-groups.sh --reset-offsets --to-latest`), so it
-  does not replay its own old events (step 10: an old `RenterTerminated` would end trips again).
+  Trips' relay reads the account and contact topics (Booking, Balances, Damage claims).
+- **When a deployable starts reading a topic it used to publish** (a module moved out), or reads under a new group
+  name, set its consumer group to the end of those topics first, with it stopped
+  (`kafka-consumer-groups.sh --reset-offsets --to-latest`), so it does not replay its own old events (step 10: an old
+  `RenterTerminated` would end trips again; step 11: the group `carsharing-monolith` became `carsharing-trips`).
+- **Trips** (`services/trips`, port 8081, the monolith's database, `carsharing` / `carsharing_ms_s1` side by side):
+  Booking, Payments, Trip inspections, Damage claims and Balances, what the monolith became in step 11 (grouping v2
+  keeps them together: they call each other on write paths). Routes `/api/v1/bookings`, `/car-calendars`,
+  `/host-calendars`, `/host-performance`, `/trip-inspections`, `/car-damages`, `/payments`, `/claims`, `/balances`,
+  their `/admin/...` paths and `/webhooks/payments|payout-accounts`. Answers `/internal/v1/car-availability` (catalog)
+  and `/internal/v1/payout-readiness` (accounts). Publishes the booking, payment, inspection, claim and balance topics;
+  reads listings, accounts, contacts and media images.
 - **Service-to-service queries (D13, first in step 7):** the owner answers on `/internal/v1/**` (Listing:
   `InternalListedCarsController`, `GET /internal/v1/listed-cars/{listingId}`, through `listing.ListedCars`; Booking:
   `InternalCarAvailabilityController`, `POST /internal/v1/car-availability`, step 9; Balances:
