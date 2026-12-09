@@ -138,8 +138,8 @@ app:
       - carsharing.support.agent-contacts
 
   # Support sends its own events (cases, agents' contacts) and reads, from their start: Booking's (its trip copies),
-  # Media's (photos in cases), the account topics (standing) and the contact topics (names and emails), Payments' and
-  # Balances' (internal cases), Damage claims' and the claim charges and deposits (a case follows each claim), and the
+  # Media's (photos in cases), the account topics (standing) and the contact topics (names and emails), Payments' (also the
+  # mileage charges, extra mileage v1) and Balances' (internal cases), Damage claims' and the claim charges and deposits (a case follows each claim), and the
   # staff actions of every other deployable (the staff audit log, D10).
   events:
     owned-modules: support
@@ -155,6 +155,7 @@ app:
         - carsharing.payments.trip-payments
         - carsharing.payments.claim-charges
         - carsharing.payments.security-deposits
+        - carsharing.payments.mileage-charges
         - carsharing.balances.payouts
         - carsharing.claims.damage-claims
         - carsharing.audit.staff-actions

@@ -1,0 +1,12 @@
+Subject: Receipt: {amount} for extra kilometres in the {carName}
+
+Hi {firstName},
+
+Your trip in the {carName} went {extraKm} km over its kilometre allowance. {chargeLine}
+
+The odometer readings and the charge are on your trip's page: {appUrl}/trips/{bookingId}
+
+If the readings look wrong, you can dispute the charge there. Our team then compares the check-in and check-out photos
+and refunds you if the charge was too high.
+
+The Car Sharing team

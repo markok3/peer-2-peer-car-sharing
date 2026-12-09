@@ -1,0 +1,10 @@
+Subject: Your renter paid {amount} for extra kilometres in the {carName}
+
+Hi {firstName},
+
+The trip in your {carName} went {extraKm} km over the kilometre allowance you set, and the renter paid {amount} for it.
+It's added to your earnings, less our usual fee, and paid out like the trip.
+
+See the trip: {appUrl}/host/trips/{bookingId}
+
+The Car Sharing team

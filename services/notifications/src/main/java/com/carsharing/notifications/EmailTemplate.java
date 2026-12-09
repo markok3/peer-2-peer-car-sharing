@@ -119,6 +119,23 @@ public enum EmailTemplate {
     DEPOSIT_KEPT_FOR_CLAIM_RENTER("deposit-kept-for-claim-renter", "carName", "amount", "claimId"),
     /** Security deposit v1: the deposit paid the damage claim, all or part of it. */
     DEPOSIT_APPLIED_RENTER("deposit-applied-renter", "carName", "appliedLine", "remainderLine"),
+    /** Extra mileage v1: the trip went over its km allowance and the renter pays it on the trip page. */
+    MILEAGE_DUE_RENTER("mileage-due-renter", "carName", "extraKm", "includedKm", "drivenKm", "feePerKm", "amount",
+            "disputeUntil", "bookingId"),
+    /** Extra mileage v1: the extra km were paid (charged automatically or on the trip page): the renter's receipt. */
+    MILEAGE_CHARGED_RENTER("mileage-charged-renter", "carName", "extraKm", "amount", "chargeLine", "bookingId"),
+    /** Extra mileage v1: the automatic charge didn't work; the renter pays on the trip page. */
+    MILEAGE_CHARGE_FAILED_RENTER("mileage-charge-failed-renter", "carName", "extraKm", "amount", "reason",
+            "bookingId"),
+    /** Extra mileage v1: the renter paid for the extra km; the host earns it. */
+    MILEAGE_CHARGED_HOST("mileage-charged-host", "carName", "extraKm", "amount", "bookingId"),
+    /** Extra mileage v1: the renter disputes the extra km charge; our team decides. */
+    MILEAGE_DISPUTED_HOST("mileage-disputed-host", "carName", "extraKm", "amount", "bookingId"),
+    /** Extra mileage v1: our team decided the renter's dispute. */
+    MILEAGE_DISPUTE_DECIDED_RENTER("mileage-dispute-decided-renter", "carName", "outcomeLine", "noteLine",
+            "bookingId"),
+    /** Extra mileage v1: our team decided the renter's dispute (the host's copy). */
+    MILEAGE_DISPUTE_DECIDED_HOST("mileage-dispute-decided-host", "carName", "outcomeLine", "noteLine", "bookingId"),
     /** The requester's case reached support ({@code casePath}: the case page of the renter's or host's app). */
     SUPPORT_CASE_RECEIVED("support-case-received", "subject", "casePath"),
     /** An agent answered in the case thread. */
@@ -154,7 +171,9 @@ public enum EmailTemplate {
                  DAMAGE_CLAIM_DECIDED_HOST, DAMAGE_CLAIM_DECIDED_RENTER, DAMAGE_CLAIM_WITHDRAWN_RENTER,
                  CLAIM_PAYMENT_REMINDER_RENTER, CLAIM_PAYMENT_OVERDUE_RENTER, CLAIM_AUTO_CHARGE_FAILED_RENTER,
                  CLAIM_AUTO_CHARGED_RENTER, CLAIM_COVERED_HOST, DEPOSIT_HELD_RENTER, DEPOSIT_RENEWAL_FAILED_RENTER,
-                 DEPOSIT_RELEASED_RENTER, DEPOSIT_KEPT_FOR_CLAIM_RENTER, DEPOSIT_APPLIED_RENTER ->
+                 DEPOSIT_RELEASED_RENTER, DEPOSIT_KEPT_FOR_CLAIM_RENTER, DEPOSIT_APPLIED_RENTER,
+                 MILEAGE_DUE_RENTER, MILEAGE_CHARGED_RENTER, MILEAGE_CHARGE_FAILED_RENTER, MILEAGE_CHARGED_HOST,
+                 MILEAGE_DISPUTED_HOST, MILEAGE_DISPUTE_DECIDED_RENTER, MILEAGE_DISPUTE_DECIDED_HOST ->
                     EmailCategory.ACCOUNT;
             default -> EmailCategory.TRIP_UPDATES;
         };

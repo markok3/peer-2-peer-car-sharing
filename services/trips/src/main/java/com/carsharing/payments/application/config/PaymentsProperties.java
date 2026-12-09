@@ -23,6 +23,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param claimCollection    how unpaid damage claims are collected (claims v3); the defaults are
  *                           {@link ClaimCollectionPolicy#V1}, shorter times only for trying it out locally
  * @param deposit            how security deposits are held and let go (security deposit v1)
+ * @param mileage            charges for extra kilometres (extra mileage v1)
  */
 @ConfigurationProperties("app.payments")
 public record PaymentsProperties(
@@ -33,12 +34,21 @@ public record PaymentsProperties(
         @DefaultValue Stripe stripe,
         @DefaultValue("100") BigDecimal goodwillAgentLimit,
         @DefaultValue ClaimCollection claimCollection,
-        @DefaultValue Deposit deposit
+        @DefaultValue Deposit deposit,
+        @DefaultValue Mileage mileage
 ) {
+
+    /**
+     * {@code app.payments.mileage.*} (extra mileage v1).
+     *
+     * @param disputeWindow how long after the charge was opened (the trip's end) the renter may dispute it
+     */
+    public record Mileage(@DefaultValue("14d") Duration disputeWindow) {
+    }
 
     /** The collection policy in force: {@link ClaimCollectionPolicy#V1}'s terms with these times. */
     public ClaimCollectionPolicy claimCollectionPolicy() {
-        return new ClaimCollectionPolicy(ClaimCollectionPolicy.V2.termsVersion(), claimCollection.remindAfter(),
+        return new ClaimCollectionPolicy(ClaimCollectionPolicy.V3.termsVersion(), claimCollection.remindAfter(),
                 claimCollection.overdueAfter(), claimCollection.retryAfter(), claimCollection.maxAutoAttempts(),
                 claimCollection.escalateAfter(), claimCollection.coverAfter());
     }

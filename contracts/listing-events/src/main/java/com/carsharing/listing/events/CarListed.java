@@ -23,6 +23,9 @@ import org.springframework.modulith.events.Externalized;
  * @param pickupInstructions how to find the car there, {@code null} when the host gave none
  * @param delivery           how the host delivers the car (delivery v1), {@code null} when not at all
  * @param securityDeposit    what renters leave on their card (security deposit v1), {@code null} for none
+ * @param dailyMileageLimit  kilometres included per trip day (extra mileage v1), {@code null} for unlimited and in
+ *                           events from before
+ * @param extraKmFee         the fee per kilometre over the trip's allowance, {@code null} for unlimited
  */
 @Externalized("carsharing.listing.listings::#{listingId()}")
 public record CarListed(
@@ -43,16 +46,20 @@ public record CarListed(
         Double pickupLongitude,
         String pickupInstructions,
         DeliveryOptions delivery,
-        Money securityDeposit
+        Money securityDeposit,
+        Integer dailyMileageLimit,
+        Money extraKmFee
 ) implements DomainEvent {
 
     public static CarListed of(UUID listingId, UUID hostId, Money dailyPrice, String bookingMode,
                                long advanceNoticeHours, int minTripDays, int maxTripDays, String carName,
                                String thumbnailUrl, String city, String pickupAddress, Double pickupLatitude,
                                Double pickupLongitude, String pickupInstructions,
-                               DeliveryOptions delivery, Money securityDeposit) {
+                               DeliveryOptions delivery, Money securityDeposit, Integer dailyMileageLimit,
+                               Money extraKmFee) {
         return new CarListed(UUID.randomUUID(), Instant.now(), listingId, hostId, dailyPrice, bookingMode,
                 advanceNoticeHours, minTripDays, maxTripDays, carName, thumbnailUrl, city, pickupAddress,
-                pickupLatitude, pickupLongitude, pickupInstructions, delivery, securityDeposit);
+                pickupLatitude, pickupLongitude, pickupInstructions, delivery, securityDeposit, dailyMileageLimit,
+                extraKmFee);
     }
 }

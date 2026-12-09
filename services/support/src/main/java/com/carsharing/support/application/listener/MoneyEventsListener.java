@@ -1,6 +1,8 @@
 package com.carsharing.support.application.listener;
 
 import com.carsharing.balances.events.PayoutFailed;
+import com.carsharing.payments.events.MileageChargeDisputed;
+import com.carsharing.payments.events.MileageChargeRefundFailed;
 import com.carsharing.payments.events.TripPaymentDisputed;
 import com.carsharing.payments.events.TripPaymentRefundFailed;
 import com.carsharing.support.application.service.IInternalCaseService;
@@ -40,6 +42,32 @@ public class MoneyEventsListener {
                         + "the bank decides. Send evidence in the payment provider's dashboard. Trip payment %s, "
                         + "renter %s, dispute %s.").formatted(money(event.amountMinor(), event.currency()),
                         reason(event.reason()), event.tripPaymentId(), event.renterId(), event.disputeId()));
+    }
+
+    /** Extra mileage v1: the renter disputes what a trip's extra kilometres cost; our team decides. */
+    @ApplicationModuleListener
+    void on(MileageChargeDisputed event) {
+        internalCases.openForEvent(event.eventId(), RequesterKind.RENTER, event.renterId(), CaseTopic.PAYMENTS,
+                "Extra mileage disputed: %s".formatted(money(event.amountMinor(), event.currency())), event.bookingId(),
+                ("The renter disputes the extra mileage charge of %s for %s (%s). Odometer at pick-up %d km, at "
+                        + "return %d km: %d km driven, %d km included, %d km extra. The renter says: \"%s\". "
+                        + "Compare the check-in and check-out photos, then decide on the trip's page in the staff "
+                        + "console (the amount the renter owes, 0 to the full charge); any refund goes back to the "
+                        + "renter's card. Host %s.").formatted(money(event.amountMinor(), event.currency()),
+                        Objects.requireNonNullElse(event.carName(), "the car"),
+                        event.paid() ? "already paid" : "not paid yet", event.pickUpOdometerKm(),
+                        event.returnOdometerKm(), event.drivenKm(), event.includedKm(), event.extraKm(),
+                        event.reason(), event.hostId()));
+    }
+
+    /** Extra mileage v1: a decided mileage refund didn't reach the renter's card. */
+    @ApplicationModuleListener
+    void on(MileageChargeRefundFailed event) {
+        internalCases.openForEvent(event.eventId(), RequesterKind.RENTER, event.renterId(), CaseTopic.PAYMENTS,
+                "Mileage refund failed: %s".formatted(money(event.amountMinor(), event.currency())), event.bookingId(),
+                ("The bank refused to refund %s of an extra mileage charge to the renter's card (reason: %s). The "
+                        + "renter is still owed this money.").formatted(money(event.amountMinor(), event.currency()),
+                        reason(event.reason())));
     }
 
     @ApplicationModuleListener

@@ -38,6 +38,13 @@ public enum EntryType {
     DEPOSIT_APPLIED,
     /** What the claim didn't need of a taken deposit went back to the renter's card. */
     DEPOSIT_REFUNDED,
+    /**
+     * A renter paid for a trip's extra kilometres (extra mileage v1): split like a trip's charge into our fee and the
+     * host's pending share.
+     */
+    MILEAGE_CHARGED,
+    /** Part or all of a mileage charge went back to the renter after a dispute: taken back like a trip refund. */
+    MILEAGE_REFUNDED,
     /** A correction by staff (staff tools come later). */
     ADJUSTMENT
 }

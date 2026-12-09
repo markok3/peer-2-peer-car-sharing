@@ -48,6 +48,7 @@ public interface HostEarningRepository extends Repository<HostEarning, HostEarni
     List<HostEarningId> findPayable();
 
     /** Earnings in this state whose dispute window ended by {@code now}, oldest first. */
-    @Query("select e.id from HostEarning e where e.status = :status and e.releaseOn <= :now order by e.releaseOn")
+    @Query("select e.id from HostEarning e where e.status = :status and e.releaseOn <= :now"
+            + " and e.heldForReview = false order by e.releaseOn")
     List<HostEarningId> findDue(EarningStatus status, Instant now);
 }

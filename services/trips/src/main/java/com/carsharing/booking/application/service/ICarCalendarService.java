@@ -7,6 +7,7 @@ import com.carsharing.booking.domain.model.BookingTerms;
 import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
+import com.carsharing.booking.domain.model.MileageTerms;
 import com.carsharing.shared.domain.Money;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -36,6 +37,9 @@ public interface ICarCalendarService {
 
     /** Security deposit v1: the host changed what renters leave on their card ({@code null} for none). */
     void securityDepositChanged(ListingId listingId, Money deposit);
+
+    /** Extra mileage v1: the car's kilometres a day and fee per extra km; {@code null} terms for unlimited. */
+    void mileageChanged(ListingId listingId, MileageTerms terms);
 
     void summaryChanged(ListingId listingId, CarSummary summary);
 

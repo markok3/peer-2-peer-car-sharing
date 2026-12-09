@@ -105,6 +105,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/payments/me/**").hasRole(RENTER)
                         // Security deposit v1: the trip's renter or host (checked in the service)
                         .requestMatchers(HttpMethod.GET, "/api/v1/payments/trip-deposits/**").hasAnyRole(RENTER, HOST)
+                        // Extra mileage v1: a trip's charge for extra kilometres, its renter or host (checked in the service)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payments/mileage-charges",
+                                "/api/v1/payments/mileage-charges/**").hasAnyRole(RENTER, HOST)
                         .requestMatchers("/api/v1/balances/me", "/api/v1/balances/me/**").hasRole(HOST)
                         // Support v6: supervisors read the staff audit log and terminate accounts.
                         .requestMatchers("/api/v1/admin/audit-log", "/api/v1/admin/audit-log/**",

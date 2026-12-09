@@ -9,6 +9,7 @@ import com.carsharing.booking.domain.model.CarCalendar;
 import com.carsharing.booking.domain.model.CarSummary;
 import com.carsharing.booking.domain.model.HostId;
 import com.carsharing.booking.domain.model.ListingId;
+import com.carsharing.booking.domain.model.MileageTerms;
 import com.carsharing.booking.domain.repository.CarCalendarRepository;
 import com.carsharing.shared.domain.DateRange;
 import com.carsharing.shared.domain.Money;
@@ -65,6 +66,14 @@ public class CarCalendarServiceImpl implements ICarCalendarService {
     public void securityDepositChanged(ListingId listingId, Money deposit) {
         calendars.findById(listingId).ifPresent(calendar -> {
             calendar.changeSecurityDeposit(deposit);
+            calendars.save(calendar);
+        });
+    }
+
+    @Override
+    public void mileageChanged(ListingId listingId, MileageTerms terms) {
+        calendars.findById(listingId).ifPresent(calendar -> {
+            calendar.changeMileageTerms(terms);
             calendars.save(calendar);
         });
     }

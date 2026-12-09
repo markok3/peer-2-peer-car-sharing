@@ -5,6 +5,7 @@ import com.carsharing.listing.application.dto.ArrangePhotosRequest;
 import com.carsharing.listing.application.dto.AirportResponse;
 import com.carsharing.listing.application.dto.ChangeDeliveryRequest;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
+import com.carsharing.listing.application.dto.ChangeMileageRequest;
 import com.carsharing.listing.application.dto.ChangeSecurityDepositRequest;
 import com.carsharing.listing.application.dto.CreateListingRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
@@ -128,6 +129,16 @@ public class ListingController {
     public ListingResponse changeSecurityDeposit(@CurrentAccount UUID actor, @PathVariable UUID listingId,
                                                  @Valid @RequestBody ChangeSecurityDepositRequest request) {
         return listingService.changeSecurityDeposit(actor, listingId, request);
+    }
+
+    /**
+     * Extra mileage v1: the kilometres a day the car includes and the fee per extra km
+     * ({@code dailyMileageLimit: null} for unlimited).
+     */
+    @PutMapping("/{listingId}/mileage")
+    public ListingResponse changeMileage(@CurrentAccount UUID actor, @PathVariable UUID listingId,
+                                         @Valid @RequestBody ChangeMileageRequest request) {
+        return listingService.changeMileage(actor, listingId, request);
     }
 
     /** The airports hosts may hand cars over at (public). */
