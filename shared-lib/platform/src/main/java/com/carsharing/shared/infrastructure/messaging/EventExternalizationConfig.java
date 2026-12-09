@@ -5,6 +5,7 @@ import com.carsharing.shared.domain.Money;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.config.TopicConfig;
@@ -40,23 +41,20 @@ public class EventExternalizationConfig {
 
     /**
      * Spring Modulith's default selection (events in the application's packages annotated {@code @Externalized},
-     * routed by the annotation) plus the {@link EventHeaders}. Replaces Modulith's own default bean.
+     * routed by the annotation) plus the {@link EventHeaders}, narrowed to the events of the modules this deployable
+     * owns ({@code app.events.owned-modules}, migration step 3). Replaces Modulith's own default bean.
      */
     @Bean
-    EventExternalizationConfiguration eventExternalizationConfiguration(BeanFactory beanFactory) {
-        return EventExternalizationConfiguration.defaults(AutoConfigurationPackages.get(beanFactory))
-                .headers(EventExternalizationConfig::headersOf)
-                .build();
-    }
-
-    /** The {@code @Externalized} event types and their topics, scanned once. */
-    @Bean
-    ExternalizedEventTypes externalizedEventTypes(BeanFactory beanFactory) {
-        ExternalizedEventTypes types = ExternalizedEventTypes.scan(AutoConfigurationPackages.get(beanFactory),
-                EventExternalizationConfig.class.getClassLoader());
-        log.info("{} event types are externalized to {} Kafka topics: {}", types.typesByName().size(),
-                types.topics().size(), types.topics());
-        return types;
+    EventExternalizationConfiguration eventExternalizationConfiguration(BeanFactory beanFactory,
+                                                                        OwnedModules ownedModules,
+                                                                        ExternalizedEventTypes types) {
+        List<String> topics = types.topicsOf(ownedModules);
+        log.info("Events of {} are externalized to {} Kafka topics: {}", ownedModules, topics.size(), topics);
+        return new OwnedEventsExternalization(
+                EventExternalizationConfiguration.defaults(AutoConfigurationPackages.get(beanFactory))
+                        .headers(EventExternalizationConfig::headersOf)
+                        .build(),
+                ownedModules);
     }
 
     /**
@@ -84,13 +82,14 @@ public class EventExternalizationConfig {
      * {@link ExternalizationResendJob} later.
      */
     @Bean
-    KafkaAdmin.NewTopics externalizedEventTopics(ExternalizedEventTypes types, EventTopicsProperties properties) {
-        return new KafkaAdmin.NewTopics(types.topics().stream()
+    KafkaAdmin.NewTopics externalizedEventTopics(ExternalizedEventTypes types, OwnedModules ownedModules,
+                                                 EventTopicsProperties properties) {
+        return new KafkaAdmin.NewTopics(types.topicsOf(ownedModules).stream()
                 .map(name -> topic(name, properties))
                 .toArray(NewTopic[]::new));
     }
 
-    private static NewTopic topic(String name, EventTopicsProperties properties) {
+    static NewTopic topic(String name, EventTopicsProperties properties) {
         TopicBuilder builder = TopicBuilder.name(name)
                 .partitions(properties.partitions())
                 .replicas(properties.replicationFactor());
