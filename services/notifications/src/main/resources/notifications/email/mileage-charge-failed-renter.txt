@@ -1,0 +1,12 @@
+Subject: Please pay {amount} for extra kilometres in the {carName}
+
+Hi {firstName},
+
+Your trip in the {carName} went {extraKm} km over its kilometre allowance, which comes to {amount}. We tried to charge
+the card you booked with, but it didn't work ({reason}).
+
+Please pay it on your trip's page: {appUrl}/trips/{bookingId}
+
+If the readings look wrong, you can dispute the charge on the same page instead.
+
+The Car Sharing team

@@ -1,0 +1,13 @@
+Subject: Your trip in the {carName} went {extraKm} km over its allowance
+
+Hi {firstName},
+
+Your trip in the {carName} included {includedKm} km. The odometer readings at pick-up and return show you drove
+{drivenKm} km, so {extraKm} km went over the allowance. At {feePerKm} per extra km, that's {amount}.
+
+Please pay it on your trip's page: {appUrl}/trips/{bookingId}
+
+If the readings look wrong, you can dispute the charge on the same page until {disputeUntil}. Our team then compares
+the check-in and check-out photos and decides.
+
+The Car Sharing team
