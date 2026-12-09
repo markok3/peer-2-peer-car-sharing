@@ -1,6 +1,13 @@
 # The gateway (migration step 2, docs/architecture/migration-step-2-gateway-v1.md). Every target is an environment
 # variable, so one deployable can run in the IDE while the rest runs in Docker (http://host.docker.internal:8081).
 spring:
+  # The rate limits' token buckets (RequestRateLimiter). A slow Redis must not hold requests: after the timeout the
+  # limiter lets them through.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
   application:
     name: gateway
   reactor:
@@ -27,18 +34,87 @@ spring:
                 allowed-headers: Authorization, Content-Type, X-Support-Case
                 exposed-headers: X-Trace-Id, Retry-After
                 max-age: 3600
+          # The gateway accepts a WebSocket handshake (/ws) only from its own origin unless told otherwise: the web app's
+          # origin, like CORS (Compose: localhost:3000 to the gateway on 8080).
+          websocket:
+            allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
           default-filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials Access-Control-Expose-Headers Vary, RETAIN_UNIQUE
+            # The services read bearer tokens only. Behind one origin with the web app (Kubernetes, step 12) the
+            # browser also sends the web app's login cookies (several KB); they stop here.
+            - RemoveRequestHeader=Cookie
           # Order matters: the first route whose predicates match wins. Since step 11 there is no catch-all: every
           # service names its paths, and a path no service has is a 404 here. /internal/** never gets here
           # (InternalPathsFilter answers 404).
           routes:
+            # Rate limits (RequestRateLimiter, Redis token buckets; docs/architecture/redis-rate-limits-v1.md). Each
+            # route has its own buckets (Redis keys are route + account or address). Over a limit: 429 with Retry-After
+            # (RetryAfterFilter). If Redis is down requests go through (the limiter fails open). The stricter routes
+            # come first: the first matching route wins, and they take the place of their service's everyday limit.
+            # Search: every query reaches the catalog and asks Booking for free dates.
+            - id: catalog-search
+              uri: ${CATALOG_URL:http://localhost:8088}
+              predicates:
+                - Path=/api/v1/listings/search
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_SEARCH_PER_SECOND:2}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_SEARCH_BURST:20}
+                    redis-rate-limiter.requestedTokens: 1
+                - name: CircuitBreaker
+                  args:
+                    name: catalog
+                    fallbackUri: forward:/fallback/unavailable
+            # Upload announcements: each one hands out up to 20 presigned upload URLs.
+            - id: media-uploads
+              uri: ${MEDIA_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/media/images
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_UPLOADS_PER_SECOND:1}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_UPLOADS_BURST:10}
+                    redis-rate-limiter.requestedTokens: 2
+                - name: CircuitBreaker
+                  args:
+                    name: media
+                    fallbackUri: forward:/fallback/unavailable
+            # Password and email changes check the current password with Keycloak: one try per 10 s after a burst of 3
+            # (the accounts service also locks an account after 5 wrong passwords in 15 minutes).
+            - id: accounts-credentials
+              uri: ${ACCOUNTS_URL:http://localhost:8089}
+              predicates:
+                - Path=/api/v1/renters/me/password,/api/v1/hosts/me/password,/api/v1/renters/me/email-change,/api/v1/hosts/me/email-change
+                - Method=PUT,POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 30
+                    redis-rate-limiter.requestedTokens: 10
+                - name: CircuitBreaker
+                  args:
+                    name: accounts
+                    fallbackUri: forward:/fallback/unavailable
             # Media service (migration step 4): uploads, image reads and staff reprocessing
             - id: media-api
               uri: ${MEDIA_URL:http://localhost:8082}
               predicates:
                 - Path=/api/v1/media/**,/api/v1/admin/media/**
               filters:
+                # Everyday limit (RateLimitConfig): a bucket per account or client address and route
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:60}
+                    redis-rate-limiter.requestedTokens: 1
                 - name: CircuitBreaker
                   args:
                     name: media
@@ -60,6 +136,13 @@ spring:
               predicates:
                 - Path=/api/v1/conversations/**,/api/v1/messaging/**,/api/v1/car-reviews/**,/api/v1/renter-reviews/**,/api/v1/trip-reviews/**,/api/v1/admin/trip-reviews/**
               filters:
+                # Everyday limit (RateLimitConfig): a bucket per account or client address and route
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:60}
+                    redis-rate-limiter.requestedTokens: 1
                 - name: CircuitBreaker
                   args:
                     name: community
@@ -79,12 +162,27 @@ spring:
               uri: ${COMMUNITY_URL:http://localhost:8084}
               predicates:
                 - Path=/ws,/ws/**
+              filters:
+                # Everyday limit (RateLimitConfig): a bucket per account or client address and route
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:60}
+                    redis-rate-limiter.requestedTokens: 1
             # Support service (migration step 7): requesters' and staff's case work and the staff audit log
             - id: support-api
               uri: ${SUPPORT_URL:http://localhost:8086}
               predicates:
                 - Path=/api/v1/support/**,/api/v1/admin/support/**,/api/v1/admin/audit-log,/api/v1/admin/audit-log/**
               filters:
+                # Everyday limit (RateLimitConfig): a bucket per account or client address and route
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:60}
+                    redis-rate-limiter.requestedTokens: 1
                 - name: CircuitBreaker
                   args:
                     name: support
@@ -106,6 +204,13 @@ spring:
               predicates:
                 - Path=/api/v1/listings,/api/v1/listings/**,/api/v1/admin/listings,/api/v1/admin/listings/**,/api/v1/favourites,/api/v1/favourites/**,/api/v1/vehicle-catalog/**
               filters:
+                # Everyday limit (RateLimitConfig): a bucket per account or client address and route
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:60}
+                    redis-rate-limiter.requestedTokens: 1
                 - name: CircuitBreaker
                   args:
                     name: catalog
@@ -128,6 +233,13 @@ spring:
               predicates:
                 - Path=/api/v1/renters/**,/api/v1/hosts/**,/api/v1/admin/renters,/api/v1/admin/renters/**,/api/v1/admin/hosts,/api/v1/admin/hosts/**,/api/v1/webhooks/license-checks,/api/v1/dev/fake-license-checks,/api/v1/dev/fake-license-checks/**
               filters:
+                # Everyday limit (RateLimitConfig): a bucket per account or client address and route
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:60}
+                    redis-rate-limiter.requestedTokens: 1
                 - name: CircuitBreaker
                   args:
                     name: accounts
@@ -151,6 +263,13 @@ spring:
               predicates:
                 - Path=/api/v1/bookings,/api/v1/bookings/**,/api/v1/car-calendars/**,/api/v1/host-calendars/**,/api/v1/host-performance,/api/v1/host-performance/**,/api/v1/trip-inspections/**,/api/v1/car-damages,/api/v1/car-damages/**,/api/v1/payments/**,/api/v1/claims,/api/v1/claims/**,/api/v1/balances/**,/api/v1/admin/bookings,/api/v1/admin/bookings/**,/api/v1/admin/claims,/api/v1/admin/claims/**,/api/v1/admin/trip-payments,/api/v1/admin/trip-payments/**,/api/v1/admin/trip-deposits/**,/api/v1/admin/balances/**,/api/v1/admin/trip-inspections/**,/api/v1/admin/car-damages,/api/v1/webhooks/payments,/api/v1/webhooks/payout-accounts
               filters:
+                # Everyday limit (RateLimitConfig): a bucket per account or client address and route
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:60}
+                    redis-rate-limiter.requestedTokens: 1
                 - name: CircuitBreaker
                   args:
                     name: trips
@@ -171,14 +290,29 @@ spring:
               uri: ${TRIPS_URL:http://localhost:8081}
               predicates:
                 - Path=/v3/api-docs,/v3/api-docs/**,/swagger-ui.html,/swagger-ui/**
+              filters:
+                # Everyday limit (RateLimitConfig): a bucket per account or client address and route
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@accountOrAddressKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${RATE_LIMIT_DEFAULT_PER_SECOND:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_LIMIT_DEFAULT_BURST:60}
+                    redis-rate-limiter.requestedTokens: 1
 
 server:
   port: ${SERVER_PORT:8080}
+  # Behind one origin with the web app the browser sends its login cookies (Auth.js, chunked, often over 8 KB, Netty's
+  # default) with every request, the WebSocket upgrade on /ws included.
+  max-http-request-header-size: 64KB
 
 # Same allow-list as the services (shared.infrastructure.security.SecurityProperties): tokens of the renters, hosts
 # and staff realms, audience carsharing-api. The issuer is Keycloak's public URL (the browser reaches it under the
 # frontend's origin); the signing keys come from Keycloak directly.
 app:
+  # Proxies in front of the gateway that add X-Forwarded-For (the Ingress): the client address for rate limits is the
+  # entry the last of them added. 0 would trust nothing and count the proxy's address instead.
+  rate-limits:
+    trusted-proxies: ${RATE_LIMIT_TRUSTED_PROXIES:1}
   security:
     keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
     keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
