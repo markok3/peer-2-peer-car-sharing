@@ -67,8 +67,10 @@ In IntelliJ, you can also run `CarSharingApplication` directly once the containe
 the gateway takes port 8080 and the monolith moves to 8081; the frontend changes nothing.
 
 ```bash
-# In the IDE or a terminal: the monolith on 8081, then the gateway on 8080
+# In the IDE or a terminal: the monolith on 8081, the media service on 8082 (step 4), then the gateway on 8080.
+# The media service needs its database once: docker exec car-sharing-postgres sh /docker-entrypoint-initdb.d/03-create-service-databases.sh
 SERVER_PORT=8081 ./mvnw -pl monolith -am spring-boot:run
+./mvnw -pl services/media -am spring-boot:run
 ./mvnw -pl gateway spring-boot:run
 
 # Or everything in containers, with traces and logs in Grafana (http://localhost:3030)

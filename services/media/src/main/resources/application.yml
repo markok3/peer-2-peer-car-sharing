@@ -1,0 +1,145 @@
+# The media service (migration step 4, docs/architecture/migration-step-4-media-service-v1.md). Same conventions as
+# the monolith's application.yml; only what Media needs is here.
+spring:
+  application:
+    name: media                    # also the Kafka client id prefix and the service name in traces
+  config:
+    import:
+      - optional:file:../../.env.local[.properties]
+      - optional:file:.env.local[.properties]
+
+  # Its own database and user (D7): carsharing_media, created by deploy/compose/postgres/init/03-...
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing_media}
+    username: ${DB_USER:carsharing_media}
+    password: ${DB_PASSWORD:carsharing}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+      org:
+        hibernate:
+          envers:
+            audit_table_suffix: _aud
+            revision_field_name: rev
+            revision_type_field_name: revtype
+            store_data_at_delete: true
+
+  # Its own Flyway history: V1 the platform tables (shared-lib/platform/migration-template), V2 the media schema
+  # (the monolith's media baseline, unedited). New media migrations continue at V3 here, not in the monolith.
+  flyway:
+    locations: classpath:db/migration
+
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+      externalization:
+        enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: carsharing-media
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 2000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        linger.ms: 5
+        reconnect.backoff.max.ms: 30000
+    admin:
+      fail-fast: false
+      operation-timeout: 5s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
+        reconnect.backoff.max.ms: 30000
+
+server:
+  port: ${SERVER_PORT:8082}
+  forward-headers-strategy: framework
+
+app:
+  # Tokens are checked like in the monolith; no CORS here, the gateway answers it.
+  security:
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
+    keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+    audience: carsharing-api
+    keycloak:
+      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+
+  media:
+    bucket: ${MEDIA_BUCKET:carsharing-media}
+    region: ${MEDIA_S3_REGION:eu-central-1}
+    endpoint: ${MEDIA_S3_ENDPOINT:http://localhost:9090}
+    public-endpoint: ${MEDIA_S3_PUBLIC_ENDPOINT:}
+    path-style-access: ${MEDIA_S3_PATH_STYLE:true}
+    access-key-id: ${MEDIA_S3_ACCESS_KEY_ID:local}
+    secret-access-key: ${MEDIA_S3_SECRET_ACCESS_KEY:local}
+    upload-url-ttl: ${MEDIA_UPLOAD_URL_TTL:10m}
+    download-url-ttl: ${MEDIA_DOWNLOAD_URL_TTL:1h}
+    public-base-url: ${MEDIA_PUBLIC_BASE_URL:http://localhost:9090/carsharing-media}
+
+  event-topics:
+    partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}
+
+  # Media sends only its own events (carsharing.media.images) and the shared kernel's; it listens to no other service.
+  events:
+    owned-modules: media
+
+  # Staff reprocessing (POST /api/v1/admin/media/reprocessing) goes to the staff audit log in the monolith.
+  audit:
+    staff-actions:
+      sink: ${STAFF_ACTIONS_SINK:kafka}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 30s

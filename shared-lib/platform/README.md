@@ -36,8 +36,9 @@ is `shared-lib/kernel`. Built in migration steps 1–3 (`docs/architecture/migra
 - **Out (outbox):** an event annotated `@Externalized("carsharing.<module>.<aggregate>::#{<id>()}")` is stored with
   the business transaction (event publication registry) and sent to Kafka by Spring Modulith, with the headers
   `event-type`, `event-id` and `__TypeId__` (`EventExternalizationConfig`). `ExternalizationResendJob` sends again what
-  Kafka did not take. Only events of `app.events.owned-modules` (empty: all; the shared kernel always) are sent and
-  only their topics created, so an event the relay republishes is never sent back (no echo).
+  Kafka did not take. Only events of `app.events.owned-modules` (empty: all; the shared kernel always; never a
+  module switched off with `app.modules.<module>.enabled=false`) are sent and only their topics created, so an event
+  the relay republishes is never sent back (no echo).
 - **In (inbox, D9):** with `app.events.inbound.enabled=true`, `InboundEventRelay` reads `app.events.inbound.topics`
   (group `carsharing-<spring.application.name>`, from the earliest offset, manual acknowledgement). Per record:
   event type from `event-type` (unknown: logged and skipped), then in one transaction the `event-id` into

@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.env.Environment;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.type.classreading.MetadataReader;
@@ -31,7 +32,18 @@ public class ModuleSwitches implements ApplicationContextInitializer<Configurabl
 
     @Override
     public void initialize(ConfigurableApplicationContext context) {
-        Map<String, ModuleSwitch> switches = Binder.get(context.getEnvironment())
+        Set<String> disabled = disabledModules(context.getEnvironment());
+        if (disabled.isEmpty()) {
+            return;
+        }
+        log.warn("Modules switched off in this deployable (app.modules.<module>.enabled=false): {}", disabled);
+        context.getBeanFactory().registerSingleton(DisabledModulesFilter.class.getName(),
+                new DisabledModulesFilter(disabled));
+    }
+
+    /** The modules switched off in this environment ({@code app.modules.<module>.enabled=false}), sorted. */
+    public static Set<String> disabledModules(Environment environment) {
+        Map<String, ModuleSwitch> switches = Binder.get(environment)
                 .bind("app.modules", Bindable.mapOf(String.class, ModuleSwitch.class))
                 .orElse(Map.of());
         Set<String> disabled = new TreeSet<>();
@@ -40,12 +52,7 @@ public class ModuleSwitches implements ApplicationContextInitializer<Configurabl
                 disabled.add(module);
             }
         });
-        if (disabled.isEmpty()) {
-            return;
-        }
-        log.warn("Modules switched off in this deployable (app.modules.<module>.enabled=false): {}", disabled);
-        context.getBeanFactory().registerSingleton(DisabledModulesFilter.class.getName(),
-                new DisabledModulesFilter(disabled));
+        return disabled;
     }
 
     /** {@code app.modules.<module>.enabled}, true unless switched off. */
