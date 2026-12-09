@@ -27,8 +27,15 @@ spring:
                 allowed-headers: Authorization, Content-Type, X-Support-Case
                 exposed-headers: X-Trace-Id, Retry-After
                 max-age: 3600
+          # The gateway accepts a WebSocket handshake (/ws) only from its own origin unless told otherwise: the web app's
+          # origin, like CORS (Compose: localhost:3000 to the gateway on 8080).
+          websocket:
+            allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
           default-filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials Access-Control-Expose-Headers Vary, RETAIN_UNIQUE
+            # The services read bearer tokens only. Behind one origin with the web app (Kubernetes, step 12) the
+            # browser also sends the web app's login cookies (several KB); they stop here.
+            - RemoveRequestHeader=Cookie
           # Order matters: the first route whose predicates match wins. Since step 11 there is no catch-all: every
           # service names its paths, and a path no service has is a 404 here. /internal/** never gets here
           # (InternalPathsFilter answers 404).
@@ -174,6 +181,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Behind one origin with the web app the browser sends its login cookies (Auth.js, chunked, often over 8 KB, Netty's
+  # default) with every request, the WebSocket upgrade on /ws included.
+  max-http-request-header-size: 64KB
 
 # Same allow-list as the services (shared.infrastructure.security.SecurityProperties): tokens of the renters, hosts
 # and staff realms, audience carsharing-api. The issuer is Keycloak's public URL (the browser reaches it under the
