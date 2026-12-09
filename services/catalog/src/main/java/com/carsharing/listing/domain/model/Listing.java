@@ -15,6 +15,7 @@ import com.carsharing.listing.events.AirportDeliveryOption;
 import com.carsharing.listing.events.CarListed;
 import com.carsharing.listing.events.DeliveryOptions;
 import com.carsharing.listing.events.ListingDeliveryChanged;
+import com.carsharing.listing.events.ListingMileageChanged;
 import com.carsharing.listing.events.ListingSecurityDepositChanged;
 import com.carsharing.listing.events.ListingBookingTermsChanged;
 import com.carsharing.listing.events.ListingDelisted;
@@ -137,6 +138,8 @@ public class Listing extends BaseAggregateRoot {
     private Money dailyPrice;
 
     @Embedded
+    @AttributeOverride(name = "extraKmFee.amount", column = @Column(name = "extra_km_fee_amount"))
+    @AttributeOverride(name = "extraKmFee.currency", column = @Column(name = "extra_km_fee_currency"))
     private RentalTerms rentalTerms;
 
     // --- Delivery (delivery v1, optional, after the car is listed) -------------------------------------------------
@@ -306,9 +309,20 @@ public class Listing extends BaseAggregateRoot {
 
     /** Step "Car availability": notice, trip lengths and the daily price. */
     public void setAvailability(Availability newAvailability, Money newDailyPrice) {
+        setAvailability(newAvailability, newDailyPrice, null);
+    }
+
+    /**
+     * Step "Car availability" with the car's mileage (extra mileage v1): {@code mileage} {@code null} keeps it as it
+     * is; otherwise its limit and fee replace the car's ({@link #changeMileage}).
+     */
+    public void setAvailability(Availability newAvailability, Money newDailyPrice, Mileage mileage) {
         Availability before = availability;
         this.availability = Guard.notNull(newAvailability, "availability");
         changeDailyPrice(newDailyPrice);
+        if (Objects.nonNull(mileage)) {
+            changeMileage(mileage);
+        }
         complete(ListingStep.AVAILABILITY);
         if (status == ListingStatus.ACTIVE && !availability.equals(before)) {
             registerEvent(ListingBookingTermsChanged.of(id.value(), availability.bookingMode().name(),
@@ -571,6 +585,32 @@ public class Listing extends BaseAggregateRoot {
         }
     }
 
+    // --- Mileage (extra mileage v1) --------------------------------------------------------------------------------
+
+    /**
+     * The host sets how far renters may drive: unlimited, or a daily limit in kilometres with a fee for each
+     * kilometre over the trip's allowance (rules in
+     * {@link RentalTerms}), in the car's currency. An active car tells Booking ({@link ListingMileageChanged}); trips
+     * already booked keep the mileage they were booked with.
+     */
+    public void changeMileage(Mileage mileage) {
+        Guard.notNull(mileage, "mileage");
+        Integer dailyLimit = mileage.dailyLimit();
+        Money extraKmFee = mileage.extraKmFee();
+        if (Objects.nonNull(extraKmFee)) {
+            Guard.isTrue(Objects.isNull(dailyPrice) || dailyPrice.currency().equals(extraKmFee.currency()),
+                    "the fee per extra km must be in the car's currency");
+        }
+        RentalTerms changed = rentalTerms.withMileage(dailyLimit, extraKmFee);
+        if (changed.equals(rentalTerms)) {
+            return;
+        }
+        this.rentalTerms = changed;
+        if (status == ListingStatus.ACTIVE) {
+            registerEvent(ListingMileageChanged.of(id.value(), dailyLimit, extraKmFee));
+        }
+    }
+
     // --- Delivery -------------------------------------------------------------------------------------------------
 
     /**
@@ -677,7 +717,8 @@ public class Listing extends BaseAggregateRoot {
                 availability.advanceNotice().duration().toHours(), availability.minTripDays(),
                 availability.maxTripDays(), summary.carName(), summary.thumbnailUrl(), summary.city(),
                 summary.pickupAddress(), summary.pickupLatitude(), summary.pickupLongitude(),
-                summary.pickupInstructions(), deliveryOptions(), securityDeposit));
+                summary.pickupInstructions(), deliveryOptions(), securityDeposit,
+                rentalTerms.dailyMileageLimit(), rentalTerms.extraKmFee()));
     }
 
     /** Delivery as Booking copies it; {@code null} when the host does not deliver at all. */

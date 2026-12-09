@@ -121,7 +121,7 @@ L1=$(create_listing '{
   "car": {"make":"Toyota","model":"RAV4","year":2022,"plate":"SK-1234-AB","bodyType":"SUV",
           "transmission":"AUTOMATIC","fuelType":"HYBRID","seats":5,"doors":5},
   "features": ["AIR_CONDITIONING","GPS","BLUETOOTH","REVERSING_CAMERA"],
-  "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":300,"smokingAllowed":false,"petsAllowed":true},
+  "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":300,"extraKmFee":{"amount":0.25,"currency":"EUR"},"smokingAllowed":false,"petsAllowed":true},
   "location": {"latitude":41.9981,"longitude":21.4254,"address":"Makedonija 1","city":"Skopje"},
   "dailyPrice": {"amount":45,"currency":"EUR"}}' \
   rav4-front rav4-side rav4-interior)
@@ -130,7 +130,7 @@ L2=$(create_listing '{
   "car": {"make":"Volkswagen","model":"Golf","year":2020,"plate":"SK-5678-CD","bodyType":"HATCHBACK",
           "transmission":"MANUAL","fuelType":"DIESEL","seats":5,"doors":5},
   "features": ["AIR_CONDITIONING","BLUETOOTH","CRUISE_CONTROL"],
-  "rentalTerms": {"minAge":19,"minLicenseYears":1,"dailyMileageLimit":250,"smokingAllowed":false,"petsAllowed":false},
+  "rentalTerms": {"minAge":19,"minLicenseYears":1,"dailyMileageLimit":250,"extraKmFee":{"amount":0.25,"currency":"EUR"},"smokingAllowed":false,"petsAllowed":false},
   "location": {"latitude":42.0045,"longitude":21.4092,"address":"Partizanska 20","city":"Skopje"},
   "dailyPrice": {"amount":28,"currency":"EUR"}}' \
   golf-front golf-rear)
@@ -157,7 +157,7 @@ L5=$(create_listing '{
   "car": {"make":"Dacia","model":"Duster","year":2021,"plate":"OH-1357-IJ","bodyType":"SUV",
           "transmission":"MANUAL","fuelType":"DIESEL","seats":5,"doors":5},
   "features": ["AIR_CONDITIONING","BLUETOOTH","ROOF_RACK"],
-  "rentalTerms": {"minAge":21,"minLicenseYears":1,"dailyMileageLimit":300,"smokingAllowed":false,"petsAllowed":true},
+  "rentalTerms": {"minAge":21,"minLicenseYears":1,"dailyMileageLimit":300,"extraKmFee":{"amount":0.25,"currency":"EUR"},"smokingAllowed":false,"petsAllowed":true},
   "location": {"latitude":41.1231,"longitude":20.8089,"address":"Turistichka 25","city":"Ohrid"},
   "dailyPrice": {"amount":33,"currency":"EUR"}}' \
   duster-front duster-side)
@@ -166,7 +166,7 @@ L6=$(create_listing '{
   "car": {"make":"Volkswagen","model":"Touran","year":2020,"plate":"BT-9753-KL","bodyType":"MINIVAN",
           "transmission":"AUTOMATIC","fuelType":"DIESEL","seats":7,"doors":5},
   "features": ["AIR_CONDITIONING","GPS","CHILD_SEAT","ISOFIX","PARKING_SENSORS"],
-  "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":350,"smokingAllowed":false,"petsAllowed":false},
+  "rentalTerms": {"minAge":21,"minLicenseYears":2,"dailyMileageLimit":350,"extraKmFee":{"amount":0.25,"currency":"EUR"},"smokingAllowed":false,"petsAllowed":false},
   "location": {"latitude":41.0297,"longitude":21.3292,"address":"Shirok Sokak 40","city":"Bitola"},
   "dailyPrice": {"amount":49,"currency":"EUR"}}' \
   touran-front touran-interior)
