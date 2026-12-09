@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +27,7 @@ public class TripReminderJob {
     private final BookingProperties properties;
     private final Clock clock;
 
+    @SchedulerLock(name = "booking.TripReminderJob", lockAtMostFor = "PT30M")
     @Scheduled(fixedDelayString = "${app.booking.trip-reminder-check:PT15M}")
     public void remindOfTomorrowsTrips() {
         Instant now = clock.instant();

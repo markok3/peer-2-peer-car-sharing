@@ -10,6 +10,7 @@ import org.springframework.modulith.events.EventPublication;
 import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.modulith.events.core.TargetEventPublication;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +37,7 @@ public class ExternalizationResendJob {
     private final EventTopicsProperties properties;
     private final AtomicBoolean topicsReady = new AtomicBoolean(false);
 
+    @SchedulerLock(name = "shared.ExternalizationResendJob", lockAtMostFor = "PT5M")
     @Scheduled(initialDelayString = "${app.event-topics.resend-every:PT1M}",
             fixedDelayString = "${app.event-topics.resend-every:PT1M}")
     public void resendToKafka() {

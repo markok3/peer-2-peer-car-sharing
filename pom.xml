@@ -37,6 +37,8 @@
         <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <webp-imageio.version>0.11.0</webp-imageio.version>
         <stripe-java.version>34.2.0</stripe-java.version>
+        <!-- Scheduled jobs run on one instance at a time (migration step 3): ShedLock 7 supports Spring 7 / Boot 4 -->
+        <shedlock.version>7.12.0</shedlock.version>
         <!-- Spring Cloud 2026.0 ("Paddington") is the release train built on Boot 4.2 (the gateway) -->
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <!-- OpenTelemetry log export: the logback appender and the API incubator that match the OpenTelemetry SDK
@@ -129,6 +131,16 @@
                 <groupId>com.stripe</groupId>
                 <artifactId>stripe-java</artifactId>
                 <version>${stripe-java.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.javacrumbs.shedlock</groupId>
+                <artifactId>shedlock-spring</artifactId>
+                <version>${shedlock.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>net.javacrumbs.shedlock</groupId>
+                <artifactId>shedlock-provider-jdbc-template</artifactId>
+                <version>${shedlock.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
