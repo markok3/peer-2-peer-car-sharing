@@ -13,6 +13,10 @@ spring:
           httpclient:
             connect-timeout: 1000     # ms
             response-timeout: 30s
+            # Drop pooled connections idle for 15 s, well before the services' Tomcat closes them (60 s); otherwise a
+            # request can go out on a connection the service just closed ("prematurely closed BEFORE response").
+            pool:
+              max-idle-time: 15s
           # CORS is answered here (the browser only talks to the gateway). A service that still answers CORS itself
           # (Trips run on its own, as the monolith did, keeps its config) is deduplicated by the default filter below.
           globalcors:

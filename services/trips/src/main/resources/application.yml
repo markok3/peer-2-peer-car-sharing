@@ -86,6 +86,10 @@ server:
   port: ${SERVER_PORT:8080}
   # Behind the gateway (migration step 2) redirects and Swagger use the public host from X-Forwarded-* headers.
   forward-headers-strategy: framework
+  # Keep idle connections longer than any caller does (gateway 15 s, the JDK HTTP client 30 s), so a caller never
+  # reuses a connection Tomcat already closed ("Connection prematurely closed BEFORE response", step 11).
+  tomcat:
+    keep-alive-timeout: 60s
 
 # Authentication: Keycloak (deploy/compose) issues the access tokens; this API only validates them.
 # Trusted issuers are <keycloak-url>/realms/{renters,hosts,staff}; the realm decides the role (RENTER, HOST, STAFF).
