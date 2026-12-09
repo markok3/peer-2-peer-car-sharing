@@ -10,7 +10,10 @@ This file is the source of truth for how code in this project is structured. Fol
 | Language | Java 25 |
 | Framework | Spring Boot 4.2.x |
 | Modularity | Spring Modulith 2.2.x (via `spring-modulith-bom`) |
-| Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `monolith`), Maven wrapper (`./mvnw`); run with `./mvnw -pl monolith -am spring-boot:run` (section 5) |
+| Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `gateway`, `monolith`), Maven wrapper (`./mvnw`); run with `./mvnw -pl monolith -am spring-boot:run` (section 5) |
+| Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the monolith on 8081 (section 29) |
+| Containers | Jib images `carsharing/gateway`, `carsharing/monolith` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm skeleton in `deploy/k8s` (Kubernetes itself is the migration's last step) |
+| Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true` |
 | Database | PostgreSQL 18, run in Docker (`deploy/compose/`) |
 | Migrations | Flyway |
 | Persistence | Spring Data JPA (Hibernate 7), `ddl-auto: validate` (schema comes only from Flyway) |
@@ -120,8 +123,11 @@ One security setup for the whole application, in the shared kernel. No module ha
 ```
 peer-2-peer-car-sharing/                      a Maven multi-module build since migration step 1 (tag v1-modular-monolith = the single-module layout)
 ├── CONVENTIONS.md, README.md, pom.xml (carsharing-parent: versions, BOMs, plugin configuration), mvnw
-├── deploy/compose/                           PostgreSQL, Keycloak, Kafka, S3Mock, smtp4dev for local development (keycloak/realms: realm imports;
-│                                             docker-compose.side-by-side.yml: a second Kafka and smtp4dev for the microservices branch)
+├── deploy/compose/                           PostgreSQL, Keycloak, Kafka, S3Mock, smtp4dev, Grafana LGTM for local development (keycloak/realms:
+│                                             realm imports; docker-compose.apps.yml: the gateway and the monolith as containers;
+│                                             docker-compose.side-by-side.yml: a second Kafka, smtp4dev, Grafana and the apps for the microservices branch)
+├── deploy/k8s/                               Helm skeleton (carsharing-common library, carsharing-platform, gateway, monolith), section 29
+├── gateway/src/main/java/com/carsharing/gateway   the API gateway (artifact carsharing-gateway), section 29
 ├── shared-lib
 │   ├── kernel/src/main/java/com/carsharing/shared/domain      BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
 │   └── platform/src/main/java/com/carsharing/shared            the rest of the open shared kernel (one Modulith module "shared" with the kernel):
@@ -727,3 +733,28 @@ extracted and nothing reads the topics yet: Kafka only mirrors events, so later 
   `event-id` and forward-only rules, as in-process listeners already do. `EVENTS_EXTERNALIZATION_ENABLED=false` turns
   it off.
 
+## 29. Gateway, containers and observability (microservices step 2)
+
+As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterations as new `-v2-...` files).
+
+- **The gateway is the only way in.** `gateway/` (Spring Cloud Gateway Server WebFlux) listens on 8080; the monolith
+  runs on 8081 (`SERVER_PORT`). Routes: `/ws` and `/api/v1/**` to `MONOLITH_URL` (Swagger too). Later services get a
+  more specific route above the `/api/v1/**` catch-all and their own `<SERVICE>_URL`. `/internal/**` is always 404
+  (`InternalPathsFilter`): service-to-service endpoints never go through the gateway.
+- **Tokens:** the gateway checks signature, expiry, issuer (the same three realms) and audience and answers 401 for a
+  bad token; requests without one go on. It decides no roles: every service keeps its own `SecurityConfig` rules.
+- **CORS** is answered by the gateway (`CORS_ALLOWED_ORIGINS`); the monolith still answers it too, for the rollback
+  (monolith alone on 8080), and `DedupeResponseHeader` keeps one header. New services answer no CORS.
+- **Resilience:** connect 1 s, response 30 s, GET retried on 502/503/504, a Resilience4j circuit breaker per route
+  falling back to a 503 in the `ErrorResponse` shape (`FallbackController`). Every answer carries `X-Trace-Id`.
+- **Services behind it** set `server.forward-headers-strategy: framework`, expose `/actuator/health/liveness` and
+  `/readiness` (public), and get OpenTelemetry from the platform library: traces and logs over OTLP when
+  `OTLP_EXPORT_ENABLED=true` (`OTLP_TRACES_URL`, `OTLP_LOGS_URL`), one trace from the gateway through the service.
+- **Images** are built with Jib (no Dockerfiles): set `jib.skip` false and `jib.image.name` in a deployable's pom.
+- **Running:** IDE as before (monolith alone on 8080, or 8081 plus `./mvnw -pl gateway spring-boot:run`); containers
+  with `docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.apps.yml up -d`
+  (Grafana http://localhost:3030); the microservices branch side by side with
+  `docker compose -f deploy/compose/docker-compose.side-by-side.yml --profile apps up -d` (gateway 8090, monolith
+  8091, Grafana 3031).
+- **Kubernetes** (`deploy/k8s`, Helm like the course): written and checked once in step 2, the full setup is the
+  migration's last step (Marko, 2026-12-09). Until then nothing else needs a chart.
