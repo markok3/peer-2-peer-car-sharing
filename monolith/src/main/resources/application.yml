@@ -61,6 +61,11 @@ spring:
         schema-initialization:
           enabled: false          # the event_publication table is created by Flyway
       republish-outstanding-events-on-restart: true
+      # A listener whose transaction fails at commit rolls back its own "failed" mark and stays PROCESSING; after
+      # 2 minutes it counts as failed, so app.events.retry sends it again (migration step 6).
+      staleness:
+        processing: PT2M
+        check-interval: PT30S
       # Microservices step 0 (docs/architecture/kafka-step0-v1.md): events annotated @Externalized are also sent to
       # Kafka, as one more entry in the same registry (the outbox). In-process listeners never wait for it.
       externalization:
@@ -325,6 +330,13 @@ app:
       topics: ${EVENTS_INBOUND_TOPICS:carsharing.media.images,carsharing.audit.staff-actions}
       group-id: ${EVENTS_INBOUND_GROUP_ID:}     # empty: carsharing-<spring.application.name>
       read-attempts: 3                          # then <topic>.dlt
+    # Step 6: failed listener entries are sent again with a growing pause (FailedListenersRetryJob), not only on a
+    # restart: Balances' refund that arrives before its earning, a copy that lost a race at commit.
+    retry:
+      enabled: ${EVENTS_RETRY_ENABLED:true}
+      every: PT15S
+      max-backoff: PT1H
+      max-attempts: 10
 
   # Staff audit log (D10): "jpa" keeps it here in audit.staff_actions; "kafka" (extracted services) sends each entry
   # to carsharing.audit.staff-actions through the outbox, for the deployable that keeps the log.
