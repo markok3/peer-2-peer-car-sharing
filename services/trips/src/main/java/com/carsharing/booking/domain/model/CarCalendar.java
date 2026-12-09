@@ -105,6 +105,13 @@ public class CarCalendar extends BaseAggregateRoot {
     @AttributeOverride(name = "currency", column = @Column(name = "security_deposit_currency"))
     private Money securityDeposit;
 
+    /** How far renters may drive (extra mileage v1); {@code null} for unlimited kilometres. */
+    @Embedded
+    @AttributeOverride(name = "dailyLimitKm", column = @Column(name = "mileage_daily_limit_km"))
+    @AttributeOverride(name = "extraKmFee.amount", column = @Column(name = "mileage_extra_km_fee_amount"))
+    @AttributeOverride(name = "extraKmFee.currency", column = @Column(name = "mileage_extra_km_fee_currency"))
+    private MileageTerms mileageTerms;
+
     /**
      * Reservations are never removed: released ones are kept with {@code active = false}.
      * Each reservation writes its own {@code listing_id}, so the join column is read-only here. The collection is not
@@ -173,6 +180,11 @@ public class CarCalendar extends BaseAggregateRoot {
     /** The host changed the security deposit (security deposit v1): new bookings take it. */
     public void changeSecurityDeposit(Money deposit) {
         this.securityDeposit = deposit;
+    }
+
+    /** The host changed how far renters may drive (extra mileage v1): new bookings take it. */
+    public void changeMileageTerms(MileageTerms terms) {
+        this.mileageTerms = terms;
     }
 
     public List<AirportTerms> getAirportDeliveries() {

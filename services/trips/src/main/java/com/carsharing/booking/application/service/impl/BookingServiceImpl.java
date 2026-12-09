@@ -142,8 +142,8 @@ public class BookingServiceImpl implements IBookingService {
     @Override
     public BookingResponse complete(UUID actor, UUID id) {
         Booking booking = load(mapper.toBookingId(id));
-        booking.complete(actor, today(), tripInspections.isCheckOutCompleted(id), clock.instant(),
-                properties.sameDayReturn());
+        booking.complete(actor, today(), tripInspections.isCheckOutCompleted(id),
+                tripInspections.odometerOf(id).orElse(null), clock.instant(), properties.sameDayReturn());
         return withHost(mapper.toResponse(bookings.save(booking)));
     }
 

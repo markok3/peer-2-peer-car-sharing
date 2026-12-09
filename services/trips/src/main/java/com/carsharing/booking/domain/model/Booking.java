@@ -20,6 +20,8 @@ import com.carsharing.booking.events.TripStarted;
 import com.carsharing.booking.events.BookingCancelled;
 import com.carsharing.booking.events.BookingCompleted;
 import com.carsharing.booking.events.BookingConfirmed;
+import com.carsharing.booking.events.TripMileage;
+import com.carsharing.booking.TripOdometer;
 import com.carsharing.shared.domain.BaseAggregateRoot;
 import com.carsharing.shared.domain.BusinessRuleViolationException;
 import com.carsharing.shared.domain.DateRange;
@@ -198,6 +200,30 @@ public class Booking extends BaseAggregateRoot {
     @AttributeOverride(name = "currency", column = @Column(name = "security_deposit_currency"))
     private Money securityDeposit;
 
+    /**
+     * Extra mileage v1: the kilometres a day the trip includes and the fee per extra kilometre, as the car had them
+     * when the renter booked; {@code null} for unlimited kilometres (and on bookings from before).
+     */
+    @Embedded
+    @AttributeOverride(name = "dailyLimitKm", column = @Column(name = "mileage_daily_limit_km"))
+    @AttributeOverride(name = "extraKmFee.amount", column = @Column(name = "mileage_extra_km_fee_amount"))
+    @AttributeOverride(name = "extraKmFee.currency", column = @Column(name = "mileage_extra_km_fee_currency"))
+    private MileageTerms mileageTerms;
+
+    /**
+     * Extra mileage v1: how far the trip went and what driving over the allowance cost, recorded when the trip ends;
+     * {@code null} before that and when the inspections recorded no odometer readings.
+     */
+    @Embedded
+    @AttributeOverride(name = "pickUpOdometerKm", column = @Column(name = "mileage_pick_up_odometer_km"))
+    @AttributeOverride(name = "returnOdometerKm", column = @Column(name = "mileage_return_odometer_km"))
+    @AttributeOverride(name = "drivenKm", column = @Column(name = "mileage_driven_km"))
+    @AttributeOverride(name = "includedKm", column = @Column(name = "mileage_included_km"))
+    @AttributeOverride(name = "extraKm", column = @Column(name = "mileage_extra_km"))
+    @AttributeOverride(name = "extraCharge.amount", column = @Column(name = "mileage_extra_charge_amount"))
+    @AttributeOverride(name = "extraCharge.currency", column = @Column(name = "mileage_extra_charge_currency"))
+    private MileageUsage mileageUsage;
+
     private Booking(BookingId id, ListingId listingId, RenterId renterId, HostId hostId, DateRange period,
                     Money totalPrice, BookingStatus status) {
         this.id = Guard.notNull(id, "id");
@@ -229,6 +255,7 @@ public class Booking extends BaseAggregateRoot {
         booking.dailyPrice = car.getDailyPrice();
         booking.delivery = delivery;
         booking.securityDeposit = car.getSecurityDeposit();
+        booking.mileageTerms = car.getMileageTerms();
         return booking;
     }
 
@@ -605,11 +632,20 @@ public class Booking extends BaseAggregateRoot {
      * early that nobody answered is closed as lapsed. Ended on the agreed early return day, the trip's dates shrink
      * to it and {@link TripEndedEarly} frees the days and has the refund sent.
      *
+     * <p>
+     * Extra mileage v1: with the odometer readings of the trip's inspections, the trip records how far it went
+     * ({@link MileageUsage}): every kilometre over the allowance (the daily limit the renter booked with, times the
+     * trip's days as it ended) costs the fee the renter booked with, and {@link BookingCompleted} tells Payments to
+     * charge it.
+     *
      * @param checkOutCompleted whether the renter completed the check-out inspection (asked through
      *                          {@link com.carsharing.booking.TripInspections})
+     * @param odometer          the check-in and check-out readings, {@code null} when there are none (trips from before
+     *                          the inspections)
      * @param sameDayReturn     development setting: the trip may end from its pick-up day ({@link #endableFrom})
      */
-    public void complete(UUID actor, LocalDate today, boolean checkOutCompleted, Instant now, boolean sameDayReturn) {
+    public void complete(UUID actor, LocalDate today, boolean checkOutCompleted, TripOdometer odometer, Instant now,
+                         boolean sameDayReturn) {
         ensureRenter(actor, "end");
         if (status != BookingStatus.IN_PROGRESS) {
             throw new BusinessRuleViolationException("Only a trip under way can be ended");
@@ -635,8 +671,12 @@ public class Booking extends BaseAggregateRoot {
                     period.startDate(), period.endDate(), bookedReturn, earlyReturn.refund(), carName(),
                     paymentAuthorizationId));
         }
+        if (Objects.nonNull(odometer)) {
+            this.mileageUsage = MileageUsage.of(odometer.pickUpKm(), odometer.returnKm(), mileageTerms,
+                    period.days());
+        }
         registerEvent(BookingCompleted.of(id.value(), listingId.value(), renterId.value(), hostId.value(),
-                carName()));
+                carName(), tripMileage()));
     }
 
     /**
@@ -755,6 +795,21 @@ public class Booking extends BaseAggregateRoot {
      * day while the development setting same-day return is on (the car comes back whenever the renter is done; the
      * trip's dates and price stay as booked unless an early return was agreed).
      */
+    /** Extra mileage v1: the kilometres this trip includes as booked; {@code null} for unlimited kilometres. */
+    public Integer includedKm() {
+        return Objects.isNull(mileageTerms) ? null : mileageTerms.includedKmFor(period.days());
+    }
+
+    /** The trip's mileage as Payments learns it from {@link BookingCompleted}; {@code null} when none was recorded. */
+    private TripMileage tripMileage() {
+        if (Objects.isNull(mileageUsage)) {
+            return null;
+        }
+        return new TripMileage(mileageUsage.pickUpOdometerKm(), mileageUsage.returnOdometerKm(),
+                mileageUsage.drivenKm(), mileageUsage.includedKm(), mileageUsage.extraKm(),
+                Objects.isNull(mileageTerms) ? null : mileageTerms.extraKmFee(), mileageUsage.extraCharge());
+    }
+
     public LocalDate endableFrom(boolean sameDayReturn) {
         return sameDayReturn ? period.startDate() : returnDay();
     }
