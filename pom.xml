@@ -23,6 +23,14 @@
         <module>shared-lib/kernel</module>
         <module>shared-lib/platform</module>
         <module>contracts/media-events</module>
+        <module>contracts/renters-events</module>
+        <module>contracts/hosts-events</module>
+        <module>contracts/listing-events</module>
+        <module>contracts/booking-events</module>
+        <module>contracts/payments-events</module>
+        <module>contracts/claims-events</module>
+        <module>contracts/reviews-events</module>
+        <module>contracts/support-events</module>
         <module>monolith</module>
         <module>gateway</module>
         <module>services/media</module>
@@ -73,6 +81,46 @@
             <dependency>
                 <groupId>com.carsharing</groupId>
                 <artifactId>carsharing-media-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-renters-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-hosts-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-listing-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-booking-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-payments-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-claims-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-reviews-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-support-events</artifactId>
                 <version>${project.version}</version>
             </dependency>
 
