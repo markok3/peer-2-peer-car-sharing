@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +24,7 @@ public class PendingRefundsJob {
     private final ITripPaymentService tripPayments;
     private final Clock clock;
 
+    @SchedulerLock(name = "payments.PendingRefundsJob", lockAtMostFor = "PT20M")
     @Scheduled(fixedDelayString = "${app.payments.pending-refunds-check:PT10M}", initialDelayString = "PT2M")
     public void finishPendingRefunds() {
         tripPayments.withPendingRefunds(clock.instant().minus(PENDING_AFTER)).forEach(id -> {
