@@ -327,9 +327,10 @@ app:
     owned-modules: ${EVENTS_OWNED_MODULES:}
     inbound:
       enabled: ${EVENTS_INBOUND_ENABLED:true}
-      # Media's images; Listing's events from the catalog service since step 9 (Booking's copies). The staff actions
-      # go to Support since step 7.
-      topics: ${EVENTS_INBOUND_TOPICS:carsharing.media.images,carsharing.listing.listings}
+      # Media's images; Listing's events from the catalog service since step 9 (Booking's copies); the account and
+      # contact topics from the accounts service since step 10 (Booking's renters, Balances' payout hosts, Damage
+      # claims' names). The staff actions go to Support since step 7.
+      topics: ${EVENTS_INBOUND_TOPICS:carsharing.media.images,carsharing.listing.listings,carsharing.renters.renter-accounts,carsharing.hosts.host-accounts,carsharing.renters.renter-contacts,carsharing.hosts.host-contacts}
       group-id: ${EVENTS_INBOUND_GROUP_ID:}     # empty: carsharing-<spring.application.name>
       read-attempts: 3                          # then <topic>.dlt
     # Step 6: failed listener entries are sent again with a growing pause (FailedListenersRetryJob), not only on a
@@ -367,6 +368,10 @@ app:
       enabled: ${APP_MODULES_FAVOURITES_ENABLED:false}    # the catalog service runs it (step 9)
     vehiclecatalog:
       enabled: ${APP_MODULES_VEHICLECATALOG_ENABLED:false}   # the catalog service runs it (step 9)
+    renters:
+      enabled: ${APP_MODULES_RENTERS_ENABLED:false}       # the accounts service runs it (step 10)
+    hosts:
+      enabled: ${APP_MODULES_HOSTS_ENABLED:false}         # the accounts service runs it (step 10)
 
 springdoc:
   swagger-ui:
