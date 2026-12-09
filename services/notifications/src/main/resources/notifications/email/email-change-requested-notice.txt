@@ -1,0 +1,9 @@
+Subject: Someone asked to change your account's email
+
+Hi {firstName},
+
+we got a request to change the email of your Car Sharing account to {newEmail}. Nothing changes until that address is confirmed with the link we sent to it.
+
+If this wasn't you, change your password and cancel the change right away: {appUrl}{settingsPath}
+
+The Car Sharing team

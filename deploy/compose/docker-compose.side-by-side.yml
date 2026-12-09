@@ -170,6 +170,40 @@ services:
       retries: 30
       start_period: 20s
 
+  # The notifications service (migration step 5): database carsharing_ms_notifications (user
+  # carsharing_notifications), mail to this stack's smtp4dev. No HTTP API: the port serves the health probes.
+  notifications-ms:
+    image: carsharing/notifications:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-ms-notifications
+    profiles: [apps]
+    restart: unless-stopped
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${NOTIFICATIONS_MS_PORT:-8093}:8083"
+    networks: [default, main]
+    environment:
+      SERVER_PORT: 8083
+      DB_HOST: postgres
+      DB_NAME: ${NOTIFICATIONS_DB_NAME:-carsharing_ms_notifications}
+      DB_USER: carsharing_notifications
+      KAFKA_BOOTSTRAP_SERVERS: kafka-ms:19092
+      KEYCLOAK_URL: http://localhost:3000/auth
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      MAIL_HOST: smtp4dev-ms
+      MAIL_PORT: 25
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm-ms:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm-ms:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8083 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
 networks:
   default:
   # main's stack (docker-compose.yml, project "car-sharing"): postgres, keycloak, s3mock

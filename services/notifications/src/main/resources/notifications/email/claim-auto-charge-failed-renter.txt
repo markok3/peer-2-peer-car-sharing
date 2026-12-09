@@ -1,0 +1,15 @@
+Subject: We couldn't charge your card for the {carName} damage claim
+
+Hi {firstName},
+
+We tried to charge {amount} to your card for the damage claim about your trip in the {carName}, as you agreed when
+you booked, but it didn't go through: {reason}
+
+{nextTryLine}
+
+Please pay it yourself in your Resolution centre. You can choose another card there, and your bank can ask you to
+confirm the payment: {appUrl}{paymentPath}
+
+Until it is paid you can't book new trips.
+
+The Car Sharing team

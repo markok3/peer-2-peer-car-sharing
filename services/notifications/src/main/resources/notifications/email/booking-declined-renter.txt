@@ -1,0 +1,9 @@
+Subject: Your request for the {carName} was declined
+
+Hi {firstName},
+
+the host can't take your request for the {carName} from {startDate} to {endDate}.{hostMessage}
+
+You won't be charged. Find another car for these dates: {appUrl}/search
+
+The Car Sharing team
