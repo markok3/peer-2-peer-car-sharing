@@ -7,10 +7,11 @@
  * system lines). Staff work cases in the console (staff realm): queues by SLA, replies, notes, macros. Cases are also
  * opened by the system, staff only, when money goes wrong elsewhere (a refund or payout that failed, a bank dispute).
  * <p>
- * Asks Booking's open host service {@link com.carsharing.booking.Trips} for a case's trip, Listing's
- * {@link com.carsharing.listing.ListedCars} for a case's car (support v6) and the open host services
- * for names reads its own copy of each account ({@code RequesterStanding}, from Renters' and Hosts' contact snapshot
- * events, migration step 0b) (synchronous queries for trips and cars, one hop, each through Support's own port); listens to Payments' and Balances' events (internal cases) and
+ * Keeps its own copy of each booked trip ({@code KnownTrip}, from Booking's events, migration step 7) for a case's
+ * trip, asks Listing's {@link com.carsharing.listing.ListedCars} for a case's car (support v6; a synchronous query, one
+ * hop, through Support's own port) and reads its own copy of each account ({@code RequesterStanding}, from Renters'
+ * and Hosts' contact snapshot events, migration step 0b) for names; listens to Payments' and Balances' events
+ * (internal cases) and
  * to Renters' and Hosts' suspended and closed accounts. It never changes another module: money and account actions
  * stay with their owners. Own schema {@code support}; publishes {@code SupportCaseOpened}, {@code SupportReplyPosted},
  * {@code SupportCaseSolved} and {@code SupportReplyOverdue}, which only Notifications listens to, and the open host
@@ -19,7 +20,7 @@
  */
 @ApplicationModule(
         displayName = "Support",
-        allowedDependencies = {"shared", "booking", "listing", "renters :: events", "hosts :: events",
+        allowedDependencies = {"shared", "booking :: events", "listing", "renters :: events", "hosts :: events",
                 "payments :: events", "balances :: events", "claims :: events", "media :: events"}
 )
 package com.carsharing.support;

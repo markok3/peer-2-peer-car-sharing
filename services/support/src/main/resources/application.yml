@@ -1,0 +1,234 @@
+# The support service (migration step 7, docs/architecture/migration-step-7-support-service-v1.md): support cases and
+# the staff console's case work, the staff audit log of every deployable (D10), and the first service-to-service HTTP
+# call (Listing's listed cars, D13). Same conventions as the monolith's application.yml; only what Support needs.
+spring:
+  application:
+    name: support                  # also the consumer group (carsharing-support) and the service name in traces
+  config:
+    import:
+      - optional:file:../../.env.local[.properties]
+      - optional:file:.env.local[.properties]
+
+  # Its own database and user (D7): carsharing_support, created by deploy/compose/postgres/init/03-...
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing_support}
+    username: ${DB_USER:carsharing_support}
+    password: ${DB_PASSWORD:carsharing}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+      org:
+        hibernate:
+          envers:
+            audit_table_suffix: _aud
+            revision_field_name: rev
+            revision_type_field_name: revtype
+            store_data_at_delete: true
+
+  # Its own Flyway history: V1 the platform tables (shared-lib/platform/migration-template), V2 the support schema
+  # (the monolith's baseline, unedited), V3 Support's trip copies (the monolith's V18). The template's
+  # audit.staff_actions, append-only by its triggers, is the staff audit log Support keeps (D10). New migrations
+  # continue at V4 here.
+  flyway:
+    locations: classpath:db/migration
+
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
+      republish-outstanding-events-on-restart: true
+      # A listener whose transaction fails at commit (two copies of one account inserted at once, an optimistic-lock
+      # conflict) rolls back its own "failed" mark and stays PROCESSING. After 2 minutes such an entry counts as
+      # failed, so app.events.retry sends it again (by then the copy exists: an update, latest wins).
+      staleness:
+        processing: PT2M
+        check-interval: PT30S
+      externalization:
+        enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
+
+  # The service's own identity for /internal/** calls (D13): client credentials of carsharing-support in the
+  # services realm (scripts/keycloak-services-realm.sh). Secrets only from the environment outside local development.
+  security:
+    oauth2:
+      client:
+        registration:
+          services:
+            provider: services
+            client-id: ${SERVICE_CLIENT_ID:carsharing-support}
+            client-secret: ${SERVICE_CLIENT_SECRET:carsharing-support-dev-secret}
+            authorization-grant-type: client_credentials
+        provider:
+          services:
+            token-uri: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}/realms/services/protocol/openid-connect/token
+
+  # Listing's listed cars over HTTP (ListedCarsClient). Listing lives in the monolith now and in the catalog service
+  # later (step 9): only LISTING_URL changes then. Short timeouts: a staff screen waits on it.
+  http:
+    serviceclient:
+      listing:
+        base-url: ${LISTING_URL:http://localhost:8081}
+        connect-timeout: 500ms
+        read-timeout: 500ms
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: carsharing-support
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 2000
+        request.timeout.ms: 10000
+        delivery.timeout.ms: 30000
+        linger.ms: 5
+        reconnect.backoff.max.ms: 30000
+    admin:
+      fail-fast: false
+      operation-timeout: 5s
+      properties:
+        request.timeout.ms: 5000
+        default.api.timeout.ms: 5000
+        reconnect.backoff.max.ms: 30000
+
+server:
+  port: ${SERVER_PORT:8086}
+  forward-headers-strategy: framework
+
+app:
+  # Tokens are checked like in the monolith; the gateway answers CORS.
+  security:
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
+    keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+    audience: carsharing-api
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+    keycloak:
+      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+
+  # Support (CLAUDE.md section 25).
+  support:
+    sla:
+      urgent-first-reply: ${SUPPORT_SLA_URGENT_FIRST:PT15M}
+      urgent-next-reply: ${SUPPORT_SLA_URGENT_NEXT:PT30M}
+      high-first-reply: ${SUPPORT_SLA_HIGH_FIRST:PT2H}
+      high-next-reply: ${SUPPORT_SLA_HIGH_NEXT:PT4H}
+      normal-first-reply: ${SUPPORT_SLA_NORMAL_FIRST:PT8H}
+      normal-next-reply: ${SUPPORT_SLA_NORMAL_NEXT:PT8H}
+      low-first-reply: ${SUPPORT_SLA_LOW_FIRST:PT24H}
+      low-next-reply: ${SUPPORT_SLA_LOW_NEXT:PT24H}
+    solve-pending-after: ${SUPPORT_SOLVE_PENDING_AFTER:P10D}
+    close-solved-after: ${SUPPORT_CLOSE_SOLVED_AFTER:P7D}
+    housekeeping: ${SUPPORT_HOUSEKEEPING:PT15M}
+    zone: ${BOOKING_ZONE:Europe/Skopje}
+
+  event-topics:
+    partitions: ${KAFKA_TOPIC_PARTITIONS:3}
+    replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}
+
+  # Support sends its own events (cases, agents' contacts) and reads, from their start: Booking's (its trip copies),
+  # Media's (photos in cases), the account topics (standing) and the contact topics (names and emails), Payments' and
+  # Balances' (internal cases), Damage claims' and the claim charges and deposits (a case follows each claim), and the
+  # staff actions of every other deployable (the staff audit log, D10).
+  events:
+    owned-modules: support
+    inbound:
+      enabled: ${EVENTS_INBOUND_ENABLED:true}
+      topics:
+        - carsharing.booking.bookings
+        - carsharing.media.images
+        - carsharing.renters.renter-accounts
+        - carsharing.hosts.host-accounts
+        - carsharing.renters.renter-contacts
+        - carsharing.hosts.host-contacts
+        - carsharing.payments.trip-payments
+        - carsharing.payments.claim-charges
+        - carsharing.payments.security-deposits
+        - carsharing.balances.payouts
+        - carsharing.claims.damage-claims
+        - carsharing.audit.staff-actions
+    retry:
+      enabled: ${EVENTS_RETRY_ENABLED:true}
+
+  # The staff audit log (D10) lives here: Support's own staff actions go straight into audit.staff_actions, the other
+  # deployables' arrive as StaffActionRecorded. GET /api/v1/admin/audit-log is routed here.
+  audit:
+    staff-actions:
+      sink: ${STAFF_ACTIONS_SINK:jpa}
+
+# The listing circuit breaker and retry (HttpCarDirectory): one more try after a timeout or a 5xx, then the breaker
+# counts it; at half the last 10 calls failing (at least 5) it opens for 30 s and calls fail at once with 503.
+resilience4j:
+  circuitbreaker:
+    instances:
+      listing:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+  retry:
+    instances:
+      listing:
+        max-attempts: 2
+        wait-duration: 200ms
+        retry-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers,circuitbreakerevents
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 30s
+
+# The staleness check (spring.modulith.events.staleness) logs every 30 s at INFO that it found nothing.
+logging:
+  level:
+    org.springframework.modulith.events.core.DefaultEventPublicationRegistry: WARN
