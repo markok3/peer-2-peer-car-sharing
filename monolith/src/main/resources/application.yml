@@ -2,10 +2,14 @@ spring:
   application:
     name: peer-2-peer-car-sharing
 
-  # Local secrets (STRIPE_SECRET_KEY, ...) as KEY=value lines in .env.local next to pom.xml. Git ignores the file;
-  # real environment variables win over it. Never put secrets in this file.
+  # Local secrets (STRIPE_SECRET_KEY, ...) as KEY=value lines in .env.local, next to monolith/pom.xml (the working
+  # directory of `./mvnw -pl monolith spring-boot:run` and of the IntelliJ run configuration) or in the repository root
+  # (where it was before migration step 1). Git ignores the file; real environment variables win over it. Never put
+  # secrets in this file.
   config:
-    import: optional:file:.env.local[.properties]
+    import:
+      - optional:file:../.env.local[.properties]
+      - optional:file:.env.local[.properties]
 
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:carsharing}
@@ -35,7 +39,7 @@ spring:
     # already have a higher version than a migration merged later. Apply such migrations instead of failing.
     out-of-order: true
 
-  # Outgoing mail (Notifications provider "smtp"). Defaults: smtp4dev from docker-compose, no login, no TLS.
+  # Outgoing mail (Notifications provider "smtp"). Defaults: smtp4dev from deploy/compose, no login, no TLS.
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:2525}
@@ -62,7 +66,7 @@ spring:
       externalization:
         enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
 
-  # Kafka (docker-compose, one KRaft node). Only a producer for now: nothing in the API reads the topics yet.
+  # Kafka (deploy/compose, one KRaft node). Only a producer for now: nothing in the API reads the topics yet.
   # Kafka being down must not slow the API: a send waits at most max.block.ms for the broker and then fails, the
   # outbox entry stays incomplete and shared.infrastructure.messaging.ExternalizationResendJob sends it again.
   kafka:
@@ -89,7 +93,7 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
-# Authentication: Keycloak (docker-compose) issues the access tokens; this API only validates them.
+# Authentication: Keycloak (deploy/compose) issues the access tokens; this API only validates them.
 # Trusted issuers are <keycloak-url>/realms/{renters,hosts,staff}; the realm decides the role (RENTER, HOST, STAFF).
 # keycloak-url is Keycloak's public URL (in the tokens' iss): the browser reaches it under the frontend's origin.
 # The signing keys are fetched from keycloak-internal-url, straight from Keycloak.
@@ -102,7 +106,7 @@ app:
     # Changing a login's name, email and password from the app's own Settings forms (shared.security.ILoginAccounts):
     # the confidential client carsharing-api-admin of each realm (service account with realm-management manage-users,
     # view-users, query-users; password grant only to check a current password). Locally the secrets below are the
-    # ones in docker-compose/keycloak/realms and scripts/keycloak-admin-clients.sh; set real ones in production.
+    # ones in deploy/compose/keycloak/realms and scripts/keycloak-admin-clients.sh; set real ones in production.
     keycloak:
       base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
       client-id: ${KEYCLOAK_API_ADMIN_CLIENT_ID:carsharing-api-admin}
@@ -111,7 +115,7 @@ app:
         hosts: ${KEYCLOAK_HOSTS_API_ADMIN_SECRET:hosts-api-admin-dev-secret}
       timeout: 10s
 
-  # Notifications module: emails to renters and hosts. Locally they go over SMTP to smtp4dev (docker-compose, web UI
+  # Notifications module: emails to renters and hosts. Locally they go over SMTP to smtp4dev (deploy/compose, web UI
   # http://localhost:5080). "smtp" uses spring.mail.* (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD), for example
   # SendGrid's relay smtp.sendgrid.net:587 with user "apikey"; "sendgrid" uses SendGrid's HTTP API; "log" only writes
   # the emails to the log (no mail server needed).
@@ -193,7 +197,7 @@ app:
         auth-token: ${TWILIO_AUTH_TOKEN:}
         verify-service-sid: ${TWILIO_VERIFY_SERVICE_SID:}
 
-  # Media module: images in S3. Locally S3Mock from docker-compose (any credentials, path-style URLs). In AWS leave
+  # Media module: images in S3. Locally S3Mock from deploy/compose (any credentials, path-style URLs). In AWS leave
   # MEDIA_S3_ENDPOINT, MEDIA_S3_PUBLIC_ENDPOINT and the keys empty (the IAM role is used), set MEDIA_S3_PATH_STYLE=false
   # and MEDIA_PUBLIC_BASE_URL to the CloudFront distribution that serves the bucket's public/ prefix.
   # Public images get permanent URLs <public-base-url>/public/<id>/v<spec>/<variant>.webp; private ones presigned URLs.

@@ -3,7 +3,7 @@
 # Supervisors may terminate renter and host accounts and read the staff audit log; every staff member keeps STAFF.
 # Realm files are imported only on Keycloak's first start, so a Keycloak that already imported the staff realm has
 # no SUPERVISOR role until this script runs. Idempotent: safe to run again. Uses kcadm.sh inside the Keycloak
-# container (docker-compose must be up). Staff members sign out and in again to get the role in their token.
+# container (deploy/compose must be up). Staff members sign out and in again to get the role in their token.
 #
 # Usage: ./scripts/keycloak-staff-roles.sh [username ...]     (default: admin@example.com)
 #        env: KEYCLOAK_CONTAINER (car-sharing-keycloak), KEYCLOAK_ADMIN_USER / KEYCLOAK_ADMIN_PASSWORD (admin / admin)
