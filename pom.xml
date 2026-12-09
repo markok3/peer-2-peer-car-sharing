@@ -39,6 +39,7 @@
         <module>services/notifications</module>
         <module>services/community</module>
         <module>services/support</module>
+        <module>services/catalog</module>
     </modules>
 
     <properties>
