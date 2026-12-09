@@ -1,0 +1,7 @@
+Subject: You can list your cars now
+
+Hi {firstName},
+
+your onboarding is complete. You can now list your cars and accept bookings: {appUrl}
+
+The Car Sharing team

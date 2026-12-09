@@ -1,0 +1,7 @@
+Subject: Welcome to Car Sharing
+
+Hi {firstName},
+
+your renter account is ready. Before your first trip, verify your driver's license. It takes about two minutes with your phone's camera: {appUrl}/account/verification
+
+The Car Sharing team

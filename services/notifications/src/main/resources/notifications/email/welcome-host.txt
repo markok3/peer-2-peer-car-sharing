@@ -1,0 +1,7 @@
+Subject: Welcome, host
+
+Hi {firstName},
+
+your host account is ready. To start listing cars, add the account your earnings are paid to and accept the contractor agreement: {appUrl}
+
+The Car Sharing team

@@ -1,0 +1,9 @@
+Subject: Trip ended: your {carName} is back
+
+Hi {firstName},
+
+the renter returned your {carName} and ended the trip.
+
+How was the renter? Review them within 14 days: {appUrl}/host/trips/{bookingId}
+
+The Car Sharing team
