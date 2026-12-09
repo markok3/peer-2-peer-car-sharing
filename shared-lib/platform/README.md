@@ -51,9 +51,11 @@ is `shared-lib/kernel`. Built in migration steps 1–3 (`docs/architecture/migra
   compacted topic still holds every snapshot until its segment is compacted) can make two listeners insert the same
   local copy, or update it at once. Such a failure happens at commit, which also rolls back the entry's "failed" mark,
   so the entry stays `PROCESSING`. Set `spring.modulith.events.staleness.processing` (the notifications service: 2
-  minutes, checked every 30 s) so it counts as failed, and resubmit failed entries of the service's own listeners
-  (`IncompleteEventPublications`, as `UndeliveredNotificationsJob` does); the retry finds the copy and the latest
-  snapshot wins.
+  minutes, checked every 30 s) so it counts as failed, and turn on `app.events.retry.enabled` (step 6:
+  `FailedListenersRetryJob` resubmits failed entries of the deployable's own listeners with a doubling pause, at most
+  10 times); the retry finds the copy and the latest snapshot wins. Set the logger
+  `org.springframework.modulith.events.core.DefaultEventPublicationRegistry` to WARN, or the staleness check logs every
+  30 s.
 
 ## Scheduled jobs
 
