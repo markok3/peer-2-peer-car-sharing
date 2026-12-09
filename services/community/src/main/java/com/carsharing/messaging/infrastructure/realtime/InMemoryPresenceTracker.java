@@ -22,7 +22,10 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
  * Presence from live WebSocket sessions, in memory. An account is online while at least one of its sessions is open
  * (several tabs or devices count once); when the last one closes it is offline and "last seen" is now. A session
  * that disappears without closing is dropped when STOMP heartbeats stop (10 s). Only the change between online and
- * offline is published ({@link PresenceChanged}). One API instance only; a Redis-backed tracker can replace it.
+ * offline is published ({@link PresenceChanged}). Stays in memory, unlike the tickets (Redis): presence changes are
+ * pushed through the in-memory STOMP broker, which reaches only this instance's sessions, so shared presence only
+ * pays off together with a broker relay (several community replicas); then this moves to Redis with sessions that
+ * expire unless refreshed, so a crashed replica can't leave accounts online.
  */
 @Component
 @RequiredArgsConstructor

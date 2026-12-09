@@ -52,6 +52,13 @@ spring:
       externalization:
         enabled: ${EVENTS_EXTERNALIZATION_ENABLED:true}
 
+  # WebSocket tickets (RedisRealtimeTickets), shared by every replica
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     client-id: carsharing-community
