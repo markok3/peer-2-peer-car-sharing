@@ -338,6 +338,8 @@ app:
   modules:
     media:
       enabled: ${APP_MODULES_MEDIA_ENABLED:false}     # the media service runs it (step 4)
+    notifications:
+      enabled: ${APP_MODULES_NOTIFICATIONS_ENABLED:false}     # the notifications service runs it (step 5)
 
 springdoc:
   swagger-ui:
