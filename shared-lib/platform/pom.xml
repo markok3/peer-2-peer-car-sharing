@@ -70,6 +70,13 @@
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
         </dependency>
+        <!-- Metrics for Prometheus at /actuator/prometheus (step 12 v4): Micrometer's registries come with the
+             OpenTelemetry starter, this one makes them scrapable -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <!-- Tracing and log export with OpenTelemetry (migration step 2, D16): traces and logs to an OTLP collector (Grafana LGTM locally) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
