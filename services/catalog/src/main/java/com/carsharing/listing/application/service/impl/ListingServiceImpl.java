@@ -19,6 +19,7 @@ import java.util.Optional;
 import com.carsharing.listing.application.dto.AirportResponse;
 import com.carsharing.listing.application.dto.ChangeDeliveryRequest;
 import com.carsharing.listing.application.dto.ChangePriceRequest;
+import com.carsharing.listing.application.dto.ChangeMileageRequest;
 import com.carsharing.listing.application.dto.ChangeSecurityDepositRequest;
 import com.carsharing.listing.domain.enums.Airport;
 import java.util.LinkedHashMap;
@@ -104,7 +105,7 @@ public class ListingServiceImpl implements IListingService {
     @Override
     public ListingResponse setAvailability(UUID actor, UUID listingId, SetAvailabilityRequest request) {
         return changeOwn(actor, listingId, listing -> listing.setAvailability(mapper.toAvailability(request),
-                mapper.toMoney(request.dailyPrice())));
+                mapper.toMoney(request.dailyPrice()), mapper.toMileage(request.mileage())));
     }
 
     @Override
@@ -150,6 +151,11 @@ public class ListingServiceImpl implements IListingService {
     public ListingResponse changeSecurityDeposit(UUID actor, UUID listingId, ChangeSecurityDepositRequest request) {
         return changeOwn(actor, listingId, listing -> listing.changeSecurityDeposit(
                 Objects.isNull(request.amount()) ? null : mapper.toMoney(request.amount())));
+    }
+
+    @Override
+    public ListingResponse changeMileage(UUID actor, UUID listingId, ChangeMileageRequest request) {
+        return changeOwn(actor, listingId, listing -> listing.changeMileage(mapper.toMileage(request)));
     }
 
     @Override
