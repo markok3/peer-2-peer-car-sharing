@@ -84,8 +84,6 @@ app:
     keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
     audience: carsharing-api
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
-    keycloak:
-      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
 
   # Messaging (CONVENTIONS.md section 19). Presence, realtime tickets and the STOMP broker are in memory: one instance only
   # (D5, part one).
