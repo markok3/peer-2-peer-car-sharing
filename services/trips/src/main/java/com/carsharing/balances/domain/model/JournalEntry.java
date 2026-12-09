@@ -127,6 +127,34 @@ public class JournalEntry extends BaseAggregateRoot {
     }
 
     /**
+     * Extra mileage v1: a renter paid {@code gross} for a trip's extra kilometres; split like a trip's charge into the
+     * platform's fee and the host's pending share.
+     */
+    public static JournalEntry mileageCharged(HostId host, BookingId booking, UUID earningId, long gross, long fee,
+                                              String currency, String charge, Instant at) {
+        return new JournalEntry(EntryType.MILEAGE_CHARGED, "mileage-charged:" + booking.value(), at, currency, host,
+                booking, null, null, earningId, null, charge, lines(
+                        line(LedgerAccount.PROVIDER_CLEARING, gross),
+                        line(LedgerAccount.PLATFORM_FEES, -fee),
+                        line(LedgerAccount.hostPending(host), -(gross - fee))));
+    }
+
+    /**
+     * Extra mileage v1: our team decided a disputed mileage charge and part of it went back to the renter; taken back
+     * from the fee and the host's share like a trip refund (from the available share once released).
+     */
+    public static JournalEntry mileageRefunded(HostId host, BookingId booking, UUID earningId, long feePart,
+                                               long netPart, boolean fromAvailable, String currency, String refund,
+                                               Instant at) {
+        LedgerAccount hostAccount = fromAvailable ? LedgerAccount.hostAvailable(host) : LedgerAccount.hostPending(host);
+        return new JournalEntry(EntryType.MILEAGE_REFUNDED, "mileage-refunded:" + booking.value(), at, currency, host,
+                booking, null, null, earningId, null, refund, lines(
+                        line(LedgerAccount.PLATFORM_FEES, feePart),
+                        line(hostAccount, netPart),
+                        line(LedgerAccount.PROVIDER_CLEARING, -(feePart + netPart))));
+    }
+
+    /**
      * A renter paid {@code amount} for a damage claim about the host's car (claims v2): the money is ours at the
      * provider and all of it is the host's, pending until it is released.
      */

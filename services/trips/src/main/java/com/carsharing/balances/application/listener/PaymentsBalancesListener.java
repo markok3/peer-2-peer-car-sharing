@@ -3,6 +3,10 @@ package com.carsharing.balances.application.listener;
 import com.carsharing.balances.application.service.IHostEarningService;
 import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargePaid;
+import com.carsharing.payments.events.MileageChargeDisputed;
+import com.carsharing.payments.events.MileageChargePaid;
+import com.carsharing.payments.events.MileageChargeRefunded;
+import com.carsharing.payments.events.MileageDisputeDecided;
 import com.carsharing.payments.events.SecurityDepositApplied;
 import com.carsharing.payments.events.SecurityDepositCaptured;
 import com.carsharing.payments.events.SecurityDepositRefunded;
@@ -39,6 +43,30 @@ public class PaymentsBalancesListener {
     @ApplicationModuleListener
     void on(ClaimChargeCoveredByPlatform event) {
         hostEarnings.claimCovered(event);
+    }
+
+    /** A renter paid for a trip's extra kilometres (extra mileage v1). */
+    @ApplicationModuleListener
+    void on(MileageChargePaid event) {
+        hostEarnings.mileagePaid(event);
+    }
+
+    /** Part or all of a mileage charge went back to the renter after a dispute. */
+    @ApplicationModuleListener
+    void on(MileageChargeRefunded event) {
+        hostEarnings.mileageRefunded(event);
+    }
+
+    /** The renter disputes the mileage charge: the host's share waits for our team. */
+    @ApplicationModuleListener
+    void on(MileageChargeDisputed event) {
+        hostEarnings.mileageDisputed(event);
+    }
+
+    /** Our team decided a mileage dispute. */
+    @ApplicationModuleListener
+    void on(MileageDisputeDecided event) {
+        hostEarnings.mileageDisputeDecided(event);
     }
 
     /** A renter's security deposit was taken for a damage claim (security deposit v1). */
