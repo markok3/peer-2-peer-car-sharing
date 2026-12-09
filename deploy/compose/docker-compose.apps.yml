@@ -25,6 +25,7 @@ services:
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
     environment:
+      REDIS_HOST: redis
       SERVER_PORT: 8080
       TRIPS_URL: ${TRIPS_URL:-http://trips:8081}
       MEDIA_URL: ${MEDIA_URL:-http://media:8082}
@@ -171,6 +172,7 @@ services:
       - path: ../../.env.local
         required: false
     environment:
+      REDIS_HOST: redis
       SERVER_PORT: 8084
       DB_HOST: postgres
       DB_NAME: ${COMMUNITY_DB_NAME:-carsharing_community}
@@ -284,6 +286,7 @@ services:
       - path: ../../.env.local
         required: false
     environment:
+      REDIS_HOST: redis
       SERVER_PORT: 8089
       DB_HOST: postgres
       DB_NAME: ${ACCOUNTS_DB_NAME:-carsharing_accounts}
