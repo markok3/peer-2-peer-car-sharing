@@ -23,6 +23,7 @@
         <module>shared-lib/kernel</module>
         <module>shared-lib/platform</module>
         <module>contracts/media-events</module>
+        <module>contracts/messaging-events</module>
         <module>contracts/renters-events</module>
         <module>contracts/hosts-events</module>
         <module>contracts/listing-events</module>
@@ -35,6 +36,7 @@
         <module>gateway</module>
         <module>services/media</module>
         <module>services/notifications</module>
+        <module>services/community</module>
     </modules>
 
     <properties>
@@ -82,6 +84,11 @@
             <dependency>
                 <groupId>com.carsharing</groupId>
                 <artifactId>carsharing-media-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.carsharing</groupId>
+                <artifactId>carsharing-messaging-events</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

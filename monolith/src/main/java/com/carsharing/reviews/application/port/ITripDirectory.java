@@ -5,9 +5,9 @@ import com.carsharing.reviews.domain.model.Trip;
 import java.util.Optional;
 
 /**
- * Reviews' own port to the trips it reviews: a trip as Booking reports it right now. Implemented by the
- * anticorruption layer {@code infrastructure.booking.BookingTripDirectory}, the only class that talks to Booking; when
- * the modules are split it becomes a REST client and nothing else changes.
+ * Reviews' own port to the trips it reviews: a trip as Booking last reported it. Implemented by
+ * {@code infrastructure.directory.CopiedTripDirectory} over Reviews' own copy of each booked trip, filled from
+ * Booking's events (migration step 6, D4; before, it asked Booking's {@code booking.Trips}).
  */
 public interface ITripDirectory {
 

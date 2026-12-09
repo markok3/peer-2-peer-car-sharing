@@ -49,8 +49,29 @@ spring:
                       maxBackoff: 500ms
                       factor: 2
                       basedOnPreviousValue: false
-            - id: monolith-websocket
-              uri: ${MONOLITH_URL:http://localhost:8081}
+            # Community service (migration step 6): Messaging (chat, realtime tickets, the STOMP WebSocket) and Reviews
+            - id: community-api
+              uri: ${COMMUNITY_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/conversations/**,/api/v1/messaging/**,/api/v1/car-reviews/**,/api/v1/renter-reviews/**,/api/v1/trip-reviews/**,/api/v1/admin/trip-reviews/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: community
+                    fallbackUri: forward:/fallback/unavailable
+                - name: Retry
+                  args:
+                    retries: 2
+                    methods: GET
+                    series:
+                    statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                    backoff:
+                      firstBackoff: 100ms
+                      maxBackoff: 500ms
+                      factor: 2
+                      basedOnPreviousValue: false
+            - id: community-websocket
+              uri: ${COMMUNITY_URL:http://localhost:8084}
               predicates:
                 - Path=/ws,/ws/**
             - id: monolith-api

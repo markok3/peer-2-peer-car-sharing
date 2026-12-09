@@ -5,7 +5,7 @@ import com.carsharing.shared.domain.Guard;
 import java.time.LocalDate;
 
 /**
- * Reviews' view of a booked trip as Booking reports it right now (not persisted). Used to open the review period of
+ * Reviews' view of a booked trip, read from its copy {@link BookedTrip} (not persisted itself). Used to open the review period of
  * a trip that ended before Reviews existed, and to check that a host asking for a renter's reviews hosts that renter.
  *
  * @param endDate the return day

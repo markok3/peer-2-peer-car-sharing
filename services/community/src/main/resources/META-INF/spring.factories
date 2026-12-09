@@ -1,0 +1,4 @@
+# Spring Data repository fragments whose implementation lives outside the fragment interface's package (see the
+# monolith's spring.factories).
+com.carsharing.reviews.domain.repository.TripReviewRepository=\
+com.carsharing.reviews.infrastructure.persistence.ReviewRatingsImpl
