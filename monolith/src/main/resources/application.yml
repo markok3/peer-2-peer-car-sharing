@@ -314,14 +314,15 @@ app:
     resend-every: 1m             # events Kafka did not take are sent again this often ...
     resend-after: 1m             # ... once they are this old
 
-  # Migration step 3 (docs/architecture/migration-step-3-platform-plumbing-v1.md). The monolith owns every module
-  # (empty list), so it sends every externalized event and reads nothing back. An extracted service lists its own
-  # modules and the topics of the events it listens to.
+  # Migration step 3 (docs/architecture/migration-step-3-platform-plumbing-v1.md). The monolith owns every module that
+  # is not switched off below (empty list), so it sends those modules' events. Since step 4 it reads back the events
+  # of the services that run outside it (docs/architecture/migration-step-4-media-service-v1.md): Media's images and
+  # the staff actions services record for the audit log, which the monolith keeps until Support moves out.
   events:
     owned-modules: ${EVENTS_OWNED_MODULES:}
     inbound:
-      enabled: ${EVENTS_INBOUND_ENABLED:false}
-      topics: ${EVENTS_INBOUND_TOPICS:}
+      enabled: ${EVENTS_INBOUND_ENABLED:true}
+      topics: ${EVENTS_INBOUND_TOPICS:carsharing.media.images,carsharing.audit.staff-actions}
       group-id: ${EVENTS_INBOUND_GROUP_ID:}     # empty: carsharing-<spring.application.name>
       read-attempts: 3                          # then <topic>.dlt
 
@@ -331,9 +332,12 @@ app:
     staff-actions:
       sink: ${STAFF_ACTIONS_SINK:jpa}
 
-  # Strangler toggle: app.modules.<module>.enabled=false leaves the module's beans out (its tables stay), for example
-  # APP_MODULES_VEHICLECATALOG_ENABLED=false. Every module is on unless switched off here or by the environment.
-  modules: {}
+  # Strangler toggle: app.modules.<module>.enabled=false leaves the module's beans out (its tables stay) and stops
+  # sending its events. Every module is on unless switched off here or by the environment
+  # (APP_MODULES_<MODULE>_ENABLED). Rollback of a step: switch the module back on and point the gateway at it.
+  modules:
+    media:
+      enabled: ${APP_MODULES_MEDIA_ENABLED:false}     # the media service runs it (step 4)
 
 springdoc:
   swagger-ui:

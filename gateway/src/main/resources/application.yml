@@ -28,6 +28,27 @@ spring:
           # Order matters: the first route whose predicates match wins. Later steps add a route per extracted service
           # ABOVE the monolith's catch-all. /internal/** never gets here (InternalPathsFilter answers 404).
           routes:
+            # Media service (migration step 4): uploads, image reads and staff reprocessing
+            - id: media-api
+              uri: ${MEDIA_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/media/**,/api/v1/admin/media/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: media
+                    fallbackUri: forward:/fallback/unavailable
+                - name: Retry
+                  args:
+                    retries: 2
+                    methods: GET
+                    series:
+                    statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                    backoff:
+                      firstBackoff: 100ms
+                      maxBackoff: 500ms
+                      factor: 2
+                      basedOnPreviousValue: false
             - id: monolith-websocket
               uri: ${MONOLITH_URL:http://localhost:8081}
               predicates:
