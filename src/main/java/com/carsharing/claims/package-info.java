@@ -9,7 +9,7 @@
  * inspections, asked synchronously (one hop each) through Damage claims' own ports: Booking's open host service
  * {@link com.carsharing.booking.Trips} (the trip, who hosted and rented it, when it ended) and Trip inspections'
  * {@link com.carsharing.inspections.TripDamages} (damage reported in the trip's inspections). Names come from Renters'
- * and Hosts' open host services ({@code RenterContacts}, {@code HostContacts}). Keeps a local copy of Media's answers
+ * and Hosts' contact snapshot events (its own copy, migration step 0b). Keeps a local copy of Media's answers
  * about public images (who uploaded them, their URLs) from {@code media :: events}. Own schema {@code claims};
  * publishes {@code DamageClaimFiled}, {@code DamageClaimAnswered}, {@code DamageClaimDecided} and
  * {@code DamageClaimWithdrawn}. Only Notifications listens to them. No money moves yet: settlement is arranged by
@@ -17,7 +17,8 @@
  */
 @ApplicationModule(
         displayName = "Damage claims",
-        allowedDependencies = {"shared", "booking", "inspections", "renters", "hosts", "media :: events"}
+        allowedDependencies = {"shared", "booking", "inspections", "renters :: events", "hosts :: events",
+                "media :: events"}
 )
 package com.carsharing.claims;
 

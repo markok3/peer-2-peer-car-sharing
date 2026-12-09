@@ -21,6 +21,10 @@ public interface IRequesterAccountService {
     /** The account was reinstated; {@code false} when the event was older than what Support knows. */
     boolean reinstated(RequesterKind kind, UUID accountId, Instant at);
 
+    /** The owner published the account's contact (migration step 0b): Support keeps its name and email. */
+    void contactChanged(RequesterKind kind, UUID accountId, String firstName, String lastName, String email,
+                        Instant at);
+
     List<SupportCaseId> activeCasesOf(RequesterKind kind, UUID accountId);
 
     void accountChanged(SupportCaseId id, RequesterAccountState state, UUID decidedBy);

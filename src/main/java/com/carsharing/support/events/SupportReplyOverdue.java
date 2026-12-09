@@ -11,7 +11,7 @@ import org.springframework.modulith.events.Externalized;
  *
  * @param priority   {@code URGENT} or {@code HIGH}
  * @param internal   a staff-only case (opened by the system)
- * @param assigneeId the agent who has the case ({@link com.carsharing.support.AgentContacts}); {@code null}: nobody
+ * @param assigneeId the agent who has the case (its contact: {@link AgentContactDetailsChanged}); {@code null}: nobody
  * @param dueAt      when the reply was due
  */
 @Externalized("carsharing.support.cases::#{caseId()}")
