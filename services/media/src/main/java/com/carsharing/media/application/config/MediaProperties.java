@@ -39,7 +39,7 @@ public record MediaProperties(
         @DefaultValue("10m") Duration uploadUrlTtl,
         @DefaultValue("1h") Duration downloadUrlTtl,
         URI publicBaseUrl,
-        @DefaultValue("50") int processingMegapixels
+        @DefaultValue("24") int processingMegapixels
 ) {
 
     public MediaProperties {
