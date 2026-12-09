@@ -23,6 +23,7 @@
         <module>shared-lib/kernel</module>
         <module>shared-lib/platform</module>
         <module>monolith</module>
+        <module>gateway</module>
     </modules>
 
     <properties>
@@ -36,6 +37,16 @@
         <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <webp-imageio.version>0.11.0</webp-imageio.version>
         <stripe-java.version>34.2.0</stripe-java.version>
+        <!-- Spring Cloud 2026.0 ("Paddington") is the release train built on Boot 4.2 (the gateway) -->
+        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <!-- OpenTelemetry log export: the logback appender and the API incubator that match the OpenTelemetry SDK
+             Boot manages (1.68.0) -->
+        <opentelemetry-instrumentation.version>2.34.0-alpha</opentelemetry-instrumentation.version>
+        <opentelemetry-api-incubator.version>1.68.0-alpha</opentelemetry-api-incubator.version>
+        <jib-maven-plugin.version>3.5.3</jib-maven-plugin.version>
+        <!-- Images: Jib builds carsharing/<deployable> on this base, no Dockerfiles (as in the course) -->
+        <jib.from.image>eclipse-temurin:25-jre</jib.from.image>
+        <jib.skip>true</jib.skip>
         <!-- `./mvnw -pl monolith -am spring-boot:run` builds the libraries and runs only the deployable: everything but
              a deployable skips the run goal (deployables set it back to false) -->
         <spring-boot.run.skip>true</spring-boot.run.skip>
@@ -56,6 +67,13 @@
             </dependency>
 
             <!-- BOMs -->
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.modulith</groupId>
                 <artifactId>spring-modulith-bom</artifactId>
@@ -96,6 +114,16 @@
                 <groupId>com.github.usefulness</groupId>
                 <artifactId>webp-imageio</artifactId>
                 <version>${webp-imageio.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry.instrumentation</groupId>
+                <artifactId>opentelemetry-logback-appender-1.0</artifactId>
+                <version>${opentelemetry-instrumentation.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-api-incubator</artifactId>
+                <version>${opentelemetry-api-incubator.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.stripe</groupId>
@@ -147,6 +175,40 @@
                                 <artifactId>lombok</artifactId>
                             </exclude>
                         </excludes>
+                    </configuration>
+                </plugin>
+                <!-- Container images (migration step 2): `./mvnw -DskipTests package jib:dockerBuild` builds every
+                     deployable's image into the local Docker; libraries skip it (jib.skip, deployables set it false) -->
+                <plugin>
+                    <groupId>com.google.cloud.tools</groupId>
+                    <artifactId>jib-maven-plugin</artifactId>
+                    <version>${jib-maven-plugin.version}</version>
+                    <!-- Leaves spring-boot-devtools out of the image, as the Boot fat jar does -->
+                    <dependencies>
+                        <dependency>
+                            <groupId>com.google.cloud.tools</groupId>
+                            <artifactId>jib-spring-boot-extension-maven</artifactId>
+                            <version>0.1.0</version>
+                        </dependency>
+                    </dependencies>
+                    <configuration>
+                        <pluginExtensions>
+                            <pluginExtension>
+                                <implementation>com.google.cloud.tools.jib.maven.extension.springboot.JibSpringBootExtension</implementation>
+                            </pluginExtension>
+                        </pluginExtensions>
+                        <from>
+                            <image>${jib.from.image}</image>
+                        </from>
+                        <to>
+                            <image>carsharing/${jib.image.name}</image>
+                            <tags>
+                                <tag>${project.version}</tag>
+                            </tags>
+                        </to>
+                        <container>
+                            <user>1000</user>
+                        </container>
                     </configuration>
                 </plugin>
             </plugins>

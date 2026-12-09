@@ -1,0 +1,129 @@
+# The gateway (migration step 2, docs/architecture/migration-step-2-gateway-v1.md). Every target is an environment
+# variable, so one deployable can run in the IDE while the rest runs in Docker (http://host.docker.internal:8081).
+spring:
+  application:
+    name: gateway
+  reactor:
+    context-propagation: auto       # trace ids follow the request across Reactor threads
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 1000     # ms
+            response-timeout: 30s
+          # CORS is answered here (the browser only talks to the gateway). A service that still answers CORS itself
+          # (the monolith run on its own keeps its config) is deduplicated by the default filter below.
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+                allowed-methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
+                allowed-headers: Authorization, Content-Type, X-Support-Case
+                exposed-headers: X-Trace-Id, Retry-After
+                max-age: 3600
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials Access-Control-Expose-Headers Vary, RETAIN_UNIQUE
+          # Order matters: the first route whose predicates match wins. Later steps add a route per extracted service
+          # ABOVE the monolith's catch-all. /internal/** never gets here (InternalPathsFilter answers 404).
+          routes:
+            - id: monolith-websocket
+              uri: ${MONOLITH_URL:http://localhost:8081}
+              predicates:
+                - Path=/ws,/ws/**
+            - id: monolith-api
+              uri: ${MONOLITH_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: monolith
+                    fallbackUri: forward:/fallback/unavailable
+                - name: Retry
+                  args:
+                    retries: 2
+                    methods: GET
+                    series:
+                    statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                    backoff:
+                      firstBackoff: 100ms
+                      maxBackoff: 500ms
+                      factor: 2
+                      basedOnPreviousValue: false
+            - id: monolith-api-docs
+              uri: ${MONOLITH_URL:http://localhost:8081}
+              predicates:
+                - Path=/v3/api-docs,/v3/api-docs/**,/swagger-ui.html,/swagger-ui/**
+
+server:
+  port: ${SERVER_PORT:8080}
+
+# Same allow-list as the services (shared.infrastructure.security.SecurityProperties): tokens of the renters, hosts
+# and staff realms, audience carsharing-api. The issuer is Keycloak's public URL (the browser reaches it under the
+# frontend's origin); the signing keys come from Keycloak directly.
+app:
+  security:
+    keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
+    keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
+    realms: renters, hosts, staff
+    audience: carsharing-api
+
+# A circuit breaker per route (the breaker's name): opens at 50 % failures over the last 10 calls, tries again after
+# 10 s. Its time limit is above the response timeout, so a slow service ends in the response timeout, then the
+# fallback (503). Failures are errors reaching the service (refused, reset, timed out), not its 4xx or 5xx answers.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 2
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 35s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, gateway
+  endpoint:
+    health:
+      probes:
+        enabled: true
+    gateway:
+      access: read-only            # GET /actuator/gateway/routes lists the routes; nothing can change them
+  # OpenTelemetry (D16): traces and logs over OTLP to Grafana LGTM; off unless OTLP_EXPORT_ENABLED=true.
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  logging:
+    export:
+      otlp:
+        enabled: ${OTLP_EXPORT_ENABLED:false}
+  opentelemetry:
+    resource-attributes:
+      service.name: ${spring.application.name}
+      deployment.environment: ${DEPLOYMENT_ENVIRONMENT:local}
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_URL:http://localhost:4318/v1/traces}
+    logging:
+      export:
+        otlp:
+          endpoint: ${OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_METRICS_ENABLED:false}
+        url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
+        step: 30s
