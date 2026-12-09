@@ -7,14 +7,15 @@
  * rules (the period, the blind reveal, replies, removal by staff) and is read where Booking is not (car pages, renter
  * profiles). Downstream of Booking: {@code BookingCompleted} opens a trip's {@code TripReview}; trips that ended before
  * this module existed are opened on first use through Booking's open host service {@link com.carsharing.booking.Trips}
- * (a synchronous query, one hop). Names of the people come from Renters' and Hosts' open host services
- * ({@code RenterContacts}, {@code HostContacts}). Own schema {@code reviews}; publishes {@code CarReviewSubmitted},
+ * (a synchronous query, one hop). Names of the people come from Reviews' own copy, filled
+ * from Renters' and Hosts' contact snapshot events (migration step 0b). Own schema {@code reviews}; publishes
+ * {@code CarReviewSubmitted},
  * {@code RenterReviewSubmitted}, {@code TripReviewsPublished}, {@code CarReviewRemoved} and
  * {@code RenterReviewRemoved}. Only Notifications listens to them.
  */
 @ApplicationModule(
         displayName = "Reviews",
-        allowedDependencies = {"shared", "booking", "booking :: events", "renters", "hosts"}
+        allowedDependencies = {"shared", "booking", "booking :: events", "renters :: events", "hosts :: events"}
 )
 package com.carsharing.reviews;
 

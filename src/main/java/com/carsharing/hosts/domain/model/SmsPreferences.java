@@ -4,8 +4,8 @@ import jakarta.persistence.Embeddable;
 
 /**
  * Which optional text messages (SMS) the host wants on their verified mobile number. Phone verification codes are
- * always sent and have no switch here; Notifications asks for these preferences when it sends (through
- * {@code hosts.HostContacts}).
+ * always sent and have no switch here; Notifications keeps a copy of them from
+ * {@code HostContactDetailsChanged}.
  *
  * @param tripUpdates new booking requests, instant bookings, cancellations and trip reminders (on by default)
  */

@@ -59,6 +59,16 @@ public class RequesterAccountServiceImpl implements IRequesterAccountService {
     }
 
     @Override
+    @Transactional
+    public void contactChanged(RequesterKind kind, UUID accountId, String firstName, String lastName, String email,
+                               Instant at) {
+        RequesterStanding standing = standingOf(kind, accountId);
+        if (standing.contactChanged(firstName, lastName, email, at)) {
+            standings.save(standing);
+        }
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<SupportCaseId> activeCasesOf(RequesterKind kind, UUID accountId) {
         return cases.findByRequester_KindAndRequester_AccountIdAndStatusIn(kind, accountId, CaseStatus.ACTIVE)
