@@ -15,6 +15,10 @@ import com.carsharing.balances.domain.model.JournalEntry;
 import com.carsharing.balances.domain.repository.HostEarningRepository;
 import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargePaid;
+import com.carsharing.payments.events.MileageChargeDisputed;
+import com.carsharing.payments.events.MileageChargePaid;
+import com.carsharing.payments.events.MileageChargeRefunded;
+import com.carsharing.payments.events.MileageDisputeDecided;
 import com.carsharing.payments.events.SecurityDepositApplied;
 import com.carsharing.payments.events.SecurityDepositCaptured;
 import com.carsharing.payments.events.SecurityDepositRefunded;
@@ -203,6 +207,64 @@ public class HostEarningServiceImpl implements IHostEarningService {
         ledger.record(JournalEntry.goodwillRefunded(new HostId(event.hostId()), new BookingId(event.bookingId()),
                 event.tripPaymentId(), event.refundId(), event.amountMinor(), event.currency(),
                 event.refundReference(), event.refundedAt()));
+    }
+
+    @Override
+    @Transactional
+    public void mileagePaid(MileageChargePaid event) {
+        BookingId booking = new BookingId(event.bookingId());
+        if (earnings.findByBookingIdAndKind(booking, EarningKind.MILEAGE).isPresent()) {
+            return;
+        }
+        HostId host = new HostId(event.hostId());
+        HostEarning earning = HostEarning.recordMileage(HostEarningId.newId(), host, booking, event.carName(),
+                event.amountMinor(), event.currency(), FeePolicy.CURRENT, event.paidAt(),
+                Objects.isNull(event.chargeReference()) ? null : new GatewayReference(event.chargeReference()),
+                properties.releaseAfter());
+        earnings.save(earning);
+        ledger.record(JournalEntry.mileageCharged(host, booking, earning.getId().value(), earning.getGrossMinor(),
+                earning.getFeeMinor(), earning.getCurrency(), event.chargeReference(), event.paidAt()));
+    }
+
+    @Override
+    @Transactional
+    public void mileageRefunded(MileageChargeRefunded event) {
+        BookingId booking = new BookingId(event.bookingId());
+        if (ledger.isRecorded("mileage-refunded:" + booking.value())) {
+            return;
+        }
+        HostEarning earning = mileageEarningOf(booking);
+        HostEarning.RefundShare share = earning.refund(event.amountMinor());
+        earnings.save(earning);
+        ledger.record(JournalEntry.mileageRefunded(earning.getHostId(), booking, earning.getId().value(),
+                share.feePart(), share.netPart(), share.fromAvailable(), earning.getCurrency(),
+                event.refundReference(), event.refundedAt()));
+    }
+
+    @Override
+    @Transactional
+    public void mileageDisputed(MileageChargeDisputed event) {
+        if (!event.paid()) {
+            return;
+        }
+        HostEarning earning = mileageEarningOf(new BookingId(event.bookingId()));
+        earning.holdForReview();
+        earnings.save(earning);
+    }
+
+    @Override
+    @Transactional
+    public void mileageDisputeDecided(MileageDisputeDecided event) {
+        earnings.findByBookingIdAndKind(new BookingId(event.bookingId()), EarningKind.MILEAGE).ifPresent(earning -> {
+            earning.reviewEnded();
+            earnings.save(earning);
+        });
+    }
+
+    /** The mileage earning; not there yet while the charge is still being booked (failing redelivers the event). */
+    private HostEarning mileageEarningOf(BookingId booking) {
+        return earnings.findByBookingIdAndKind(booking, EarningKind.MILEAGE).orElseThrow(() ->
+                new IllegalStateException("No mileage earning yet for booking " + booking.value()));
     }
 
     @Override

@@ -3,6 +3,10 @@ package com.carsharing.balances.application.service;
 import com.carsharing.balances.domain.model.HostEarningId;
 import com.carsharing.payments.events.ClaimChargeCoveredByPlatform;
 import com.carsharing.payments.events.ClaimChargePaid;
+import com.carsharing.payments.events.MileageChargeDisputed;
+import com.carsharing.payments.events.MileageChargePaid;
+import com.carsharing.payments.events.MileageChargeRefunded;
+import com.carsharing.payments.events.MileageDisputeDecided;
 import com.carsharing.payments.events.SecurityDepositApplied;
 import com.carsharing.payments.events.SecurityDepositCaptured;
 import com.carsharing.payments.events.SecurityDepositRefunded;
@@ -37,6 +41,18 @@ public interface IHostEarningService {
 
     /** What the claim didn't need of a taken deposit went back to the renter. */
     void depositRefunded(SecurityDepositRefunded event);
+
+    /** Extra mileage v1: a renter paid for a trip's extra km; the host earns it like the trip, less the fee. */
+    void mileagePaid(MileageChargePaid event);
+
+    /** Extra mileage v1: part or all of a mileage charge went back to the renter after a dispute. */
+    void mileageRefunded(MileageChargeRefunded event);
+
+    /** Extra mileage v1: the renter disputes the mileage charge; its earning waits for our team. */
+    void mileageDisputed(MileageChargeDisputed event);
+
+    /** Extra mileage v1: our team decided; the earning is released as usual (any refund is booked on its own). */
+    void mileageDisputeDecided(MileageDisputeDecided event);
 
     /** A renter's bank disputes the trip's payment: the money is held against the host, whose payouts stop. */
     void disputeOpened(TripPaymentDisputed event);
