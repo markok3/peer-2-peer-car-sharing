@@ -7,7 +7,8 @@
 #     locally (<client>-dev-secret, its application.yml) and an audience mapper adding carsharing-internal, the only
 #     audience /internal/** accepts
 # Callers today: carsharing-support (the support service asks Listing's listed cars, step 7) and carsharing-catalog
-# (the catalog service asks Booking which cars are free, step 9).
+# (the catalog service asks Booking which cars are free, step 9), carsharing-accounts (Hosts ask Balances whether a
+# host can be paid, step 10).
 # Idempotent: safe to run again. Uses kcadm.sh inside the Keycloak container (deploy/compose must be up).
 #
 # Usage: ./scripts/keycloak-services-realm.sh
@@ -19,7 +20,7 @@ ADMIN_USER="${KEYCLOAK_ADMIN_USER:-admin}"
 ADMIN_PASSWORD="${KEYCLOAK_ADMIN_PASSWORD:-admin}"
 REALM=services
 AUDIENCE=carsharing-internal
-CALLERS=(carsharing-support carsharing-catalog)
+CALLERS=(carsharing-support carsharing-catalog carsharing-accounts)
 CONFIG=/tmp/kcadm-carsharing-services.config
 
 kcadm() { docker exec "$CONTAINER" /opt/keycloak/bin/kcadm.sh "$@" --config "$CONFIG"; }

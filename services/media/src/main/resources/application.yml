@@ -74,8 +74,6 @@ app:
     keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
     keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
     audience: carsharing-api
-    keycloak:
-      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
 
   media:
     bucket: ${MEDIA_BUCKET:carsharing-media}

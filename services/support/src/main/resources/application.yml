@@ -108,8 +108,6 @@ app:
     keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
     audience: carsharing-api
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
-    keycloak:
-      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
 
   # Support (CLAUDE.md section 25).
   support:
@@ -130,6 +128,10 @@ app:
   event-topics:
     partitions: ${KAFKA_TOPIC_PARTITIONS:3}
     replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}
+    # Agents' contact snapshots, keyed by agent id, compacted (step 0b): Support owns this topic since step 7, so on a
+    # new cluster it creates it.
+    compacted-topics:
+      - carsharing.support.agent-contacts
 
   # Support sends its own events (cases, agents' contacts) and reads, from their start: Booking's (its trip copies),
   # Media's (photos in cases), the account topics (standing) and the contact topics (names and emails), Payments' and

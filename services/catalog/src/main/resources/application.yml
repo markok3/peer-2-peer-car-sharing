@@ -107,8 +107,6 @@ app:
     keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
     audience: carsharing-api
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
-    keycloak:
-      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
 
   # The vehicle catalog's source for models and VIN decoding (NHTSA vPIC, cached in memory).
   vehicle-catalog:

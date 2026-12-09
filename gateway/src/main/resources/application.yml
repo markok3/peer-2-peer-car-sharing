@@ -116,6 +116,28 @@ spring:
                       maxBackoff: 500ms
                       factor: 2
                       basedOnPreviousValue: false
+            # Accounts service (migration step 10): renter and host accounts, the staff's account tools, the license
+            # check's webhook (signature checked in the service) and the fake license page (local development)
+            - id: accounts-api
+              uri: ${ACCOUNTS_URL:http://localhost:8089}
+              predicates:
+                - Path=/api/v1/renters/**,/api/v1/hosts/**,/api/v1/admin/renters,/api/v1/admin/renters/**,/api/v1/admin/hosts,/api/v1/admin/hosts/**,/api/v1/webhooks/license-checks,/api/v1/dev/fake-license-checks,/api/v1/dev/fake-license-checks/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: accounts
+                    fallbackUri: forward:/fallback/unavailable
+                - name: Retry
+                  args:
+                    retries: 2
+                    methods: GET
+                    series:
+                    statuses: BAD_GATEWAY, SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                    backoff:
+                      firstBackoff: 100ms
+                      maxBackoff: 500ms
+                      factor: 2
+                      basedOnPreviousValue: false
             - id: monolith-api
               uri: ${MONOLITH_URL:http://localhost:8081}
               predicates:

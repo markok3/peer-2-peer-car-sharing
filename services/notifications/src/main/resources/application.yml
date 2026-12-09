@@ -97,8 +97,6 @@ app:
     keycloak-url: ${KEYCLOAK_URL:http://localhost:3000/auth}
     keycloak-internal-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
     audience: carsharing-api
-    keycloak:
-      base-url: ${KEYCLOAK_INTERNAL_URL:http://localhost:8180/auth}
 
   # Emails and texts, as in the monolith (CLAUDE.md section 13). Secrets (SendGrid, Twilio) only from the environment.
   notifications:

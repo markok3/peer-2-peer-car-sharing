@@ -112,7 +112,7 @@ One security setup for the whole application, in the shared kernel. No module ha
   | Is this the caller's own resource? | the application service now (pure ownership), or the aggregate when ownership is a business rule (`Listing.ensureOwnedBy`) |
   | Does the business allow it (verified license, active host, no overlap)? | the aggregate (`renter.ensureCanRent`, `host.ensureCanList`) |
 - **Account linking:** the first login calls `PUT /api/v1/renters/me` or `PUT /api/v1/hosts/me`, which opens the account with id = `sub` (idempotent; later calls copy name and email from the token).
-- **Name, email and password are changed through our API, not Keycloak's screens** (`docs/accounts/account-settings-v1-in-app-identity-changes.md`). Keycloak stays the login store; the account modules change it through the shared port `shared.security.ILoginAccounts` (adapter `shared.infrastructure.security.keycloak.KeycloakLoginAccounts`: Admin REST API with the confidential client `carsharing-api-admin` per realm, client-credentials token cached; config `app.security.keycloak.*`). Set the client up with `scripts/keycloak-admin-clients.sh` (idempotent; the realm files only apply on a first import).
+- **Name, email and password are changed through our API, not Keycloak's screens** (`docs/accounts/account-settings-v1-in-app-identity-changes.md`). Keycloak stays the login store; the account modules change it through the port `shared.security.ILoginAccounts` (adapter `shared.infrastructure.security.keycloak.KeycloakLoginAccounts`: Admin REST API with the confidential client `carsharing-api-admin` per realm, client-credentials token cached; config `app.security.keycloak.*`, bound by `LoginAccountsConfig`). Since migration step 10 these classes live in the accounts service (and the monolith, for the rollback), not in the platform library; `LoginAccountsUnavailableException` is a `ServiceUnavailableException` (503). Set the client up with `scripts/keycloak-admin-clients.sh` (idempotent; the realm files only apply on a first import).
   - Each module keeps the rule in its aggregate (`changeName`, `requestEmailChange`, `confirmEmailChange`, `cancelEmailChange`, `passwordChanged`), changes Keycloak after the aggregate accepted the change and saves last, so a Keycloak failure (503, `LoginAccountsUnavailableException`) leaves the account unchanged.
   - Email changes wait for a link: `PendingEmailChange` (new email, SHA-256 of a random 32-byte token, 24 h) on the account; the raw token only travels in `…EmailChangeRequested` to Notifications. Confirming changes the email, username and `emailVerified` in Keycloak (409 there becomes a `newEmail` field error).
   - Sensitive changes need the current password, checked by `ICurrentPasswordCheck` (password grant through the realm's password-only direct grant flow, the session is logged out at once; 5 wrong passwords in 15 minutes per account → 429 with `Retry-After`, in memory). A password change signs out every other session of the account (the token's `sid` is kept).
@@ -136,6 +136,7 @@ peer-2-peer-car-sharing/                      a Maven multi-module build since m
 ├── services/community                        Messaging and Reviews (artifact carsharing-community, port 8084, /ws), section 31
 ├── services/support                          Support and the staff audit log (artifact carsharing-support, port 8086), section 31
 ├── services/catalog                          Listing, Favourites, the vehicle catalog (artifact carsharing-catalog, port 8088), section 31
+├── services/accounts                         Renters and Hosts (artifact carsharing-accounts, port 8089), section 31
 ├── shared-lib
 │   ├── kernel/src/main/java/com/carsharing/shared/domain      BaseEntity, BaseAggregateRoot, DomainEvent, Money, DateRange, exceptions, Guard
 │   └── platform/src/main/java/com/carsharing/shared            the rest of the open shared kernel (one Modulith module "shared" with the kernel):
@@ -811,7 +812,8 @@ As built: `docs/architecture/migration-step-3-platform-plumbing-v1.md`; how a ne
 
 As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-step-5-notifications-service-v1.md`,
 `migration-step-6-community-service-v1.md`, `migration-step-7-support-service-v1.md`,
-`migration-step-9-catalog-service-v1.md` (step 8, Balances as a service, skipped: D17)
+`migration-step-9-catalog-service-v1.md`, `migration-step-10-accounts-service-v1.md` (step 8, Balances as a service,
+skipped: D17)
 (keep later iterations as new `-v2-...` files).
 
 - **One deployable per service** in `services/<name>`: application class in `com.carsharing`, a copy of the module's
@@ -855,12 +857,24 @@ As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-s
   `/internal/v1/listed-cars` (Support's `LISTING_URL` points here) and asks Booking which cars are free
   (`listing.infrastructure.booking.HttpListingAvailability`: 300 ms, circuit breaker `booking`, no retry; when Booking
   does not answer, search hits carry `datesChecked: false`).
+- **Accounts** (`services/accounts`, port 8089, database `carsharing_accounts` with the schemas `renters` and `hosts`):
+  renter and host accounts, their logins in Keycloak (`ILoginAccounts`), the license check and the hosts' phone codes,
+  routes `/api/v1/renters/**`, `/hosts/**`, `/admin/renters/**`, `/admin/hosts/**`, `/webhooks/license-checks`,
+  `/dev/fake-license-checks/**`. One replica (the wrong-password throttle is in memory). Publishes the account topics,
+  the compacted contact topics and the email change topics; reads media images. Asks Balances (monolith) whether an
+  onboarding host's payout account is ready (`hosts.infrastructure.balances.HttpPayoutReadiness`, D3: circuit breaker
+  `balances`; activation fails closed with 503, the account's own responses show the payout account as not ready).
+  The monolith's relay reads the account and contact topics (Booking, Balances, Damage claims).
+- **When the monolith starts reading a topic it used to publish** (a module moved out), set its consumer group to the
+  end of that topic first, with the monolith stopped (`kafka-consumer-groups.sh --reset-offsets --to-latest`), so it
+  does not replay its own old events (step 10: an old `RenterTerminated` would end trips again).
 - **Service-to-service queries (D13, first in step 7):** the owner answers on `/internal/v1/**` (Listing:
   `InternalListedCarsController`, `GET /internal/v1/listed-cars/{listingId}`, through `listing.ListedCars`; Booking:
-  `InternalCarAvailabilityController`, `POST /internal/v1/car-availability`, step 9). The
+  `InternalCarAvailabilityController`, `POST /internal/v1/car-availability`, step 9; Balances:
+  `InternalPayoutReadinessController`, `GET /internal/v1/payout-readiness/{hostId}`, step 10). The
   platform's `internalCallsFilterChain` accepts there only tokens of the Keycloak realm `services` with the audience
   `carsharing-internal` (user tokens get 401; a services token gets 401 on `/api/**`); the gateway never routes
-  `/internal/**`. Each caller has its own confidential client in that realm (`carsharing-support`, `carsharing-catalog`;
+  `/internal/**`. Each caller has its own confidential client in that realm (`carsharing-support`, `carsharing-catalog`, `carsharing-accounts`;
   `scripts/keycloak-services-realm.sh`, `deploy/compose/keycloak/realms/services-realm.json`). The caller's adapter
   (`support.infrastructure.listing`: `ListedCarsClient` `@HttpExchange`, `ListingClientConfig` with the
   client-credentials `OAuth2ClientHttpRequestInterceptor`, `HttpCarDirectory`) wraps the call in a Resilience4j retry

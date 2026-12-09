@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.carsharing</groupId>
+        <artifactId>carsharing-parent</artifactId>
+        <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <!-- The accounts service (migration step 10, docs/architecture/migration-step-10-accounts-service-v1.md): renter
+         and host accounts, their logins in Keycloak, and Hosts' question to Balances about payouts (D3). -->
+    <artifactId>carsharing-accounts</artifactId>
+    <name>carsharing-accounts</name>
+    <description>Peer-to-peer car sharing: the accounts service</description>
+
+    <properties>
+        <spring-boot.run.skip>false</spring-boot.run.skip>
+        <jib.skip>false</jib.skip>
+        <jib.image.name>accounts</jib.image.name>
+    </properties>
+
+    <!-- Resilience4j's Spring Boot 4 module is newer than the version Spring Cloud manages; only this service uses it. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.resilience4j</groupId>
+                <artifactId>resilience4j-bom</artifactId>
+                <version>2.4.0</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-kernel</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-platform</artifactId>
+        </dependency>
+        <!-- Its own events and the events it follows -->
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-renters-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-hosts-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-media-events</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Service-to-service queries (D13): @HttpExchange clients with a client-credentials token of the services
+             realm, a Resilience4j circuit breaker and retry (actuator/circuitbreakers) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-spring-boot4</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-devtools</artifactId>
+            <scope>runtime</scope>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>com.google.cloud.tools</groupId>
+                <artifactId>jib-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>
