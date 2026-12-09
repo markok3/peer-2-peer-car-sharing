@@ -165,7 +165,15 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,circuitbreakers,circuitbreakerevents
+        include: health,info,circuitbreakers,circuitbreakerevents,prometheus
+  # Prometheus (step 12 v4, scraped at /actuator/prometheus): a few latency buckets, so p95 per route is one query,
+  # and the service's name on every metric
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        http.server.requests: 25ms,50ms,100ms,250ms,500ms,1s,2500ms,5s,10s
   endpoint:
     health:
       probes:
