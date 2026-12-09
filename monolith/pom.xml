@@ -37,6 +37,10 @@
             <groupId>com.carsharing</groupId>
             <artifactId>carsharing-media-events</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.carsharing</groupId>
+            <artifactId>carsharing-messaging-events</artifactId>
+        </dependency>
         <!-- Events of the modules the notifications service follows (migration step 5) -->
         <dependency>
             <groupId>com.carsharing</groupId>
