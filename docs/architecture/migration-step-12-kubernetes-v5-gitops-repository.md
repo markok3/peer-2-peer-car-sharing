@@ -67,3 +67,27 @@ Unchanged: `./mvnw -DskipTests package jib:dockerBuild` in the backend, `docker 
 repositories, then import into the k3s node and `kubectl -n carsharing rollout restart deploy/<name>`. The tag is
 `latest`, so Argo CD sees no change in Git; a versioned `global.imageTag` (or per chart `image.tag`) committed here is
 the GitOps way, which CI will do in production.
+
+## Checked (local k3s, 2026-12-10)
+
+- Every target in Prometheus is up: the gateway and the seven services (`/actuator/prometheus`), the Kafka exporter,
+  the kubelet and cAdvisor, kube-state-metrics, node-exporter. The four dashboards load in Grafana's "Carsharing"
+  folder (http://grafana.localhost:8070); Argo CD answers on http://argocd.localhost:8070.
+- 40 quick searches through the gateway gave 28 × 200 and 12 × 429 on route `catalog-search`: the rate limit panel
+  counts them. Circuit breakers show up per service (support → `listing`, catalog → `booking`, accounts →
+  `balances`, gateway → `catalog`). Consumer lag per group comes from the exporter.
+- The node uses about 8.4 GB of its 11 GB with everything running.
+
+## Found on the way
+
+- **node-exporter** didn't start: k3s in Docker can't share the node's `/` as a mount, so `hostRootFsMount` is off
+  (no node disk metrics).
+- **Grafana's sidecars** (Python) were OOM-killed at 96 Mi; 192 Mi.
+- **The Kafka exporter** couldn't reach the broker: Kafka advertises `kafka:9092`, which resolves only in the app's
+  namespace; the exporter searches there too (`dnsConfig`). Partitions a group never committed on report lag -1;
+  the dashboard leaves them out.
+- **The gateway's route metrics** had no histogram; `spring.cloud.gateway.requests` got the same buckets as
+  `http.server.requests` (p95 per route).
+- **Two threads deploying to one cluster.** The extra-mileage work rolled out its own images (without the metrics)
+  while this step was running; after both were merged into `main`, all images were rebuilt from `main`. The cluster
+  should always run images built from `main`.
