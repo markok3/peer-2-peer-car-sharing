@@ -1,0 +1,82 @@
+# The deployables in containers (migration step 2, docs/architecture/migration-step-2-gateway-v1.md), next to the
+# infrastructure of docker-compose.yml (same project "car-sharing", so they reach postgres, keycloak, kafka, s3mock,
+# smtp4dev and otel-lgtm by name).
+#
+#   ./mvnw -DskipTests package jib:dockerBuild                     # images carsharing/gateway and carsharing/monolith
+#   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.apps.yml up -d
+#
+#   http://localhost:8080   the gateway: what the frontend calls (/api/v1/**, /ws), unchanged for it
+#   http://localhost:8081   the monolith directly (debugging only)
+#   http://localhost:3030   Grafana: traces (Tempo) and logs (Loki) of every request, from the gateway on
+#
+# To run one deployable in the IDE instead, stop its container and point the others at the host, for example
+#   MONOLITH_URL=http://host.docker.internal:8081 docker compose ... up -d gateway
+# Secrets (Stripe, Twilio, ...) come from .env.local in the repository root, if it exists.
+name: car-sharing
+
+services:
+  gateway:
+    image: carsharing/gateway:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-gateway
+    restart: unless-stopped
+    depends_on:
+      monolith:
+        condition: service_started
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    environment:
+      SERVER_PORT: 8080
+      MONOLITH_URL: ${MONOLITH_URL:-http://monolith:8081}
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:3000/auth}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  monolith:
+    image: carsharing/monolith:${CARSHARING_VERSION:-latest}
+    container_name: car-sharing-monolith
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      s3mock:
+        condition: service_started
+    ports:
+      - "${MONOLITH_PORT:-8081}:8081"
+    env_file:
+      - path: ../../.env.local
+        required: false
+    environment:
+      SERVER_PORT: 8081
+      DB_HOST: postgres
+      DB_NAME: ${APP_DB_NAME:-carsharing}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:3000/auth}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
+      MAIL_HOST: smtp4dev
+      MAIL_PORT: 25
+      MEDIA_S3_ENDPOINT: http://s3mock:9090
+      MEDIA_S3_PUBLIC_ENDPOINT: http://localhost:${S3MOCK_PORT:-9090}
+      OTLP_EXPORT_ENABLED: "true"
+      OTLP_TRACES_URL: http://otel-lgtm:4318/v1/traces
+      OTLP_LOGS_URL: http://otel-lgtm:4318/v1/logs
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q UP <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
