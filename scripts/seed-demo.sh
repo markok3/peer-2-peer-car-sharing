@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seeds demo data for showcasing, using the demo users of the Keycloak realms (docker-compose/keycloak/realms):
+# Seeds demo data for showcasing, using the demo users of the Keycloak realms (deploy/compose/keycloak/realms):
 #   host   ana.host@example.com / host-demo-pass -> linked, profile photo, phone, driver's license, payout account,
 #                                             agreement accepted, ACTIVE, six published cars
 #                                             (Skopje, Ohrid, Bitola) for the home page rows
@@ -8,7 +8,7 @@
 #                                             LICENSE_VERIFICATION_PROVIDER=fake, the default)
 # Tokens come from Keycloak's password grant on the public client carsharing-dev-cli (local development only;
 # the web app uses the authorization code flow). All photos (the host's profile photo and the car photos) are placeholder
-# images downloaded from picsum.photos and uploaded through the Media module (S3Mock from docker-compose must be running).
+# images downloaded from picsum.photos and uploaded through the Media module (S3Mock from deploy/compose must be running).
 # The backend must run with PHONE_VERIFICATION_FIXED_CODE=000000 (or set PHONE_CODE to the code it uses), so that the
 # host's mobile number can be confirmed without reading the code from the log.
 #

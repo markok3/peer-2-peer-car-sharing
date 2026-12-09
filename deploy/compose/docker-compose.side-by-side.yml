@@ -1,0 +1,73 @@
+# The microservices branch next to the working monolith (main), on one laptop.
+#
+# Main's stack (docker-compose.yml, project "car-sharing") keeps running: Postgres, Keycloak and S3Mock are shared
+# (the branch uses its own databases on the same Postgres server, the same realms and users, the same bucket).
+# This file adds what must not be shared: a second Kafka (main's topics carry main's events, and from step 3 the
+# branch also reads topics) with its own UI, and a second mail catcher, so email counts per flow can be compared.
+#
+#   docker compose -f deploy/compose/docker-compose.side-by-side.yml up -d
+#
+#   Kafka:     localhost:9192 (kafka-ms:19092 from containers)   UI: http://localhost:8095
+#   Mail:      SMTP localhost:2535, web UI http://localhost:5090
+#   Database:  carsharing_ms on main's Postgres (create once:
+#              docker exec car-sharing-postgres psql -U postgres -c "CREATE DATABASE carsharing_ms OWNER carsharing_app")
+#   API:       SERVER_PORT=8091 DB_NAME=carsharing_ms KAFKA_BOOTSTRAP_SERVERS=localhost:9192 MAIL_PORT=2535
+name: car-sharing-ms
+
+services:
+  kafka-ms:
+    image: apache/kafka:${KAFKA_VERSION:-4.4.0}
+    container_name: car-sharing-ms-kafka
+    restart: unless-stopped
+    ports:
+      - "${KAFKA_MS_PORT:-9192}:9092"
+    environment:
+      CLUSTER_ID: ${KAFKA_MS_CLUSTER_ID:-Y2Fyc2hhcmluZy1tcy1rYWZrYQ}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: HOST://:9092,DOCKER://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:${KAFKA_MS_PORT:-9192},DOCKER://kafka-ms:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - kafka-ms-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  kafka-ui-ms:
+    image: kafbat/kafka-ui:${KAFKA_UI_VERSION:-v1.5.1}
+    container_name: car-sharing-ms-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      kafka-ms:
+        condition: service_healthy
+    ports:
+      - "${KAFKA_UI_MS_PORT:-8095}:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: car-sharing-ms
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-ms:19092
+
+  smtp4dev-ms:
+    image: rnwood/smtp4dev:${SMTP4DEV_VERSION:-v3}
+    container_name: car-sharing-ms-smtp4dev
+    restart: unless-stopped
+    ports:
+      - "${SMTP4DEV_MS_WEB_PORT:-5090}:80"
+      - "${SMTP4DEV_MS_SMTP_PORT:-2535}:25"
+
+volumes:
+  kafka-ms-data:

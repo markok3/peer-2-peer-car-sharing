@@ -22,17 +22,17 @@ Project rules and conventions are in [CLAUDE.md](CLAUDE.md).
 ## Run it
 
 Requirements: Java 25 and Docker. The login theme is built in the frontend repo
-(`../peer-2-peer-car-sharing-frontend/keycloak-theme`, see its README); docker-compose mounts the jar from there.
+(`../peer-2-peer-car-sharing-frontend/keycloak-theme`, see its README); deploy/compose mounts the jar from there.
 
 ```bash
 # 1. Start PostgreSQL and Keycloak (Keycloak imports the renters, hosts and staff realms on its first start)
-docker compose -f docker-compose/docker-compose.yml up -d
+docker compose -f deploy/compose/docker-compose.yml up -d
 
 # 2. Once per Keycloak database: the API's admin client and the password policy (safe to run again)
 scripts/keycloak-admin-clients.sh
 
 # 3. Start the application (Flyway creates the schemas and tables on startup)
-./mvnw spring-boot:run
+./mvnw -pl monolith -am spring-boot:run
 ```
 
 `scripts/keycloak-admin-clients.sh` sets up in the running Keycloak (through `kcadm` in its container) what the realm
@@ -64,7 +64,7 @@ for renters, hosts and staff; the script also sets it on a Keycloak that importe
 In IntelliJ, you can also run `CarSharingApplication` directly once the containers are up.
 
 Realm files are imported only when the realm does not exist yet. After changing them, start Keycloak with a fresh
-database: `docker compose -f docker-compose/docker-compose.yml down -v` (this also wipes the app database).
+database: `docker compose -f deploy/compose/docker-compose.yml down -v` (this also wipes the app database).
 If your PostgreSQL volume was created before Keycloak was added, the same command makes the init script create the
 `keycloak` database.
 
@@ -127,7 +127,7 @@ is only written to the log, and every code is `000000` (`PHONE_VERIFICATION_FIXE
 ## Images (Media module)
 
 Uploads go straight from the browser to S3 with presigned URLs; the API only hands out tickets and processes the
-files afterwards. Locally, S3 is S3Mock from docker-compose (http://localhost:9090, bucket `carsharing-media`; list the
+files afterwards. Locally, S3 is S3Mock from deploy/compose (http://localhost:9090, bucket `carsharing-media`; list the
 files at http://localhost:9090/carsharing-media?list-type=2). Design and reasons:
 [v1, presigned uploads and WebP variants](docs/media/media-module-v1-presigned-s3-webp.md) and
 [v2, permanent public URLs](docs/media/media-module-v2-permanent-public-urls.md).
@@ -168,7 +168,7 @@ is swapped for a REST client.
 | `BookingCancelled` | the renter and the host, with who cancelled; when the host cancels, the renter gets the host's reason and message |
 | `BookingCompleted` | the renter and the host |
 
-The texts are plain-text templates in `src/main/resources/notifications/email/` (first line `Subject: ...`,
+The texts are plain-text templates in `monolith/src/main/resources/notifications/email/` (first line `Subject: ...`,
 `{placeholders}` filled from the event, plus `{firstName}` and `{appUrl}`).
 
 Retries need no table either: every email is sent by its own event listener, so when a send fails with a temporary
@@ -183,7 +183,7 @@ Email provider, chosen with `NOTIFICATIONS_EMAIL_PROVIDER`:
 | `log` | nothing: the email is written to the application log | |
 | `sendgrid` | Twilio SendGrid's HTTP API | `SENDGRID_API_KEY` (permission "Mail Send") |
 
-**Locally every email lands in smtp4dev** (started by docker-compose): open http://localhost:5080. The Keycloak
+**Locally every email lands in smtp4dev** (started by deploy/compose): open http://localhost:5080. The Keycloak
 realms send their own emails (password reset, email verification, admin "send email" actions) there too, through
 `smtp4dev:25`.
 
@@ -199,7 +199,7 @@ Design, Twilio facts for North Macedonia and the full setup:
 Hosts get texts on their verified mobile number about new requests, instant bookings, renters' cancellations and
 tomorrow's pick-ups and returns (they can turn them off in Settings → Notifications). Renters get emails only.
 Locally texts and codes are only written to the log. To send them with Twilio (an upgraded account: the free trial
-isn't offered in North Macedonia and can't send our own texts), put these in `.env.local` next to `pom.xml`
+isn't offered in North Macedonia and can't send our own texts), put these in `.env.local` next to `monolith/pom.xml` (or the root `pom.xml`)
 (ignored by Git) and restart:
 
 ```properties
@@ -289,7 +289,7 @@ To use **Stripe in test mode**:
    stripe listen --events 'v2.core.account[requirements].updated,v2.core.account[configuration.recipient].capability_status_updated' \
      --forward-to localhost:8080/api/v1/webhooks/payout-accounts
    ```
-3. Create `.env.local` next to `pom.xml` (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
+3. Create `.env.local` next to `monolith/pom.xml` (or the root `pom.xml`) (Git ignores it; plain `KEY=value` lines, no `export`, no quotes):
 
    ```properties
    PAYMENTS_GATEWAY=stripe
