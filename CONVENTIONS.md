@@ -12,7 +12,7 @@ This file is the source of truth for how code in this project is structured. Fol
 | Modularity | Spring Modulith 2.2.x (via `spring-modulith-bom`) |
 | Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `contracts/*`, `gateway`, `services/*`), Maven wrapper (`./mvnw`); run a service with `./mvnw -pl services/trips -am spring-boot:run` (section 5) |
 | Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the services (Trips on 8081, the others on 8082 to 8089; sections 29 and 31) |
-| Containers | Jib images `carsharing/gateway`, `carsharing/<service>` (`./mvnw -DskipTests package jib:dockerBuild`); Compose; Helm charts for every deployable in the separate GitOps repository `../peer-2-peer-car-sharing-gitops`, deployed by Argo CD (checked on a local k3s cluster in step 12; production hardening still to do) |
+| Containers | Jib images `carsharing/gateway`, `carsharing/<service>` locally (`./mvnw -DskipTests package jib:dockerBuild`), `ghcr.io/markok3/carsharing-<name>` from CI (section 32); Compose; Helm charts for every deployable in the separate GitOps repository `../peer-2-peer-car-sharing-gitops`, deployed by Argo CD (checked on a local k3s cluster in step 12; production hardening still to do) |
 | Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true`; Micrometer metrics at `/actuator/prometheus` for Prometheus and Grafana in the cluster (step 12 v4) |
 | Database | PostgreSQL 18, run in Docker (`deploy/compose/`) |
 | Migrations | Flyway |
@@ -796,7 +796,7 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
 - **Services behind it** set `server.forward-headers-strategy: framework`, expose `/actuator/health/liveness` and
   `/readiness` (public), and get OpenTelemetry from the platform library: traces and logs over OTLP when
   `OTLP_EXPORT_ENABLED=true` (`OTLP_TRACES_URL`, `OTLP_LOGS_URL`), one trace from the gateway through the service.
-- **Images** are built with Jib (no Dockerfiles): set `jib.skip` false and `jib.image.name` in a deployable's pom.
+- **Images** are built with Jib (no Dockerfiles): set `jib.skip` false and `jib.image.name` in a deployable's pom. CI pushes them to GitHub Container Registry on a release (section 32).
 - **Running:** IDE (each service with `./mvnw -pl services/<name> -am spring-boot:run`, plus `./mvnw -pl gateway spring-boot:run`); containers
   with `docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.apps.yml up -d`
   (Grafana http://localhost:3030); the microservices branch side by side with
@@ -946,3 +946,27 @@ As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-s
   answer the use case fails with 503 (`ServiceUnavailableException`), never with stale or guessed data. Data a case
   already holds (`CaseListing`, `CaseTrip`) never needs the owner.
 
+## 32. Commits, releases and images (CI/CD, step 12 v7)
+
+As built: `docs/architecture/migration-step-12-kubernetes-v7-ci-cd-release-please-and-ghcr.md`.
+
+- **Every commit message is a Conventional Commit** (`commitlint.config.mjs`, checked by `.github/workflows/ci.yml`):
+  `<type>(<scope>): <subject>`. The type decides the version: `feat` minor, `fix` / `perf` patch, `feat!:` or a
+  `BREAKING CHANGE:` footer major; `docs`, `chore`, `refactor`, `build`, `ci`, `style`, `test` release nothing. Use the
+  component as the scope when one is touched (`trips`, `catalog`, `gateway`, `shared-lib`, `contracts`, ...), for
+  example `feat(trips): extra km charges`, `fix(shared-lib): audit user on system jobs`, `docs: step 12 v7`. Local
+  merge commits stay `Merge: <what>` (ignored by commitlint). A design doc or CONVENTIONS.md change is `docs`.
+- **Components** (`release-please-config.json`, `.release-please-manifest.json`): `gateway`, each `services/<name>`,
+  `shared-lib`, `contracts`; each has `version.txt` and `CHANGELOG.md`, maintained by release-please only (never edit
+  them by hand). A commit belongs to every component whose folder it touches. Maven versions stay
+  `0.0.1-SNAPSHOT`: the version is the tag and the image tag, not the pom's.
+- **Releases:** pushes to `main` make release-please update one Release PR ("chore: release main"); merging it on
+  GitHub tags the changed components (`trips-v1.5.0`), and `.github/workflows/release.yml` builds only their images
+  with Jib (`ghcr.io/markok3/carsharing-<name>:<version>` and `:<version>-<short sha>`), rebuilds every deployable that
+  depends on a released `shared-lib` or `contracts` (`.github/scripts/plan-images.sh`), and commits the
+  `<version>-<short sha>` tags to the GitOps repository (`environments/local/images.yaml`, `bump-gitops.sh`, secret
+  `GITOPS_DEPLOY_KEY`). Argo CD deploys them. The Release workflow's "Run workflow" builds chosen deployables at their
+  current version (first images; a change to the parent pom, which no component owns).
+- **A new deployable** gets a package in `release-please-config.json` and `.release-please-manifest.json`, a
+  `version.txt`, an entry in `DEPLOYABLES` of `plan-images.sh`, a chart in the GitOps repository with
+  `image.repository: ghcr.io/markok3/carsharing-<name>`, and an Argo CD Application.
