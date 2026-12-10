@@ -13,7 +13,7 @@ This file is the source of truth for how code in this project is structured. Fol
 | Build | Maven multi-module (parent `carsharing-parent`: `shared-lib/kernel`, `shared-lib/platform`, `contracts/*`, `gateway`, `services/*`), Maven wrapper (`./mvnw`); run a service with `./mvnw -pl services/trips -am spring-boot:run` (section 5) |
 | Gateway | Spring Cloud Gateway Server WebFlux (Spring Cloud 2026.0), port 8080 in front of the services (Trips on 8081, the others on 8082 to 8089; sections 29 and 31) |
 | Containers | Jib images `carsharing/gateway`, `carsharing/<service>` locally (`./mvnw -DskipTests package jib:dockerBuild`), `ghcr.io/markok3/carsharing-<name>` from CI (section 32); Compose; Helm charts for every deployable in the separate GitOps repository `../peer-2-peer-car-sharing-gitops`, deployed by Argo CD (checked on a local k3s cluster in step 12; production hardening still to do) |
-| Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true`; Micrometer metrics at `/actuator/prometheus` for Prometheus and Grafana in the cluster (step 12 v4) |
+| Observability | OpenTelemetry (`spring-boot-starter-opentelemetry`, logback appender) to Grafana LGTM, off unless `OTLP_EXPORT_ENABLED=true` (on in Compose and the cluster, step 12 v8: one trace across Kafka, Tempo and Loki in the cluster's Grafana); Micrometer metrics at `/actuator/prometheus` for Prometheus and Grafana in the cluster (step 12 v4) |
 | Database | PostgreSQL 18, run in Docker (`deploy/compose/`) |
 | Migrations | Flyway |
 | Persistence | Spring Data JPA (Hibernate 7), `ddl-auto: validate` (schema comes only from Flyway) |
@@ -796,6 +796,15 @@ As built: `docs/architecture/migration-step-2-gateway-v1.md` (keep later iterati
 - **Services behind it** set `server.forward-headers-strategy: framework`, expose `/actuator/health/liveness` and
   `/readiness` (public), and get OpenTelemetry from the platform library: traces and logs over OTLP when
   `OTLP_EXPORT_ENABLED=true` (`OTLP_TRACES_URL`, `OTLP_LOGS_URL`), one trace from the gateway through the service.
+- **One trace across services and Kafka** (`docs/architecture/migration-step-12-kubernetes-v8-tracing-and-logs.md`):
+  every service sets `spring.kafka.template.observation-enabled` and `listener.observation-enabled` (the inbound
+  relay's own container factory turns observation on in code), so an event carries `traceparent` and its consumers
+  continue the trace; `spring.task.execution.propagate-context: true` carries it into `@ApplicationModuleListener`s
+  (a service with executors of its own, like Community's WebSocket broker, also needs `spring.task.execution.mode:
+  force`). Build HTTP clients from the injected `RestClient.Builder` (traced), never `RestClient.builder()`. No traces
+  of `/actuator/**` or Spring Security's filters (`TraceNoiseConfig`). In the cluster: `otel-lgtm` in the platform
+  chart (volume), URLs in `global.otel`, `otelEnabled` per chart; Tempo and Loki are data sources of the cluster's
+  Grafana; find a request by its `X-Trace-Id`.
 - **Images** are built with Jib (no Dockerfiles): set `jib.skip` false and `jib.image.name` in a deployable's pom. CI pushes them to GitHub Container Registry on a release (section 32).
 - **Running:** IDE (each service with `./mvnw -pl services/<name> -am spring-boot:run`, plus `./mvnw -pl gateway spring-boot:run`); containers
   with `docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.apps.yml up -d`
