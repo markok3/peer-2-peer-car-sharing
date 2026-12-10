@@ -61,9 +61,19 @@ spring:
   # Kafka (deploy/compose, one KRaft node). Only a producer for now: nothing in the API reads the topics yet.
   # Kafka being down must not slow the API: a send waits at most max.block.ms for the broker and then fails, the
   # outbox entry stays incomplete and shared.infrastructure.messaging.ExternalizationResendJob sends it again.
+  # @Async listeners (@ApplicationModuleListener) carry on the trace of the work that published their event, so
+  # their logs carry its trace id (step 12 v8)
+  task:
+    execution:
+      propagate-context: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     client-id: carsharing-api
+    # One trace across Kafka (step 12 v8): the template sends it in the traceparent header, listeners carry it on
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     producer:
       acks: all
       properties:

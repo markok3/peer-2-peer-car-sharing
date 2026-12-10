@@ -55,13 +55,13 @@ public class KeycloakLoginAccounts implements ILoginAccounts {
     private final RestClient keycloak;
     private final Map<AccountKind, ServiceToken> tokens = new ConcurrentHashMap<>();
 
-    public KeycloakLoginAccounts(KeycloakAdminProperties properties, Clock clock) {
+    public KeycloakLoginAccounts(KeycloakAdminProperties properties, Clock clock, RestClient.Builder restClients) {
         this.properties = properties;
         this.clock = clock;
         SimpleClientHttpRequestFactory timeouts = new SimpleClientHttpRequestFactory();
         timeouts.setConnectTimeout(properties.timeout());
         timeouts.setReadTimeout(properties.timeout());
-        this.keycloak = RestClient.builder()
+        this.keycloak = restClients
                 .baseUrl(properties.baseUrl().replaceAll("/+$", ""))
                 .requestFactory(timeouts)
                 .build();
