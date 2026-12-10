@@ -35,6 +35,8 @@ import org.springframework.web.client.RestClientException;
 public class TwilioSmsProvider implements ISmsProvider {
 
     private final NotificationProperties properties;
+    /** Spring Boot's builder, so every call is traced (observation) and carries the trace to the other side. */
+    private final RestClient.Builder restClients;
     private RestClient twilio;
 
     @PostConstruct
@@ -45,7 +47,7 @@ public class TwilioSmsProvider implements ISmsProvider {
             throw new IllegalStateException("app.notifications.sms.provider=twilio needs a sender: TWILIO_SMS_FROM "
                     + "(for example CarSharing) or TWILIO_MESSAGING_SERVICE_SID");
         }
-        this.twilio = TwilioApi.client(account.apiUrl() + "/2010-04-01/Accounts/" + account.accountSid(),
+        this.twilio = TwilioApi.client(restClients, account.apiUrl() + "/2010-04-01/Accounts/" + account.accountSid(),
                 account);
         log.info("Text messages are sent by Twilio from {}", StringUtils.hasText(properties.sms().messagingServiceSid())
                 ? "messaging service " + properties.sms().messagingServiceSid() : properties.sms().from());

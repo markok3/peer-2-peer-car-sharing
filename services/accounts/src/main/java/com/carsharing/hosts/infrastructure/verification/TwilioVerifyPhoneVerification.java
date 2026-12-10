@@ -51,6 +51,8 @@ public class TwilioVerifyPhoneVerification implements IPhoneVerification {
             + "and only texts numbers verified in its Twilio console. Verify the number there, or use one that is.";
 
     private final PhoneVerificationProperties properties;
+    /** Spring Boot's builder, so every call is traced (observation) and carries the trace to the other side. */
+    private final RestClient.Builder restClients;
     private RestClient verify;
 
     @PostConstruct
@@ -70,7 +72,7 @@ public class TwilioVerifyPhoneVerification implements IPhoneVerification {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(account.timeoutSeconds()));
         requestFactory.setReadTimeout(Duration.ofSeconds(account.timeoutSeconds()));
-        this.verify = RestClient.builder()
+        this.verify = restClients
                 .baseUrl(account.verifyUrl() + "/v2/Services/" + account.verifyServiceSid().strip())
                 .requestFactory(requestFactory)
                 .defaultHeaders(headers -> headers.setBasicAuth(account.accountSid(), account.authToken()))

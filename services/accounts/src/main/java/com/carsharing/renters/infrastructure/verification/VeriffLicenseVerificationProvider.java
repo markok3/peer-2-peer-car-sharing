@@ -45,12 +45,12 @@ public class VeriffLicenseVerificationProvider implements ILicenseVerificationPr
     private final RentersProperties.Veriff settings;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    public VeriffLicenseVerificationProvider(RentersProperties properties) {
+    public VeriffLicenseVerificationProvider(RentersProperties properties, RestClient.Builder restClients) {
         this.settings = properties.licenseVerification().veriff();
         SimpleClientHttpRequestFactory timeouts = new SimpleClientHttpRequestFactory();
         timeouts.setConnectTimeout(Duration.ofSeconds(5));
         timeouts.setReadTimeout(Duration.ofSeconds(15));
-        this.veriff = RestClient.builder().baseUrl(settings.baseUrl()).requestFactory(timeouts).build();
+        this.veriff = restClients.baseUrl(settings.baseUrl()).requestFactory(timeouts).build();
     }
 
     @Override

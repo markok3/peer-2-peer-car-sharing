@@ -42,11 +42,12 @@ public class VpicVehicleDataSource implements IVehicleDataSource {
     private final Map<String, Optional<DecodedVehicle>> vins = new ConcurrentHashMap<>();
 
     public VpicVehicleDataSource(@Value("${app.vehicle-catalog.vpic.base-url:https://vpic.nhtsa.dot.gov/api}")
-                                 String baseUrl, Clock clock) {
+                                 String baseUrl, Clock clock,
+                                 RestClient.Builder restClients) {
         SimpleClientHttpRequestFactory timeouts = new SimpleClientHttpRequestFactory();
         timeouts.setConnectTimeout(Duration.ofSeconds(3));
         timeouts.setReadTimeout(Duration.ofSeconds(8));
-        this.vpic = RestClient.builder().baseUrl(baseUrl).requestFactory(timeouts).build();
+        this.vpic = restClients.baseUrl(baseUrl).requestFactory(timeouts).build();
         this.clock = clock;
     }
 

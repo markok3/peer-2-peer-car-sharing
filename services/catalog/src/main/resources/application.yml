@@ -76,9 +76,19 @@ spring:
         connect-timeout: 300ms
         read-timeout: 300ms
 
+  # @Async listeners (@ApplicationModuleListener) carry on the trace of the work that published their event, so
+  # their logs carry its trace id (step 12 v8)
+  task:
+    execution:
+      propagate-context: true
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     client-id: carsharing-catalog
+    # One trace across Kafka (step 12 v8): the template sends it in the traceparent header, listeners carry it on
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
     producer:
       acks: all
       properties:

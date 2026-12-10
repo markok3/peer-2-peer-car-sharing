@@ -31,10 +31,14 @@ public class SendGridEmailProvider implements IEmailProvider {
 
     private final NotificationProperties properties;
 
-    private final RestClient sendGrid = RestClient.builder().baseUrl("https://api.sendgrid.com").build();
+    /** Spring Boot's builder, so every call is traced (observation) and carries the trace to the other side. */
+    private final RestClient.Builder restClients;
+
+    private RestClient sendGrid;
 
     @PostConstruct
     void checkConfiguration() {
+        this.sendGrid = restClients.baseUrl("https://api.sendgrid.com").build();
         if (!StringUtils.hasText(properties.email().sendgridApiKey())) {
             throw new IllegalStateException(
                     "app.notifications.email.provider=sendgrid needs SENDGRID_API_KEY to be set");

@@ -36,11 +36,11 @@ final class TwilioApi {
         }
     }
 
-    static RestClient client(String baseUrl, NotificationProperties.Twilio twilio) {
+    static RestClient client(RestClient.Builder builder, String baseUrl, NotificationProperties.Twilio twilio) {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(twilio.timeoutSeconds()));
         requestFactory.setReadTimeout(Duration.ofSeconds(twilio.timeoutSeconds()));
-        return RestClient.builder()
+        return builder
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
                 .defaultHeaders(headers -> headers.setBasicAuth(twilio.accountSid(), twilio.authToken()))
