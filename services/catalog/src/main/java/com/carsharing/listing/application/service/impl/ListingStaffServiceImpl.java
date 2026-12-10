@@ -1,5 +1,6 @@
 package com.carsharing.listing.application.service.impl;
 
+import com.carsharing.listing.TripsUnderWay;
 import com.carsharing.listing.application.dto.RemoveListingRequest;
 import com.carsharing.listing.application.dto.RestoreListingRequest;
 import com.carsharing.listing.application.dto.StaffListingResponse;
@@ -33,6 +34,7 @@ public class ListingStaffServiceImpl implements IListingStaffService {
 
     private final ListingRepository listings;
     private final ListingDtoMapper mapper;
+    private final TripsUnderWay tripsUnderWay;
     private final Clock clock;
 
     @Override
@@ -56,7 +58,7 @@ public class ListingStaffServiceImpl implements IListingStaffService {
     @Override
     public StaffListingResponse remove(UUID listingId, UUID staffId, RemoveListingRequest request) {
         return change(listingId, listing -> listing.removeByStaff(request.reason(), request.statement(), staffId,
-                clock.instant()));
+                clock.instant(), tripsUnderWay.carIsOnTrip(listing.getId().value())));
     }
 
     @Override

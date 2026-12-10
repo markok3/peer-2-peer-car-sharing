@@ -299,6 +299,7 @@ public class BookingNotificationsListener {
             case "CAR_UNAVAILABLE" -> "the car isn't available on these days";
             case "CAR_NEEDS_REPAIR" -> "the car needs a repair or a service";
             case "PERSONAL_REASONS" -> "personal reasons";
+            case "CAR_DELISTED" -> "the host took the car off the platform";
             default -> "the host couldn't keep the booking";
         };
     }
