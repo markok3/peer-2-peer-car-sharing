@@ -89,6 +89,9 @@ public class InboundEventsConfig {
         ConcurrentKafkaListenerContainerFactory<String, byte[]> factory = new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(new DefaultKafkaConsumerFactory<>(consumer));
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
+        // A span per record, continuing the publisher's trace from the record's traceparent header (step 12 v8). This
+        // factory is our own, so spring.kafka.listener.observation-enabled does not reach it.
+        factory.getContainerProperties().setObservationEnabled(true);
         factory.setCommonErrorHandler(errorHandler(kafkaProperties, properties.inbound().readAttempts()));
         return factory;
     }
