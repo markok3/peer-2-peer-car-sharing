@@ -1,0 +1,105 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-component-in-tag": true,
+  "include-v-in-tag": true,
+  "tag-separator": "-",
+  "separate-pull-requests": false,
+  "group-pull-request-title-pattern": "chore: release ${branch}",
+  "bootstrap-sha": "68d5bd5fae8350864f546258d53e721b0000fee1",
+  "changelog-sections": [
+    {
+      "type": "feat",
+      "section": "Features"
+    },
+    {
+      "type": "fix",
+      "section": "Bug Fixes"
+    },
+    {
+      "type": "perf",
+      "section": "Performance Improvements"
+    },
+    {
+      "type": "revert",
+      "section": "Reverts"
+    },
+    {
+      "type": "refactor",
+      "section": "Code Refactoring",
+      "hidden": true
+    },
+    {
+      "type": "docs",
+      "section": "Documentation",
+      "hidden": true
+    },
+    {
+      "type": "build",
+      "section": "Build System",
+      "hidden": true
+    },
+    {
+      "type": "ci",
+      "section": "Continuous Integration",
+      "hidden": true
+    },
+    {
+      "type": "chore",
+      "section": "Miscellaneous Chores",
+      "hidden": true
+    },
+    {
+      "type": "style",
+      "section": "Styles",
+      "hidden": true
+    },
+    {
+      "type": "test",
+      "section": "Tests",
+      "hidden": true
+    }
+  ],
+  "packages": {
+    "gateway": {
+      "component": "gateway",
+      "package-name": "gateway"
+    },
+    "services/trips": {
+      "component": "trips",
+      "package-name": "trips"
+    },
+    "services/media": {
+      "component": "media",
+      "package-name": "media"
+    },
+    "services/notifications": {
+      "component": "notifications",
+      "package-name": "notifications"
+    },
+    "services/community": {
+      "component": "community",
+      "package-name": "community"
+    },
+    "services/support": {
+      "component": "support",
+      "package-name": "support"
+    },
+    "services/catalog": {
+      "component": "catalog",
+      "package-name": "catalog"
+    },
+    "services/accounts": {
+      "component": "accounts",
+      "package-name": "accounts"
+    },
+    "shared-lib": {
+      "component": "shared-lib",
+      "package-name": "shared-lib"
+    },
+    "contracts": {
+      "component": "contracts",
+      "package-name": "contracts"
+    }
+  }
+}
