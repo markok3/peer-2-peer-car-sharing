@@ -440,18 +440,27 @@ public class Listing extends BaseAggregateRoot {
     /**
      * Our team takes the listing off the platform, whatever its status, with a statement of reasons for the host. A car
      * on the market is delisted for everyone who copied it ({@code ListingDelisted}: Booking closes its calendar,
-     * Favourites shows it as not available); trips already booked stay. Only staff restore it.
+     * Favourites shows it as not available), and Booking cancels its upcoming confirmed trips on {@code ListingRemoved}
+     * with everything back to the renters (car removal v1). Not while the car is out on a trip: the trip ends first.
+     * Only staff restore it.
+     *
+     * @param carOnTrip whether a renter has the car right now (asked through {@link com.carsharing.listing.TripsUnderWay})
      */
-    public void removeByStaff(ListingRemovalReason reason, String statement, UUID staffId, Instant now) {
+    public void removeByStaff(ListingRemovalReason reason, String statement, UUID staffId, Instant now,
+                              boolean carOnTrip) {
         if (status == ListingStatus.REMOVED) {
             throw new BusinessRuleViolationException("This listing is already removed");
+        }
+        if (carOnTrip) {
+            throw new BusinessRuleViolationException(
+                    "This car is out on a trip right now. Remove it once the renter has returned it");
         }
         ListingRemoval newRemoval = new ListingRemoval(reason, statement, staffId, now, status);
         boolean onTheMarket = status == ListingStatus.ACTIVE || status == ListingStatus.PAUSED;
         this.removal = newRemoval;
         this.status = ListingStatus.REMOVED;
         if (onTheMarket) {
-            registerEvent(ListingDelisted.of(id.value()));
+            registerEvent(ListingDelisted.of(id.value(), ListingDelisted.BY_STAFF));
         }
         registerEvent(ListingRemoved.of(id.value(), hostId.value(), carName(), reason.name(),
                 newRemoval.statement(), staffId));
@@ -513,22 +522,38 @@ public class Listing extends BaseAggregateRoot {
         goLive(owner);
     }
 
-    public void delist() {
+    /**
+     * The host takes the car off the market. Not while the car is out on a trip: the renter returns it first. Booking
+     * then cancels the car's upcoming confirmed trips as the host's cancellations, everything back to the renters
+     * ({@code ListingDelisted} with cause {@code HOST}, car removal v1).
+     *
+     * @param carOnTrip whether a renter has the car right now (asked through {@link com.carsharing.listing.TripsUnderWay})
+     */
+    public void delist(boolean carOnTrip) {
         if (status != ListingStatus.ACTIVE && status != ListingStatus.PAUSED) {
             throw new BusinessRuleViolationException("Only an active or paused listing can be delisted");
         }
-        this.status = ListingStatus.DELISTED;
-        registerEvent(ListingDelisted.of(id.value()));
+        if (carOnTrip) {
+            throw new BusinessRuleViolationException(
+                    "This car is out on a trip right now. You can delist it once the renter has returned it");
+        }
+        takeOffMarket(ListingDelisted.BY_HOST);
     }
 
     /**
      * The owning host account was deactivated: an active or paused listing is delisted, anything else stays as it
-     * is. Idempotent, so a repeated event changes nothing.
+     * is. Its trips are left to the account's own events (a termination cancels them, a suspension doesn't). Idempotent,
+     * so a repeated event changes nothing.
      */
     public void delistBecauseHostLeft() {
         if (status == ListingStatus.ACTIVE || status == ListingStatus.PAUSED) {
-            delist();
+            takeOffMarket(ListingDelisted.HOST_ACCOUNT_ENDED);
         }
+    }
+
+    private void takeOffMarket(String cause) {
+        this.status = ListingStatus.DELISTED;
+        registerEvent(ListingDelisted.of(id.value(), cause));
     }
 
     public boolean isActive() {
