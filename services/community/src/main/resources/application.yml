@@ -64,6 +64,10 @@ spring:
   task:
     execution:
       propagate-context: true
+      # The WebSocket broker's own executors (MessagingWebSocketConfig) made Spring Boot leave out its
+      # applicationTaskExecutor, so @Async listeners ran on a new SimpleAsyncTaskExecutor thread each, without the
+      # trace. "force" creates it anyway and makes it the @Async executor (step 12 v8).
+      mode: force
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     client-id: carsharing-community
