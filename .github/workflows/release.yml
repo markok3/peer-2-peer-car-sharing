@@ -1,0 +1,145 @@
+# Releases and images (migration step 12 v7, docs/architecture/migration-step-12-kubernetes-v7-ci-cd-release-please-and-ghcr.md).
+#
+# 1. release-please keeps one Release PR open for everything Conventional Commits changed on main since the last
+#    releases: one component per deployable (gateway, services/*) and per library (shared-lib, contracts), each with its
+#    own version.txt and CHANGELOG.md. Merging the Release PR tags each component that changed, for example trips-v1.5.0.
+# 2. Only the released deployables get a new image (Jib, the poms' configuration; no Dockerfiles), pushed to GitHub
+#    Container Registry as ghcr.io/markok3/carsharing-<name>:<version> and :<version>-<short sha>. A released library
+#    rebuilds every deployable that depends on it, each at its own current version (new <version>-<short sha> tag).
+# 3. The new tags are committed into the GitOps repository (environments/local/images.yaml, global.imageTags) with a
+#    deploy key that can write to that repository only. Argo CD deploys from there.
+#
+# Tags made by this workflow's GITHUB_TOKEN start no other workflow, so the images are built here, in the same run,
+# from release-please's outputs. "Run workflow" (manual) rebuilds and deploys chosen deployables at their current
+# version: the first images, or after a change to the parent pom that no component owns.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deployables:
+        description: 'Deployables to build at their current version: "all", or names such as "trips gateway"'
+        required: true
+        default: all
+      deploy:
+        description: Commit the new tags to the GitOps repository
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/markok3/carsharing-
+  GITOPS_REPOSITORY: markok3/peer-2-peer-car-sharing-gitops
+  GITOPS_ENVIRONMENT: local
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      paths_released: ${{ steps.release.outputs.paths_released }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  plan:
+    needs: release-please
+    if: ${{ !cancelled() && (needs.release-please.result == 'success' || needs.release-please.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.plan.outputs.images }}
+      tags: ${{ steps.plan.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          RELEASED: ${{ needs.release-please.outputs.paths_released }}
+          REQUESTED: ${{ inputs.deployables }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # shellcheck disable=SC2086
+            images=$(bash .github/scripts/plan-images.sh $REQUESTED)
+          else
+            # shellcheck disable=SC2046
+            images=$(bash .github/scripts/plan-images.sh $(echo "${RELEASED:-[]}" | jq -r '.[]'))
+          fi
+          short=${GITHUB_SHA::7}
+          echo "images=$images" >> "$GITHUB_OUTPUT"
+          echo "tags=$(echo "$images" | jq -r --arg s "$short" '[.[] | "\(.name)=\(.version)-\($s)"] | join(" ")')" >> "$GITHUB_OUTPUT"
+          echo "Images to build: $images"
+
+  image:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.images != '[]' }}
+    name: Image ${{ matrix.name }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.images) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Jib reads the registry login from ~/.docker/config.json. The heap flags are not in the image: the charts set
+      # JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage from each chart's jvm.maxRamPercentage.
+      - name: Build and push ${{ env.IMAGE_PREFIX }}${{ matrix.name }}
+        env:
+          NAME: ${{ matrix.name }}
+          MODULE: ${{ matrix.path }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          short=${GITHUB_SHA::7}
+          source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          ./mvnw -B -ntp -pl "$MODULE" -am -DskipTests package jib:build \
+            "-Djib.to.image=${IMAGE_PREFIX}${NAME}:${VERSION}-${short}" \
+            "-Djib.to.tags=${VERSION}" \
+            "-Djib.container.labels=org.opencontainers.image.source=${source_url},org.opencontainers.image.version=${VERSION},org.opencontainers.image.revision=${GITHUB_SHA},org.opencontainers.image.title=carsharing-${NAME}"
+          echo "### ${IMAGE_PREFIX}${NAME}:${VERSION}-${short}" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [plan, image]
+    # Only when every image was pushed: Git never names an image the registry doesn't have
+    if: ${{ !cancelled() && needs.image.result == 'success' && (github.event_name == 'push' || inputs.deploy) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.GITOPS_REPOSITORY }}
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
+          path: gitops
+      - name: Commit the new tags to the GitOps repository
+        env:
+          TAGS: ${{ needs.plan.outputs.tags }}
+        run: |
+          # shellcheck disable=SC2086
+          bash .github/scripts/bump-gitops.sh gitops "$GITOPS_ENVIRONMENT" $TAGS
