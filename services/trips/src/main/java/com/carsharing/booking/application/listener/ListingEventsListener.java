@@ -29,7 +29,8 @@ import org.springframework.stereotype.Component;
 /**
  * Reacts to Listing events: opens, reprices and closes car calendars, and keeps Booking's copy of the host's booking
  * terms and of the car's summary. A paused listing closes its calendar like a delisted one (no new bookings, existing
- * ones stay); resuming it publishes {@code CarListed}, which reopens it.
+ * ones stay); resuming it publishes {@code CarListed}, which reopens it. What a delisted or removed car's upcoming
+ * trips become is {@link RemovedCarsListener}'s (car removal v1).
  */
 @Component
 @RequiredArgsConstructor

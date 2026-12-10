@@ -559,7 +559,7 @@ public class Booking extends BaseAggregateRoot {
         if (party == CancellingParty.HOST && Objects.isNull(reason)) {
             throw new BusinessRuleViolationException("Tell the renter why you cancel");
         }
-        if (Objects.nonNull(reason) && reason.onlyForSupport()) {
+        if (Objects.nonNull(reason) && !reason.pickableByRenterOrHost()) {
             throw new BusinessRuleViolationException("Pick one of the reasons offered");
         }
         cancelled(party, actor, reason, message, now);
@@ -581,6 +581,32 @@ public class Booking extends BaseAggregateRoot {
             throw new BusinessRuleViolationException("Say why our team cancels the trip");
         }
         cancelled(CancellingParty.SUPPORT, staffId, reason, message, now);
+    }
+
+    /**
+     * The host took the car off the platform (car removal v1): a confirmed trip that hasn't started is cancelled as the
+     * host's cancellation (it counts in their reliability), also on its pick-up day, and the renter gets everything
+     * back (Payments, on {@link BookingCancelled} with party HOST). A trip under way can't exist here (Listing refuses
+     * to delist a car on a trip) and would go on; anything else stays as it is. Can run more than once.
+     */
+    public void cancelBecauseCarDelisted(Instant now) {
+        if (status == BookingStatus.CONFIRMED) {
+            cancelled(CancellingParty.HOST, hostId.value(), CancellationReason.CAR_DELISTED, null, now);
+        }
+    }
+
+    /**
+     * Our team removed the car from the platform (car removal v1): a confirmed trip that hasn't started is cancelled by
+     * our team, so the renter gets everything back and it counts against neither side (like
+     * {@link #cancelBySupport}). Anything else stays as it is. Can run more than once.
+     *
+     * @param staffId the staff member who removed the car
+     */
+    public void cancelBecauseCarRemoved(UUID staffId, Instant now) {
+        if (status == BookingStatus.CONFIRMED) {
+            cancelled(CancellingParty.SUPPORT, Guard.notNull(staffId, "staffId"), CancellationReason.LISTING_REMOVED,
+                    null, now);
+        }
     }
 
     private void cancelled(CancellingParty party, UUID actor, CancellationReason reason, String message,
