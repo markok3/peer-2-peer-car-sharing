@@ -3,7 +3,7 @@
   "services/trips": "1.1.0",
   "services/media": "1.1.0",
   "services/notifications": "1.1.0",
-  "services/community": "1.1.0",
+  "services/community": "1.1.1",
   "services/support": "1.1.0",
   "services/catalog": "1.1.0",
   "services/accounts": "1.1.0",
