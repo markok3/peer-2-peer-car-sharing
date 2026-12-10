@@ -51,11 +51,11 @@ This file is the source of truth for how code in this project is structured. Fol
 - Every direct sub-package of `com.carsharing` is a module. A module's **root package is its public API**; everything in its sub-packages (`api`, `application`, `domain`) is internal.
 - Exposed to other modules, and nothing else:
   - `<module>.events`: event records other modules may listen to, marked `@NamedInterface("events")` in `package-info.java`.
-  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `listing.ListedCars`, `hosts.PayoutReadiness`, `inspections.TripDamages`, `claims.ClaimPayments`). See section 2 for when a synchronous query is allowed.
+  - Interfaces in the module root: query ports and open host services (`listing.ListingAvailability`, `listing.TripsUnderWay`, `listing.ListedCars`, `hosts.PayoutReadiness`, `inspections.TripDamages`, `claims.ClaimPayments`). See section 2 for when a synchronous query is allowed.
 - Each module declares its allowed dependencies in `package-info.java` with `@ApplicationModule(allowedDependencies = {...})`.
 - **Dependency direction (no cycles):** `hosts` ← `listing` ← `booking`, and `renters` ← `booking`. `renters` and `hosts` never depend on each other or on anything but `shared`.
   - Listing listens to Hosts' events (`HostActivated` enrolls the host; `HostSuspended`, `HostTerminated`, `HostClosed` stop listing, `HostReinstated` lets the host list again; `HostPublicProfileChanged` fills `HostProfile`, section 20) and ignores renters.
-  - Booking listens to Renters' events (`DriverLicenseVerified`, `RenterSuspended`, `RenterTerminated`, `RenterClosed`, `RenterReinstated`), to Hosts' `HostPublicProfileChanged` (its `TripHost` copy, section 20) and `HostTerminated` (ends the host's open trips, section 25) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingBookingTermsChanged`, `ListingSummaryChanged`, `ListingPaused`, `ListingDelisted`), and ignores hosts.
+  - Booking listens to Renters' events (`DriverLicenseVerified`, `RenterSuspended`, `RenterTerminated`, `RenterClosed`, `RenterReinstated`), to Hosts' `HostPublicProfileChanged` (its `TripHost` copy, section 20) and `HostTerminated` (ends the host's open trips, section 25) and to Listing (`CarListed`, `ListingPriceChanged`, `ListingBookingTermsChanged`, `ListingSummaryChanged`, `ListingPaused`, `ListingDelisted`, `ListingRemoved`), and ignores hosts. `RemovedCarsListener` cancels a car's upcoming confirmed trips when the host delists it (`ListingDelisted` cause `HOST`) or our team removes it (`ListingRemoved`), car removal v1 (`docs/listing/car-removal-v1-trips-under-way-and-upcoming.md`).
   - Booking listens to its own events: `BookingEventsListener` releases a cancelled booking's dates (`BookingCancelled`) and shortens the reservation of a trip ended early (`TripEndedEarly`), `BookingRequestsListener` declines overlapping open requests (`BookingConfirmed`, `DatesBlocked`), and `BookingRequestExpiryJob` (`@Scheduled`, `shared.infrastructure.config.SchedulingConfig`) expires unanswered ones; `EarlyReturnDayJob` closes early returns whose day has passed.
   - Notifications listens to Renters (`RenterRegistered`, `DriverLicenseVerified`, `LicenseCheckNeedsRetry`, `RenterSuspended`, `RenterTerminated`, `RenterReinstated`), Hosts (`HostRegistered`, `HostActivated`, `HostSuspended`, `HostTerminated`, `HostReinstated`) and Booking (`BookingRequested`, `BookingConfirmed`, `BookingDeclined`, `BookingRequestExpired`, `TripStarted`, `BookingCancelled`, `BookingCompleted`, `EarlyReturnRequested`, `EarlyReturnAccepted`, `EarlyReturnDeclined`, `EarlyReturnMissed`) and Listing (`ListingRemoved`, `ListingRestored`, support v6), and keeps its own copy of how to reach renters, hosts and support agents from their contact snapshot events (`RenterContactDetailsChanged`, `HostContactDetailsChanged`, section 13a, `AgentContactDetailsChanged`); it asks no module. Nothing depends on Notifications.
   - Trip inspections (`inspections`) depends on Booking's root (only to implement `booking.TripInspections`), `booking :: events`, `media :: events` and `shared`; Booking never depends on it. Booking asks its own port `booking.TripInspections` (implemented in `inspections`) before a trip starts or ends; Inspections keeps its own copy of each trip (`Trip`, from `BookingConfirmed`, `TripStarted`, `EarlyReturnAccepted`, `EarlyReturnMissed`, `BookingCancelled`, `BookingCompleted`) and never asks Booking (section 17, context map decisions v1).
@@ -568,7 +568,12 @@ being built, in slices; keep later iterations as new `-v7-...` files).
   - *Listing:* `ListingStatus.REMOVED` by staff (`Listing.removeByStaff`: `ListingRemovalReason`, a statement of
     reasons 20–2000 characters, who, when and the status before; EU DSA Art. 17) and `restoreByStaff` (back to
     in progress, submitted or delisted when it was, otherwise `PAUSED`, so the host resumes it). A car that was on the market also publishes `ListingDelisted`
-    (Booking closes its calendar, Favourites marks it). Events `ListingRemoved` (Notifications emails `LISTING_REMOVED` with a link to
+    (Booking closes its calendar, Favourites marks it). **Car removal v1:** a car a renter has on a trip can be neither
+    removed nor delisted by its host (422; `Listing.removeByStaff` / `delist` take `carOnTrip`, asked through Listing's
+    port `listing.TripsUnderWay`, Booking's `GET /internal/v1/trips-under-way/{listingId}`), and Booking cancels the
+    car's upcoming confirmed trips: by our team (`LISTING_REMOVED`) on `ListingRemoved`, as the host's cancellations
+    (`CAR_DELISTED`, set only by Booking) on `ListingDelisted` with cause `HOST`; a car delisted because its host's
+    account ended (cause `HOST_ACCOUNT_ENDED`) is left to the account's events. Events `ListingRemoved` (Notifications emails `LISTING_REMOVED` with a link to
     `/host/support/new?listingId=`, which is how the host asks us to look again) and `ListingRestored`
     (`LISTING_RESTORED`). Staff API `GET /api/v1/admin/listings?q=&hostId=&status=&page=&size=` (make, model, city or
     id; `ListingStaffSpecifications`), `GET /{id}` (the whole listing and its removal), `POST /{id}/removal|restoration`.
@@ -921,7 +926,9 @@ As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-s
   `carsharing.listing.listings` (Trips' relay reads it for Booking's copies). Answers Support's listed cars on
   `/internal/v1/listed-cars` (Support's `LISTING_URL` points here) and asks Booking which cars are free
   (`listing.infrastructure.booking.HttpListingAvailability`: 300 ms, circuit breaker `booking`, no retry; when Booking
-  does not answer, search hits carry `datesChecked: false`).
+  does not answer, search hits carry `datesChecked: false`) and, before a car is delisted or removed, whether it is on a
+  trip (`HttpTripsUnderWay`: client group `booking-trips`, 500 ms, one retry, circuit breaker `booking-trips`; no answer
+  is a 503).
 - **Accounts** (`services/accounts`, port 8089, database `carsharing_accounts` with the schemas `renters` and `hosts`):
   renter and host accounts, their logins in Keycloak (`ILoginAccounts`), the license check and the hosts' phone codes,
   routes `/api/v1/renters/**`, `/hosts/**`, `/admin/renters/**`, `/admin/hosts/**`, `/webhooks/license-checks`,
@@ -939,7 +946,7 @@ As built: `docs/architecture/migration-step-4-media-service-v1.md`, `migration-s
   keeps them together: they call each other on write paths). Routes `/api/v1/bookings`, `/car-calendars`,
   `/host-calendars`, `/host-performance`, `/trip-inspections`, `/car-damages`, `/payments`, `/claims`, `/balances`,
   their `/admin/...` paths and `/webhooks/payments|payout-accounts`. Answers `/internal/v1/car-availability` (catalog)
-  and `/internal/v1/payout-readiness` (accounts). Publishes the booking, payment, inspection, claim and balance topics;
+  and `/internal/v1/payout-readiness` (accounts) and `/internal/v1/trips-under-way/{listingId}` (catalog, car removal v1). Publishes the booking, payment, inspection, claim and balance topics;
   reads listings, accounts, contacts and media images.
 - **Service-to-service queries (D13, first in step 7):** the owner answers on `/internal/v1/**` (Listing:
   `InternalListedCarsController`, `GET /internal/v1/listed-cars/{listingId}`, through `listing.ListedCars`; Booking:

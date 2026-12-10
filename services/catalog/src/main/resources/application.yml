@@ -75,6 +75,12 @@ spring:
         base-url: ${BOOKING_URL:http://localhost:8081}
         connect-timeout: 300ms
         read-timeout: 300ms
+      # Car removal v1 (TripsUnderWayClient): is the car on a trip, asked before a host delists it or our team
+      # removes it. A write path, so a little more time; when Booking does not answer the change fails with 503.
+      booking-trips:
+        base-url: ${BOOKING_URL:http://localhost:8081}
+        connect-timeout: 500ms
+        read-timeout: 500ms
 
   # @Async listeners (@ApplicationModuleListener) carry on the trace of the work that published their event, so
   # their logs carry its trace id (step 12 v8)
@@ -164,6 +170,27 @@ resilience4j:
         permitted-number-of-calls-in-half-open-state: 3
         automatic-transition-from-open-to-half-open-enabled: true
         record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+      # Car removal v1 (HttpTripsUnderWay): its own breaker, so a slow search never blocks a delisting or the other way.
+      booking-trips:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-exceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - org.springframework.web.client.HttpServerErrorException
+  # One more try after a timeout or a 5xx (HttpTripsUnderWay only; the search never retries).
+  retry:
+    instances:
+      booking-trips:
+        max-attempts: 2
+        wait-duration: 200ms
+        retry-exceptions:
           - org.springframework.web.client.ResourceAccessException
           - org.springframework.web.client.HttpServerErrorException
 

@@ -18,13 +18,18 @@ import org.springframework.web.service.registry.ImportHttpServices;
  * URL and timeouts from {@code spring.http.serviceclient.booking.*}, and on every call a client-credentials token of
  * the catalog service's own client in the {@code services} realm (D13), from {@code
  * spring.security.oauth2.client.registration.services}. The token is fetched once and reused until it expires; it is
- * the service's identity, never the calling user's, so it works in listeners and jobs too.
+ * the service's identity, never the calling user's, so it works in listeners and jobs too. The {@code booking-trips}
+ * group (car removal v1, {@code spring.http.serviceclient.booking-trips.*}) reaches the same service with the same token.
  */
 @Configuration
 @ImportHttpServices(group = BookingClientConfig.GROUP, types = CarAvailabilityClient.class)
+@ImportHttpServices(group = BookingClientConfig.TRIPS_GROUP, types = TripsUnderWayClient.class)
 public class BookingClientConfig {
 
     static final String GROUP = "booking";
+
+    /** Car removal v1: is a car on a trip (write paths, longer timeouts than the search's group). */
+    static final String TRIPS_GROUP = "booking-trips";
 
     private static final String REGISTRATION = "services";
 
@@ -41,7 +46,7 @@ public class BookingClientConfig {
         OAuth2ClientHttpRequestInterceptor token = new OAuth2ClientHttpRequestInterceptor(manager);
         token.setClientRegistrationIdResolver(request -> REGISTRATION);
         token.setPrincipalResolver(request -> SERVICE);
-        return groups -> groups.filterByName(GROUP)
+        return groups -> groups.filterByName(GROUP, TRIPS_GROUP)
                 .forEachClient((group, builder) -> builder.requestInterceptor(token));
     }
 }

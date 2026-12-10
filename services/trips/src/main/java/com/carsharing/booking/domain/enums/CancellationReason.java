@@ -19,10 +19,17 @@ public enum CancellationReason {
     /** Our team removed the car from the platform. */
     LISTING_REMOVED,
     /** Our team suspended or closed the renter's or the host's account. */
-    ACCOUNT_RESTRICTED;
+    ACCOUNT_RESTRICTED,
+    /** The host took the car off the platform (car removal v1): set by Booking itself, never picked. */
+    CAR_DELISTED;
 
     /** Reasons only our team gives; a renter or a host can't pick them. */
     public boolean onlyForSupport() {
         return this == SAFETY_CONCERN || this == LISTING_REMOVED || this == ACCOUNT_RESTRICTED;
+    }
+
+    /** Whether a renter or a host may pick this reason when they cancel themselves. */
+    public boolean pickableByRenterOrHost() {
+        return !onlyForSupport() && this != CAR_DELISTED;
     }
 }

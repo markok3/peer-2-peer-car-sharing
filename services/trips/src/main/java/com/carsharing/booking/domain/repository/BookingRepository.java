@@ -40,6 +40,9 @@ public interface BookingRepository extends Repository<Booking, BookingId>, JpaSp
     /** A car's bookings in a status, for finding overlapping requests (index {@code bookings_listing_status_idx}). */
     List<Booking> findByListingIdAndStatus(ListingId listingId, BookingStatus status);
 
+    /** Whether a car has a booking in a status: a trip under way blocks taking the car off (car removal v1). */
+    boolean existsByListingIdAndStatus(ListingId listingId, BookingStatus status);
+
     /** Confirmed bookings picked up on a day and not reminded yet (trip reminders). */
     List<Booking> findByStatusAndPeriodStartDateAndPickUpRemindedAtIsNull(BookingStatus status, LocalDate startDate);
 
