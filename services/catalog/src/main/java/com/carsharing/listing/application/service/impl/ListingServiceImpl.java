@@ -1,6 +1,7 @@
 package com.carsharing.listing.application.service.impl;
 
 import com.carsharing.listing.ListingAvailability;
+import com.carsharing.listing.TripsUnderWay;
 import com.carsharing.listing.application.dto.AcknowledgeSafetyStandardsRequest;
 import com.carsharing.listing.application.dto.ArrangePhotosRequest;
 import com.carsharing.listing.application.dto.DescribeCarRequest;
@@ -73,6 +74,7 @@ public class ListingServiceImpl implements IListingService {
     private final ListingRepository listings;
     private final HostRepository hosts;
     private final ListingAvailability availability;
+    private final TripsUnderWay tripsUnderWay;
     private final HostImageRepository hostImages;
     private final HostProfileRepository hostProfiles;
     private final ListingDtoMapper mapper;
@@ -192,7 +194,8 @@ public class ListingServiceImpl implements IListingService {
 
     @Override
     public ListingResponse delist(UUID actor, UUID listingId) {
-        return changeOwn(actor, listingId, Listing::delist);
+        return changeOwn(actor, listingId,
+                listing -> listing.delist(tripsUnderWay.carIsOnTrip(listing.getId().value())));
     }
 
     // --- Reading ------------------------------------------------------------------------------------------------
