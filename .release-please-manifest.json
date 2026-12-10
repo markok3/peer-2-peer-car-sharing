@@ -1,12 +1,12 @@
 {
-  "gateway": "1.0.0",
-  "services/trips": "1.0.0",
-  "services/media": "1.0.0",
-  "services/notifications": "1.0.0",
-  "services/community": "1.0.0",
-  "services/support": "1.0.0",
-  "services/catalog": "1.0.0",
-  "services/accounts": "1.0.0",
-  "shared-lib": "1.0.0",
+  "gateway": "1.1.0",
+  "services/trips": "1.1.0",
+  "services/media": "1.1.0",
+  "services/notifications": "1.1.0",
+  "services/community": "1.1.0",
+  "services/support": "1.1.0",
+  "services/catalog": "1.1.0",
+  "services/accounts": "1.1.0",
+  "shared-lib": "1.1.0",
   "contracts": "1.0.0"
 }
