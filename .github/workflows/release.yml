@@ -109,6 +109,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       # Jib reads the registry login from ~/.docker/config.json. The heap flags are not in the image: the charts set
       # JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage from each chart's jvm.maxRamPercentage.
+      # Jib pushes one tag only: GHCR loses one of several tags Jib pushes at once (the first run lost
+      # trips:1.0.0-<sha> and notifications:1.0.0-<sha> though Jib reported both pushed). The version tag is added
+      # afterwards on the registry, and the tag Git will name is checked before the job succeeds.
       - name: Build and push ${{ env.IMAGE_PREFIX }}${{ matrix.name }}
         env:
           NAME: ${{ matrix.name }}
@@ -116,12 +119,15 @@ jobs:
           VERSION: ${{ matrix.version }}
         run: |
           short=${GITHUB_SHA::7}
+          image="${IMAGE_PREFIX}${NAME}"
           source_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           ./mvnw -B -ntp -pl "$MODULE" -am -DskipTests package jib:build \
-            "-Djib.to.image=${IMAGE_PREFIX}${NAME}:${VERSION}-${short}" \
-            "-Djib.to.tags=${VERSION}" \
+            "-Djib.to.image=${image}:${VERSION}-${short}" \
+            "-Djib.to.tags=${VERSION}-${short}" \
             "-Djib.container.labels=org.opencontainers.image.source=${source_url},org.opencontainers.image.version=${VERSION},org.opencontainers.image.revision=${GITHUB_SHA},org.opencontainers.image.title=carsharing-${NAME}"
-          echo "### ${IMAGE_PREFIX}${NAME}:${VERSION}-${short}" >> "$GITHUB_STEP_SUMMARY"
+          docker buildx imagetools create --tag "${image}:${VERSION}" "${image}:${VERSION}-${short}"
+          docker buildx imagetools inspect "${image}:${VERSION}-${short}" > /dev/null
+          echo "### ${image}:${VERSION}-${short}" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: [plan, image]
